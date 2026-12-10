@@ -4,6 +4,7 @@
 
 #include "hcvc/logic/evaluator.hh"
 
+#include <algorithm>
 #include "hcvc/context.hh"
 #include "hcvc/clause/predicate.hh"
 

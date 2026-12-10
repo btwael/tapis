@@ -4,6 +4,7 @@
 
 #include "smtface/core/printer.hh"
 
+#include <algorithm>
 #include <iostream>
 #include <utility>
 #include "smtface/shorthands.hh"

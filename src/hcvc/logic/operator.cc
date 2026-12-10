@@ -2,6 +2,7 @@
 // Copyright (c) 2022 Wael-Amine Boutglay
 //
 
+#include <algorithm>
 #include <utility>
 
 #include "hcvc/context.hh"

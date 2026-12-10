@@ -4,6 +4,7 @@
 
 #include "tapis/engines/hornice/teacher.hh"
 
+#include <algorithm>
 #include <sstream>
 #include <utility>
 #include "smtface/solvers/z3/solver.hh"
@@ -46,8 +47,8 @@ namespace tapis::HornICE {
     for(unsigned long i = 0, size = pred_app->arguments().size(); i < size; i++) {
       auto param = pred_app->predicate()->parameters()[i];
       if(param->type()->is_array()) {
-        auto it = find(pred_app->predicate()->parameters().begin(), pred_app->predicate()->parameters().end(),
-                       param->size_variable());
+        auto it = std::find(pred_app->predicate()->parameters().begin(), pred_app->predicate()->parameters().end(),
+                            param->size_variable());
         auto arr_type = (const hcvc::ArrayType *) param->type();
         auto index_of_size_variable = it - pred_app->predicate()->parameters().begin();
         auto array_size_expr = model->eval(hcvc::to_smtface(pred_app->arguments()[index_of_size_variable]));
@@ -117,8 +118,8 @@ namespace tapis::HornICE {
       auto pred_app = std::dynamic_pointer_cast<hcvc::PredicateApplication>(pred_app_expr);
       for(unsigned long i = 0, size = pred_app->arguments().size(); i < size; i++) {
         if(pred_app->arguments()[i]->type()->is_array()) {
-          auto it = find(pred_app->predicate()->parameters().begin(), pred_app->predicate()->parameters().end(),
-                         pred_app->predicate()->parameters()[i]->size_variable());
+          auto it = std::find(pred_app->predicate()->parameters().begin(), pred_app->predicate()->parameters().end(),
+                              pred_app->predicate()->parameters()[i]->size_variable());
           auto index_of_size_variable = it - pred_app->predicate()->parameters().begin();
           assert(i != index_of_size_variable);
           auto gt_0 = (pred_app->arguments()[index_of_size_variable] >
@@ -145,8 +146,8 @@ namespace tapis::HornICE {
       auto pred_app = std::dynamic_pointer_cast<hcvc::PredicateApplication>(*clause->consequent());
       for(unsigned long i = 0, size = pred_app->arguments().size(); i < size; i++) {
         if(pred_app->arguments()[i]->type()->is_array()) {
-          auto it = find(pred_app->predicate()->parameters().begin(), pred_app->predicate()->parameters().end(),
-                         pred_app->predicate()->parameters()[i]->size_variable());
+          auto it = std::find(pred_app->predicate()->parameters().begin(), pred_app->predicate()->parameters().end(),
+                              pred_app->predicate()->parameters()[i]->size_variable());
           auto index_of_size_variable = it - pred_app->predicate()->parameters().begin();
           assert(i != index_of_size_variable);
           auto gt_0 = (pred_app->arguments()[index_of_size_variable] >

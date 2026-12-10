@@ -1,17 +1,5 @@
 cmake_minimum_required(VERSION 3.17)
 
-if (${APPLE})
-    # if it's a macOS, target x86_64
-    #set(CMAKE_OSX_ARCHITECTURES "x86_64")
-endif ()
-IF (APPLE)
-    set(CMAKE_THREAD_LIBS_INIT "-lpthread")
-    set(CMAKE_HAVE_THREADS_LIBRARY 1)
-    set(CMAKE_USE_WIN32_THREADS_INIT 0)
-    set(CMAKE_USE_PTHREADS_INIT 1)
-    set(THREADS_PREFER_PTHREAD_FLAG ON)
-ENDIF ()
-
 project(tapis)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -24,48 +12,47 @@ string(APPEND CMAKE_CC_FLAGS_RELEASE " -O3")
 
 include_directories(include)
 
+find_package(Threads REQUIRED)
+find_path(TAPIS_Z3_INCLUDE_DIR z3++.h HINTS /opt/homebrew/include)
+find_library(TAPIS_Z3_LIBRARY z3 HINTS /opt/homebrew/lib)
+if(NOT TAPIS_Z3_INCLUDE_DIR OR NOT TAPIS_Z3_LIBRARY)
+    message(FATAL_ERROR "Tapis requires the Z3 library and its C++ headers.")
+endif()
+
+add_library(tapis_z3 UNKNOWN IMPORTED)
+set_target_properties(tapis_z3 PROPERTIES
+    IMPORTED_LOCATION "${TAPIS_Z3_LIBRARY}"
+    INTERFACE_INCLUDE_DIRECTORIES "${TAPIS_Z3_INCLUDE_DIR}"
+    INTERFACE_LINK_LIBRARIES Threads::Threads)
 add_subdirectory(external/smtface)
+target_link_libraries(smtface PUBLIC tapis_z3)
 include_directories(external/smtface/include)
 include_directories(external/rope.hh/include)
 include_directories(external/sexpresso/sexpresso)
 include_directories(external/sexpresso/sexpresso_std)
 
 include(cmake/FetchAPRON.cmake)
+
+find_package(LLVM QUIET CONFIG)
+if(NOT LLVM_FOUND)
+    if(UNIX AND NOT CMAKE_CROSSCOMPILING)
+        find_program(TAPIS_BREW_EXECUTABLE NAMES brew
+            PATHS /opt/homebrew/bin /usr/local/bin /home/linuxbrew/.linuxbrew/bin)
+        if(TAPIS_BREW_EXECUTABLE)
+            execute_process(COMMAND "${TAPIS_BREW_EXECUTABLE}" --prefix llvm
+                OUTPUT_VARIABLE llvm_prefix_hint
+                OUTPUT_STRIP_TRAILING_WHITESPACE
+                ERROR_QUIET)
+        endif()
+    endif()
+    find_package(LLVM REQUIRED CONFIG HINTS ${llvm_prefix_hint})
+endif()
+
+find_package(Clang ${LLVM_PACKAGE_VERSION} EXACT REQUIRED CONFIG
+    HINTS "${LLVM_DIR}/../clang" "${LLVM_INSTALL_PREFIX}")
+separate_arguments(llvm_compile_options NATIVE_COMMAND "${LLVM_DEFINITIONS}")
+
 add_subdirectory(src)
 
-find_package(LLVM REQUIRED CONFIG)
-message(${LLVM_INCLUDE_DIRS})
-include_directories(${LLVM_INCLUDE_DIRS})
-add_definitions(${LLVM_DEFINITIONS})
-llvm_map_components_to_libnames(llvm_libs
-        Core
-        Support
-        Option
-        FrontendOpenMP
-        FrontendHLSL
-        WindowsDriver)
-
 add_executable(tapis src/tapis/bin/tapis.cc external/sexpresso/sexpresso/sexpresso.cpp)
-target_link_libraries(tapis
-        tapislib
-        hcvc
-        smtface
-        # z3
-        z3 pthread
-        # clang
-        clangSupport
-        clangAPINotes
-        clangASTMatchers
-        clangFrontend
-        clangSerialization
-        clangDriver
-        clangParse
-        clangSema
-        clangAnalysis
-        clangAST
-        clangBasic
-        clangEdit
-        clangLex
-        clangTooling
-        ${llvm_libs}
-)
+target_link_libraries(tapis PRIVATE tapislib)

@@ -4,6 +4,7 @@
 
 #include "tapis/engines/ai/ai.hh"
 
+#include <algorithm>
 #include "hcvc/logic/not_eliminator.hh"
 
 namespace tapis::ai {

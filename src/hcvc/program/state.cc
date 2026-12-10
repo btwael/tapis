@@ -4,6 +4,7 @@
 
 #include "hcvc/program/state.hh"
 
+#include <algorithm>
 #include <stack>
 #include <utility>
 #include "hcvc/program/variable.hh"

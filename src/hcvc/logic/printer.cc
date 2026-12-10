@@ -4,6 +4,7 @@
 
 #include "hcvc/logic/printer.hh"
 
+#include <algorithm>
 #include "hcvc/clause/clause.hh"
 #include "hcvc/clause/predicate.hh"
 

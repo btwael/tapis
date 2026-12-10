@@ -4,6 +4,7 @@
 
 #include "smtface/core/evaluator.hh"
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 #include "smtface/shorthands.hh"

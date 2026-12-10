@@ -4,6 +4,7 @@
 
 #include "tapis/engines/hornice/qdt/diagram.hh"
 
+#include <algorithm>
 #include <stack>
 #include <utility>
 #include "hcvc/program/variable.hh"

@@ -2,6 +2,7 @@
 // Copyright (c) 2025 Wael-Amine Boutglay
 //
 
+#include <algorithm>
 #include <utility>
 
 #include "tapis/engines/attributes/new_attr_synthesizer.hh"

@@ -1,6 +1,4 @@
 add_library(tapislib STATIC
-        hcvc/fe/c/cfrontend.cc
-
         tapis/engines/bounds.cc
         tapis/engines/engine.cc
         tapis/engines/options.cc
@@ -23,7 +21,7 @@ add_library(tapislib STATIC
 
         tapis/engines/ai/ai.cc
         )
-target_link_libraries(tapislib PUBLIC tapis_apron)
+target_link_libraries(tapislib PUBLIC tapis_apron hcvc)
 
 add_library(hcvc STATIC
         hcvc/context.cc
@@ -49,3 +47,6 @@ add_library(hcvc STATIC
         hcvc/utils/to_smtlib.cc
 
         hcvc/fe/c/cfrontend.cc)
+target_include_directories(hcvc SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
+target_compile_options(hcvc PRIVATE ${llvm_compile_options})
+target_link_libraries(hcvc PUBLIC smtface PRIVATE clangTooling)

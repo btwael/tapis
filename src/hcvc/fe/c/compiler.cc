@@ -2,6 +2,7 @@
 // Copyright (c) 2022 Wael-Amine Boutglay
 //
 
+#include <stack>
 #include <utility>
 
 #include "clang/Analysis/AnalysisDeclContext.h"
