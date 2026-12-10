@@ -93,6 +93,8 @@ To build Tapis, the following dependencies are required:
 - A C++ compiler with C++17 support
 - CMake (v3.17 or up)
 - GNU Make
+- Git and network access to fetch APRON during the first build
+- GMP (including its C++ library) and MPFR development files
 - [Z3](https://github.com/Z3Prover/z3/releases/tag/z3-4.13.4), preferably version 4.13.4  
 - [APRON](https://github.com/antoinemine/apron), including the C++ API  
 - LLVM 13, including Clang

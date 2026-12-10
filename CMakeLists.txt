@@ -30,6 +30,7 @@ include_directories(external/rope.hh/include)
 include_directories(external/sexpresso/sexpresso)
 include_directories(external/sexpresso/sexpresso_std)
 
+include(cmake/FetchAPRON.cmake)
 add_subdirectory(src)
 
 find_package(LLVM REQUIRED CONFIG)
@@ -49,15 +50,6 @@ target_link_libraries(tapis
         tapislib
         hcvc
         smtface
-        # apron
-        apronxx
-        apron
-        boxD
-        octD
-        polkaMPQ
-        mpfr
-        gmp
-        gmpxx
         # z3
         z3 pthread
         # clang

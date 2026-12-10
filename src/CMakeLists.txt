@@ -23,6 +23,7 @@ add_library(tapislib STATIC
 
         tapis/engines/ai/ai.cc
         )
+target_link_libraries(tapislib PUBLIC tapis_apron)
 
 add_library(hcvc STATIC
         hcvc/context.cc
