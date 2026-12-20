@@ -11,32 +11,35 @@
 namespace tapis::HornICE {
 
   //*-- HornICE
-  HornICE::HornICE(hcvc::Module *module, const hcvc::ClauseSet &clauses, Learner *learner)
+  HornICE::HornICE(hcvc::Module *module, const hcvc::ClauseSet &clauses, Learner &learner)
       : hcvc::Verifier(module),
-        _teacher(module, clauses),
+        _teacher(clauses, learner.datapoint_manager()),
         _learner(learner) {}
 
   HornICE::~HornICE() = default;
 
-  hcvc::VerifierResponse HornICE::verify() {
-    // ICE loop
-    std::set<const hcvc::Implication *> counterexamples; // initially empty
+  hcvc::VerifierResponse HornICE::verify() try {
+    DatapointConstraints counterexamples;
     while(true) {
       get_statistics().ice.iterations++;
-      auto learner_res = _learner->synthesize(counterexamples);
-      if(!learner_res.has_value()) {
-        return hcvc::VerifierResponse::UNSAFE;
+      auto result = _learner.synthesize(counterexamples);
+      if(auto failure = std::get_if<LearningFailure>(&result)) {
+        return *failure == LearningFailure::inconsistent ? hcvc::VerifierResponse::UNSAFE
+                                                         : hcvc::VerifierResponse::UNKNOWN;
       }
-      counterexamples = _teacher.check(*learner_res);
+      const auto &hypothesis = std::get<Hypothesis>(result);
+      counterexamples = _teacher.check(hypothesis);
       if(counterexamples.empty()) {
         if(get_options().print_invs) {
-          for(auto &[predicate, ld]: *learner_res) {
-            std::cout << predicate->name() << ": " << ld._body << std::endl;
+          for(const auto &[predicate, ld]: hypothesis) {
+            std::cout << predicate->name() << ": " << ld.body() << std::endl;
           }
         }
         return hcvc::VerifierResponse::SAFE;
       }
     }
+  } catch(const SolverUnknown &error) {
+    std::cerr << "Classification solver returned unknown (" << error.what() << ")\n";
     return hcvc::VerifierResponse::UNKNOWN;
   }
 

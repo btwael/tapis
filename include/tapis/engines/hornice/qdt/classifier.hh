@@ -10,7 +10,7 @@
 #include "hcvc/clause/clause.hh"
 #include "hcvc/clause/predicate.hh"
 #include "hcvc/clause/set.hh"
-#include "tapis/engines/hornice/qdt/diagram.hh"
+#include "tapis/engines/hornice/datapoint.hh"
 #include "tapis/engines/hornice/qdt/quantifier.hh"
 
 namespace tapis::HornICE::qdt {
@@ -42,7 +42,7 @@ namespace tapis::HornICE::qdt {
     virtual void resetup_attributes() = 0;
 
     virtual std::optional<std::unordered_map<const hcvc::Predicate *, hcvc::Expr>>
-    classify(const DiagramPartialReachabilityGraph &diag_set) = 0;
+    classify(DatapointSet &sample) = 0;
 
   private:
     hcvc::ClauseSet _clause_set;

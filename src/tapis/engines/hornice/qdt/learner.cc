@@ -4,97 +4,56 @@
 
 #include "tapis/engines/hornice/qdt/learner.hh"
 
-#include "hcvc/logic/smtface.hh"
-#include "tapis/engines/options.hh"
-
 namespace tapis::HornICE::qdt {
 
-  //*-- Learner
-  Learner::Learner(hcvc::Module *module, const hcvc::ClauseSet &clauses, QuantifierManager &quantifier_manager,
-                   Classifier *classifier, bool quantify)
-      : HornICE::Learner(module),
+  Learner::Learner(QuantifierManager &quantifier_manager, Classifier &classifier, bool quantify)
+      : _quantify(quantify),
         _quantifier_manager(quantifier_manager),
-        _diagram_manager(_quantifier_manager, module->context()),
-        _quantify(quantify),
-        _predicates(clauses.predicates()),
-        _classifier(classifier) {}
+        _classifier(classifier),
+        _source_set(_context),
+        _diagramization(quantifier_manager, _context),
+        _diagram_set(_context) {}
 
-  Learner::~Learner() = default;
+  LearningResult Learner::synthesize(const DatapointConstraints &counterexamples) {
+    // Only a contradiction in the concrete sample establishes unsafety.
+    if(!_source_set.add_constraints(counterexamples)) return LearningFailure::inconsistent;
 
-  std::optional<std::unordered_map<const hcvc::Predicate *, LambdaDefinition>>
-  Learner::synthesize(std::set<const hcvc::Implication *> counterexamples) {
-    _counterexamples.insert(counterexamples.begin(), counterexamples.end());
-    bool more_quantifier_variable = false;
-    do {
-      bool increase_quantifiers = false;
-      for(const auto &counterexample: counterexamples) {
-        if(!_set.add_implication(counterexample)) {
-          return std::nullopt;
-        }
-        std::vector<const Diagram *> antecedents;
-        std::vector<const Diagram *> consequents;
-        for(auto state: counterexample->antecedents()) {
-          auto &diagrams = _diagram_manager.get_diagrams(state);
-          for(auto diagram: diagrams) {
-            antecedents.push_back(diagram);
-          }
-        }
-        if(counterexample->consequent() != nullptr) {
-          auto &diagrams = _diagram_manager.get_diagrams(counterexample->consequent());
-          for(auto diagram: diagrams) {
-            consequents.push_back(diagram);
-          }
-        }
-        if(!consequents.empty()) {
-          for(auto consequent: consequents) {
-            if(!_diagram_set.add_implication(antecedents, consequent)) {
-              increase_quantifiers = true;
-            }
-          }
-        } else {
-          if(!_diagram_set.add_implication(antecedents, nullptr)) {
-            increase_quantifiers = true;
-          }
-        }
-        if(increase_quantifiers) {
-          break;
-        }
+    auto pending = &counterexamples;
+    while(true) {
+      DatapointConstraints reduced;
+      reduced.reserve(pending->size());
+      for(auto constraint: *pending) reduced.push_back(_diagramization.reduce(constraint));
+      if(_diagram_set.add_constraints(reduced)) break;
+
+      // A universal projection with no valid index tuples is always true,
+      // regardless of the number of indices used in subsequent refinements.
+      Datapoints empty;
+      for(auto point: _source_set.datapoints()) {
+        if(_diagramization.get_diagrams(point).empty()) empty.push_back(point);
       }
-      if(increase_quantifiers) {
-#ifndef NDEBUG
-        std::cout << "Number of quantifier variables incremented" << std::endl;
-#endif
-        more_quantifier_variable = true;
-        _quantifier_manager.increase(1);
-        _diagram_manager.clear();
-        _diagram_set = DiagramPartialReachabilityGraph();
-        _set = hcvc::PartialReachabilityGraph();
-        counterexamples = _counterexamples;
-      } else {
-        break;
+      if(!empty.empty() && !_source_set.sat(empty, Classification::positive)) {
+        return LearningFailure::insufficient;
       }
-    } while(true);
 
 #ifndef NDEBUG
-    std::cout << "Datapoints: " << _set.classifications().size() << " - Diagrams: "
-              << _diagram_set.classifications().size() << "\n";
+      std::cout << "Number of quantifier variables incremented\n";
 #endif
-
-    if(more_quantifier_variable) {
-      _classifier->resetup_attributes();
+      _quantifier_manager.increase(1);
+      _classifier.resetup_attributes();
+      _diagram_set.clear();
+      _diagramization.clear();
+      pending = &_source_set.constraints();
     }
 
-    auto classifier_res = _classifier->classify(_diagram_set);
-    if(!classifier_res.has_value()) {
-      return std::nullopt;
-    }
-
-    auto solution = *classifier_res;
-    std::unordered_map<const hcvc::Predicate *, LambdaDefinition> hypothesis;
 #ifndef NDEBUG
-    std::cout << "Learner.propose!" << "\n";
+    std::cout << "Datapoints: " << _source_set.datapoints().size() << " - Diagrams: "
+              << _diagram_set.datapoints().size() << "\n";
 #endif
-    for(auto &[predicate, formula]: solution) {
+    auto solution = _classifier.classify(_diagram_set);
+    if(!solution) return LearningFailure::insufficient;
+
+    Hypothesis hypothesis;
+    for(const auto &[predicate, formula]: *solution) {
       hypothesis.emplace(predicate,
                          LambdaDefinition(predicate, _quantifier_manager.quantify(predicate, formula, !_quantify)));
 #ifndef NDEBUG

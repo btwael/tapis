@@ -38,7 +38,7 @@ namespace tapis {
 
     HornICE::qdt::GeneralQDT::Classifier classifier(this->clauses(), predicates, quantifier_manager);
 
-    auto learner = new HornICE::qdt::Learner(this->module(), this->clauses(), quantifier_manager, &classifier);
+    HornICE::qdt::Learner learner(quantifier_manager, classifier);
     HornICE::HornICE hice(this->module(), this->clauses(), learner);
     auto res = hice.verify();
     if(res == hcvc::VerifierResponse::SAFE) {

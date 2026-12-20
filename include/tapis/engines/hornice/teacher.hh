@@ -4,10 +4,11 @@
 
 #pragma once
 
+#include <functional>
 #include <set>
 #include <unordered_map>
 #include "hcvc/module.hh"
-#include "hcvc/program/state.hh"
+#include "tapis/engines/hornice/datapoint.hh"
 
 namespace tapis::HornICE {
 
@@ -30,34 +31,33 @@ namespace tapis::HornICE {
     hcvc::Expr _body;
   };
 
+  using Hypothesis = std::unordered_map<const hcvc::Predicate *, LambdaDefinition>;
+
   //*-- Teacher
   class Teacher {
   public:
-    Teacher(hcvc::Module *module, const hcvc::ClauseSet &clauses);
+    Teacher(const hcvc::ClauseSet &clauses, DatapointManager &datapoints);
 
     //*- methods
 
-    std::set<const hcvc::Implication *>
-    check(const std::unordered_map<const hcvc::Predicate *, LambdaDefinition> &hypothesis);
+    DatapointConstraints
+    check(const Hypothesis &hypothesis);
 
   private:
-    const hcvc::Implication *
-    _check(const hcvc::Clause *clause, const std::unordered_map<const hcvc::Predicate *, LambdaDefinition> &hypothesis,
+    const DatapointConstraint *
+    _check(const hcvc::Clause *clause, const Hypothesis &hypothesis,
            const std::function<hcvc::Expr(const hcvc::Expr &)> &size_restriction_func,
            const std::function<hcvc::Expr(const hcvc::Expr &)> &array_restriction_func);
 
-    std::set<const hcvc::Implication *>
-    _check(const std::unordered_map<const hcvc::Predicate *, LambdaDefinition> &hypothesis,
+    DatapointConstraints
+    _check(const Hypothesis &hypothesis,
            const std::function<hcvc::Expr(const hcvc::Expr &)> &size_restriction_func,
            const std::function<hcvc::Expr(const hcvc::Expr &)> &array_restriction_func);
 
-    bool _check(const std::unordered_map<const hcvc::Predicate *, LambdaDefinition> &hypothesis);
+    bool _check(const Hypothesis &hypothesis);
 
-    hcvc::Module *_module;
     std::set<const hcvc::Clause *> _clauses;
-    const hcvc::ClauseSet &_clause_set;
-
-    hcvc::StateManager _state_manager;
+    DatapointManager &_datapoints;
   };
 
 }

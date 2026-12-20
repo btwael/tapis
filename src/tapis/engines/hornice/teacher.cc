@@ -22,13 +22,11 @@ namespace tapis::HornICE {
       : _predicate(predicate), _body(std::move(body)) {}
 
   //*-- Teacher
-  Teacher::Teacher(hcvc::Module *module, const hcvc::ClauseSet &clauses)
-      : _module(module),
-        _clause_set(clauses),
-        _clauses(clauses.to_set()) {}
+  Teacher::Teacher(const hcvc::ClauseSet &clauses, DatapointManager &datapoints)
+      : _clauses(clauses.to_set()), _datapoints(datapoints) {}
 
-  const hcvc::State *_extract(const std::shared_ptr<hcvc::PredicateApplication> &pred_app, smtface::Model &model,
-                              hcvc::StateManager &state_manager) {
+  const Datapoint *_extract(const std::shared_ptr<hcvc::PredicateApplication> &pred_app, smtface::Model &model,
+                            DatapointManager &datapoints) {
     auto z3m = std::dynamic_pointer_cast<smtface::solvers::Z3Model>(model)->z3_model();
     //std::cout << z3m << "\n";
     std::map<std::string, z3::func_decl> interps;
@@ -43,7 +41,7 @@ namespace tapis::HornICE {
         interps.emplace(z3m.get_func_decl(i).name().str(), z3m.get_func_decl(i));
       }
     }
-    std::map<const hcvc::Variable *, hcvc::Expr> values;
+    DatapointValues values;
     for(unsigned long i = 0, size = pred_app->arguments().size(); i < size; i++) {
       auto param = pred_app->predicate()->parameters()[i];
       if(param->type()->is_array()) {
@@ -107,7 +105,7 @@ namespace tapis::HornICE {
                                                   param->type(), pred_app->context());
       }
     }
-    return state_manager.get_state(pred_app->predicate(), values);
+    return datapoints.get_datapoint(pred_app->predicate(), values);
   }
 
   hcvc::Expr get_type_constraints(const hcvc::Clause *clause, unsigned long max_size,
@@ -173,10 +171,10 @@ namespace tapis::HornICE {
     return res;
   }
 
-  std::set<const hcvc::Implication *>
-  Teacher::check(const std::unordered_map<const hcvc::Predicate *, LambdaDefinition> &hypothesis) {
+  DatapointConstraints
+  Teacher::check(const Hypothesis &hypothesis) {
     while(true) {
-      std::set<const hcvc::Implication *> res;
+      DatapointConstraints res;
       if(get_options().ice.qdt.bounded_data_values) {
         res = _check(hypothesis, [&](const hcvc::Expr &size) -> hcvc::Expr {
           return size->context().apply("<=",
@@ -280,8 +278,8 @@ namespace tapis::HornICE {
     }
   }
 
-  const hcvc::Implication *Teacher::_check(const hcvc::Clause *clause,
-                                           const std::unordered_map<const hcvc::Predicate *, LambdaDefinition> &hypothesis,
+  const DatapointConstraint *Teacher::_check(const hcvc::Clause *clause,
+                                           const Hypothesis &hypothesis,
                                            const std::function<hcvc::Expr(
                                                const hcvc::Expr &)> &size_restriction_func,
                                            const std::function<hcvc::Expr(
@@ -327,26 +325,23 @@ namespace tapis::HornICE {
     if(res) {
       auto model = *res;
       //std::cout << std::dynamic_pointer_cast<smtface::solvers::Z3Model>(model)->z3_model() << "\n";
-      std::vector<const hcvc::State *> antecedents;
-      const hcvc::State *consequent = nullptr;
+      Datapoints antecedents;
+      const Datapoint *consequent = nullptr;
       for(const auto &antecedent: clause->antecedent_preds()) {
         auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(antecedent);
-        antecedents.push_back(_extract(casted, model, _state_manager));
+        antecedents.push_back(_extract(casted, model, _datapoints));
       }
       if(clause->consequent()) {
         auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(*clause->consequent());
-        consequent = _extract(casted, model, _state_manager);
+        consequent = _extract(casted, model, _datapoints);
       }
-      auto impl = _state_manager.get_implication(clause, antecedents, consequent);
+      auto impl = _datapoints.get_implication(antecedents, consequent);
 #ifndef NDEBUG
       std::cout << "    - ";
-      unsigned long i = 0;
       if(!antecedents.empty()) {
-        for(auto state: antecedents) {
-          std::cout << state->hash();
-          if(i != antecedents.size() - 1) {
-            std::cout << ", ";
-          }
+        for(std::size_t i = 0; i < antecedents.size(); ++i) {
+          if(i) std::cout << ", ";
+          std::cout << antecedents[i]->hash();
         }
       } else {
         std::cout << "true";
@@ -365,15 +360,15 @@ namespace tapis::HornICE {
     return nullptr;
   }
 
-  std::set<const hcvc::Implication *>
-  Teacher::_check(const std::unordered_map<const hcvc::Predicate *, LambdaDefinition> &hypothesis,
+  DatapointConstraints
+  Teacher::_check(const Hypothesis &hypothesis,
                   const std::function<hcvc::Expr(const hcvc::Expr &)> &size_restriction_func,
                   const std::function<hcvc::Expr(const hcvc::Expr &)> &array_restriction_func) {
-    std::set<const hcvc::Implication *> counterexamples;
+    DatapointConstraints counterexamples;
     for(const auto clause: _clauses) {
       auto cex = _check(clause, hypothesis, size_restriction_func, array_restriction_func);
       if(cex != nullptr) {
-        counterexamples.insert(cex);
+        counterexamples.push_back(cex);
         if(!get_options().ice.teacher.multiple_counterexamples) {
           return counterexamples;
         }
@@ -382,7 +377,7 @@ namespace tapis::HornICE {
     return counterexamples;
   }
 
-  bool Teacher::_check(const std::unordered_map<const hcvc::Predicate *, LambdaDefinition> &hypothesis) {
+  bool Teacher::_check(const Hypothesis &hypothesis) {
     for(const auto clause: _clauses) {
       auto lhs = clause->phi_expr();
       auto rhs = clause->context().get_false();
@@ -430,14 +425,6 @@ namespace tapis::HornICE {
       smtface::pop_context();
     }
     return true;
-  }
-
-  hcvc::Expr get_formula(const std::set<const hcvc::State *> &states, hcvc::Context &context) {
-    auto res = context.get_false();
-    for(auto state: states) {
-      res = res || state->to_formula(context);
-    }
-    return res;
   }
 
 }

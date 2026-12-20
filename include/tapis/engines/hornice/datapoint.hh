@@ -1,0 +1,131 @@
+#pragma once
+
+#include <map>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+#include <z3++.h>
+#include "hcvc/clause/predicate.hh"
+
+namespace tapis::HornICE {
+
+  using DatapointValues = std::map<const hcvc::Variable *, hcvc::Expr>;
+
+  /// A concrete sample or a projection. The Boolean represents membership in
+  /// the learned invariant, independently of the values used to test attributes.
+  class Datapoint {
+  public:
+    const hcvc::Predicate *predicate() const { return _predicate; }
+    const DatapointValues &values() const { return _values; }
+    const std::string &hash() const { return _hash; }
+    const z3::expr &constant() const { return _constant; }
+
+  private:
+    friend class DatapointManager;
+
+    Datapoint(const hcvc::Predicate *predicate, DatapointValues values, std::string hash, z3::expr constant)
+        : _predicate(predicate), _values(std::move(values)), _hash(std::move(hash)), _constant(std::move(constant)) {}
+
+    const hcvc::Predicate *_predicate;
+    DatapointValues _values;
+    std::string _hash;
+    z3::expr _constant;
+  };
+
+  using Datapoints = std::vector<const Datapoint *>;
+
+  class DatapointConstraint {
+  public:
+    const Datapoints &datapoints() const { return _datapoints; }
+    const z3::expr &formula() const { return _formula; }
+
+  private:
+    friend class DatapointManager;
+
+    DatapointConstraint(Datapoints points, z3::expr formula)
+        : _datapoints(std::move(points)), _formula(std::move(formula)) {}
+
+    Datapoints _datapoints;
+    z3::expr _formula;
+  };
+
+  using DatapointConstraints = std::vector<const DatapointConstraint *>;
+
+  /// Owns the samples referenced by sets and attribute caches. Concrete and
+  /// projected samples use separate managers in the same Z3 context.
+  class DatapointManager {
+  public:
+    explicit DatapointManager(z3::context &context) : _context(context) {}
+    DatapointManager(const DatapointManager &) = delete;
+    DatapointManager &operator=(const DatapointManager &) = delete;
+
+    const Datapoint *get_datapoint(const hcvc::Predicate *predicate, const DatapointValues &values);
+    const DatapointConstraint *get_constraint(Datapoints points, z3::expr formula);
+    const DatapointConstraint *get_implication(Datapoints antecedents, const Datapoint *consequent);
+
+    void clear();
+
+  private:
+    z3::context &_context;
+    std::unordered_map<const hcvc::Predicate *, std::unordered_map<std::string, Datapoint>> _points;
+    std::unordered_map<unsigned, DatapointConstraint> _constraints;
+  };
+
+  enum class Classification { negative, unknown, positive };
+
+  struct ForceResult {
+    Datapoints positive;
+    Datapoints negative;
+  };
+
+  class SolverUnknown : public std::runtime_error {
+  public:
+    using std::runtime_error::runtime_error;
+  };
+
+  class DatapointSet {
+  public:
+    explicit DatapointSet(z3::context &context) : _solver(context) {}
+    DatapointSet(const DatapointSet &) = delete;
+    DatapointSet &operator=(const DatapointSet &) = delete;
+    ~DatapointSet();
+
+    const Datapoints &datapoints() const { return _datapoints; }
+    const DatapointConstraints &constraints() const { return _constraints; }
+    bool is_consistent() const { return _consistent; }
+    Classification classification(const Datapoint *point) const;
+
+    bool add_constraint(const DatapointConstraint *constraint) { return add_constraints({constraint}); }
+    bool add_constraints(const DatapointConstraints &constraints);
+    bool add_equalities(const std::vector<std::pair<const Datapoint *, const Datapoint *>> &pairs);
+    void clear();
+
+    /// Borrow the solver in a nested scope. The parent must outlive the trial.
+    DatapointSet working_copy() &;
+    bool sat(const Datapoints &points, Classification label);
+    /// Return all newly forced labels, or nullopt without committing a conflict.
+    std::optional<ForceResult> force(const Datapoints &points, Classification label);
+
+  private:
+    explicit DatapointSet(DatapointSet *parent);
+    void check_active() const;
+    bool decided(z3::check_result result) const;
+    bool refresh(ForceResult *changes = nullptr);
+    z3::expr_vector assumptions(const Datapoints &points, Classification label) const;
+
+    z3::solver _solver;
+    DatapointSet *_parent = nullptr;
+    bool _has_trial = false;
+    bool _consistent = true;
+    DatapointConstraints _constraints;
+    std::unordered_set<const DatapointConstraint *> _registered;
+    Datapoints _datapoints;
+    std::unordered_map<const Datapoint *, Classification> _classifications;
+    std::unordered_map<unsigned, const Datapoint *> _unknown;
+  };
+
+}

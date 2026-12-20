@@ -5,6 +5,7 @@ add_library(tapislib STATIC
         tapis/engines/outputs.cc
         tapis/engines/statistics.cc
 
+        tapis/engines/hornice/datapoint.cc
         tapis/engines/hornice/hornice.cc
         tapis/engines/hornice/learner.cc
         tapis/engines/hornice/teacher.cc
@@ -40,7 +41,6 @@ add_library(hcvc STATIC
         hcvc/logic/substituter.cc
         hcvc/logic/term.cc
         hcvc/program/function.cc
-        hcvc/program/state.cc
         hcvc/program/type.cc
         hcvc/program/variable.cc
         hcvc/utils/source.cc

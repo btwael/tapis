@@ -7,7 +7,6 @@
 
 #include "tapis/engines/attributes/new_attr_synthesizer.hh"
 
-#include "rope.hh"
 #include "tapis/engines/bounds.hh"
 #include "tapis/engines/outputs.hh"
 
@@ -456,33 +455,33 @@ namespace tapis::HornICE::qdt {
         datas.clear();
       }
 
-      _data_enumerators[predicate].push_back(
+      _data_enumerators[predicate].emplace_back(
           new BooleanEnumerator(predicate, booleans, attribute_manager(), context()));
       for(auto domain: get_options().ice.learner.index_domains) {
         if(domain != AttributeDomain::Kmod0) {
-          _index_enumerators[predicate].push_back(
+          _index_enumerators[predicate].emplace_back(
               create_enumerator(domain, predicate, indexes, attribute_manager(), context()));
         }
       }
       if(get_options().ice.learner.index_domains.count(AttributeDomain::Kmod0)) {
-        _index_enumerators[predicate].push_back(
+        _index_enumerators[predicate].emplace_back(
             create_enumerator(AttributeDomain::Kmod0, predicate, int_quantifier_variables, attribute_manager(),
                               context()));
       }
       for(auto domain: get_options().ice.learner.data_domains) {
-        _data_enumerators[predicate].push_back(
+        _data_enumerators[predicate].emplace_back(
             create_enumerator(domain, predicate, datas, attribute_manager(), context()));
       }
       if(get_options().ice.learner.attr_from_program) {
         for(auto &pattern: pta._attribute_pattern) {
-          _index_enumerators[predicate].push_back(
+          _index_enumerators[predicate].emplace_back(
               new PatternEnumerator(pattern, predicate, indexes, datas, pta._integer_values, attribute_manager(),
                                     context()));
 
         }
       }
     }
-    generate_attributes(nullptr);
+    generate_attributes();
   }
 
   std::pair<std::set<const Attribute *>, std::set<const Attribute *>>
@@ -494,24 +493,28 @@ namespace tapis::HornICE::qdt {
     if(_init_data_attributes.count(predicate) > 0) {
       res.second.insert(_init_data_attributes.at(predicate).begin(), _init_data_attributes.at(predicate).end());
     }
-    for(auto enumerator: _index_enumerators.at(predicate)) {
+    for(const auto &enumerator: _index_enumerators.at(predicate)) {
       res.first.insert(enumerator->attributes().begin(), enumerator->attributes().end());
     }
-    for(auto enumerator: _data_enumerators.at(predicate)) {
+    for(const auto &enumerator: _data_enumerators.at(predicate)) {
       res.second.insert(enumerator->attributes().begin(), enumerator->attributes().end());
     }
     return res;
   }
 
-  bool NewAttributeSynthesizer::generate_attributes(tapis::HornICE::qdt::DiagramPartialReachabilityGraph *sample) {
+  bool NewAttributeSynthesizer::generate_attributes() {
+    bool active = false;
     for(auto predicate: _predicates) {
-      for(auto enumerator: rope::add(_index_enumerators[predicate], _data_enumerators[predicate])) {
-        if(!enumerator->has_terminated()) {
-          enumerator->enumerate();
+      for(auto *enumerators: {&_index_enumerators[predicate], &_data_enumerators[predicate]}) {
+        for(const auto &enumerator: *enumerators) {
+          if(!enumerator->has_terminated()) {
+            enumerator->enumerate();
+            active = true;
+          }
         }
       }
     }
-    return true;
+    return active;
   }
 
 }

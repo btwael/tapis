@@ -6,7 +6,6 @@
 
 #include <stack>
 #include <utility>
-#include "rope.hh"
 
 #include "tapis/engines/outputs.hh"
 #include "smtface/solvers/z3/solver.hh"
@@ -804,39 +803,43 @@ namespace tapis::HornICE::qdt {
         indexes.insert(indexes.end(), datas.begin(), datas.end());
         datas.clear();
       }
-      _data_enumerators[predicate].push_back(
+      _data_enumerators[predicate].emplace_back(
           new BooleanEnumerator(predicate, booleans, attribute_manager(), context()));
       for(auto domain: get_options().ice.learner.index_domains) {
-        _index_enumerators[predicate].push_back(
+        _index_enumerators[predicate].emplace_back(
             create_enumerator(domain, predicate, indexes, attribute_manager(), context()));
       }
       for(auto domain: get_options().ice.learner.data_domains) {
-        _data_enumerators[predicate].push_back(
+        _data_enumerators[predicate].emplace_back(
             create_enumerator(domain, predicate, datas, attribute_manager(), context()));
       }
     }
-    generate_attributes(nullptr);
+    generate_attributes();
   }
 
-  bool EnumerationAttributeSynthesizer::generate_attributes(DiagramPartialReachabilityGraph *sample) {
+  bool EnumerationAttributeSynthesizer::generate_attributes() {
+    bool active = false;
     for(auto predicate: _predicates) {
-      for(auto enumerator: rope::add(_index_enumerators[predicate], _data_enumerators[predicate])) {
-        if(!enumerator->has_terminated()) {
-          enumerator->enumerate();
+      for(auto *enumerators: {&_index_enumerators[predicate], &_data_enumerators[predicate]}) {
+        for(const auto &enumerator: *enumerators) {
+          if(!enumerator->has_terminated()) {
+            enumerator->enumerate();
+            active = true;
+          }
         }
       }
     }
-    return true;
+    return active;
   }
 
   std::pair<std::set<const Attribute *>, std::set<const Attribute *>>
   EnumerationAttributeSynthesizer::attributes(const hcvc::Predicate *predicate) const {
     std::pair<std::set<const Attribute *>, std::set<const Attribute *>> res;
     res.first.insert(_init_idx_attributes.begin(), _init_idx_attributes.end());
-    for(auto enumerator: _index_enumerators.at(predicate)) {
+    for(const auto &enumerator: _index_enumerators.at(predicate)) {
       res.first.insert(enumerator->attributes().begin(), enumerator->attributes().end());
     }
-    for(auto enumerator: _data_enumerators.at(predicate)) {
+    for(const auto &enumerator: _data_enumerators.at(predicate)) {
       res.second.insert(enumerator->attributes().begin(), enumerator->attributes().end());
     }
     return res;

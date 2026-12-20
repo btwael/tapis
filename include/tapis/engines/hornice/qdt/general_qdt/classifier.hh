@@ -4,9 +4,9 @@
 
 #pragma once
 
+#include <memory>
 #include "hcvc/clause/set.hh"
 #include "tapis/engines/attributes/attribute.hh"
-#include "tapis/engines/hornice/qdt/diagram.hh"
 #include "tapis/engines/hornice/qdt/classifier.hh"
 
 namespace tapis::HornICE::qdt::GeneralQDT {
@@ -24,17 +24,17 @@ namespace tapis::HornICE::qdt::GeneralQDT {
     void resetup_attributes() override;
 
     std::optional<std::unordered_map<const hcvc::Predicate *, hcvc::Expr>>
-    classify(const DiagramPartialReachabilityGraph &diag_set) override;
-
-    bool are_attributes_sufficient();
-
-    double
-    gain(const Attribute *attribute, const std::list<const Diagram *> &pos, const std::list<const Diagram *> &neg,
-         const std::vector<const Diagram *> &unclass);
+    classify(DatapointSet &sample) override;
 
   private:
-    AttributeSynthesizer *_attr_synthesizer;
-    DiagramPartialReachabilityGraph *_working_set;
+    bool are_attributes_sufficient(DatapointSet &working_set);
+
+    std::optional<std::unordered_map<const hcvc::Predicate *, hcvc::Expr>>
+    learn(DatapointSet &working_set);
+
+    double gain(const Attribute *attribute, const Datapoints &pos, const Datapoints &neg, const Datapoints &unclass);
+
+    std::unique_ptr<AttributeSynthesizer> _attr_synthesizer;
   };
 
 }

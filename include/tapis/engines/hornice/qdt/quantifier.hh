@@ -70,8 +70,6 @@ namespace tapis::HornICE::qdt {
     unsigned long _qc = 0;
 
     hcvc::Context *_context;
-
-    friend class DiagramManager;
   };
 
 }

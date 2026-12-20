@@ -4,7 +4,9 @@
 
 #pragma once
 
+#include <memory>
 #include <stack>
+#include "hcvc/clause/set.hh"
 #include "hcvc/program/variable.hh"
 #include "tapis/engines/options.hh"
 #include "attribute.hh"
@@ -419,13 +421,13 @@ namespace tapis::HornICE::qdt {
     std::pair<std::set<const Attribute *>, std::set<const Attribute *>>
     attributes(const hcvc::Predicate *predicate) const override;
 
-    bool generate_attributes(DiagramPartialReachabilityGraph *sample) override;
+    bool generate_attributes() override;
 
   private:
     std::set<const hcvc::Predicate *> _predicates;
     std::set<const Attribute *> _init_idx_attributes;
-    std::map<const hcvc::Predicate *, std::vector<Enumerator *>> _index_enumerators;
-    std::map<const hcvc::Predicate *, std::vector<Enumerator *>> _data_enumerators;
+    std::map<const hcvc::Predicate *, std::vector<std::unique_ptr<Enumerator>>> _index_enumerators;
+    std::map<const hcvc::Predicate *, std::vector<std::unique_ptr<Enumerator>>> _data_enumerators;
     QuantifierManager &_quantifier_manager;
   };
 

@@ -16,7 +16,7 @@ namespace tapis::HornICE {
   //*-- HornICE
   class HornICE: public hcvc::Verifier {
   public:
-    HornICE(hcvc::Module *module, const hcvc::ClauseSet &clauses, Learner *learner);
+    HornICE(hcvc::Module *module, const hcvc::ClauseSet &clauses, Learner &learner);
 
     ~HornICE() override;
 
@@ -26,7 +26,7 @@ namespace tapis::HornICE {
 
   private:
     Teacher _teacher;
-    Learner *_learner;
+    Learner &_learner;
   };
 
 }

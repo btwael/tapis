@@ -4,32 +4,27 @@
 
 #pragma once
 
-#include <optional>
-#include <unordered_map>
+#include <variant>
 #include "tapis/engines/hornice/teacher.hh"
 
 namespace tapis::HornICE {
 
-  //*-- Learner
+  enum class LearningFailure { inconsistent, insufficient };
+  using LearningResult = std::variant<Hypothesis, LearningFailure>;
+
   class Learner {
   public:
-    explicit Learner(hcvc::Module *module);
-
+    Learner();
     virtual ~Learner();
 
-    //*- properties
+    DatapointManager &datapoint_manager() { return _datapoints; }
+    virtual LearningResult synthesize(const DatapointConstraints &counterexamples) = 0;
 
-    inline hcvc::Module *module() const {
-      return _module;
-    }
-
-    //*- methods
-
-    virtual std::optional<std::unordered_map<const hcvc::Predicate *, LambdaDefinition>>
-    synthesize(std::set<const hcvc::Implication *> counterexamples) = 0;
+  protected:
+    z3::context _context;
 
   private:
-    hcvc::Module *_module;
+    DatapointManager _datapoints;
   };
 
 }

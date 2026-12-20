@@ -7,11 +7,12 @@
 namespace tapis::HornICE::qdt {
 
   //*-- Attribute
-  Attribute::Attribute(const hcvc::Predicate *predicate, hcvc::Expr constraint)
+  Attribute::Attribute(const hcvc::Predicate *predicate, hcvc::Expr constraint, std::size_t order)
       : _predicate(predicate),
-        _constraint(std::move(constraint)) {}
+        _constraint(std::move(constraint)),
+        _order(order) {}
 
-  bool Attribute::satisfied_by(const Diagram *diagram) const {
+  bool Attribute::satisfied_by(const Datapoint *diagram) const {
     if(_sat_cache.count(diagram) == 0) {
       std::map<hcvc::Expr, hcvc::Expr> eval_map;
       for(auto &[var, value]: diagram->values()) {
@@ -34,10 +35,8 @@ namespace tapis::HornICE::qdt {
   //*-- AttributeManager
   const Attribute *AttributeManager::get_attribute(const hcvc::Predicate *predicate, const hcvc::Expr &constraint) {
     auto hash = hcvc::to_string(constraint);
-    if(_cache.count(predicate) == 0 || _cache[predicate].count(hash) == 0) {
-      _cache[predicate][hash] = new Attribute(predicate, constraint);
-    }
-    return _cache[predicate][hash];
+    auto &attributes = _cache[predicate];
+    return &attributes.try_emplace(hash, predicate, constraint, attributes.size()).first->second;
   }
 
   //*-- AttributeSynthesizer

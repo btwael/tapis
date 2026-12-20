@@ -129,7 +129,6 @@ namespace tapis::HornICE::qdt {
             }
           }
           unsigned long j = 0;
-          std::vector<QuantifierInfo *> new_qis;
           while(j < N) {
             auto qi = new QuantifierInfo();
             auto name = "!k" + std::to_string(_qc++);
@@ -148,12 +147,13 @@ namespace tapis::HornICE::qdt {
             qi->size_variable = parameter->size_variable();
             _quantifiers[predicate].push_back(qi);
             _array_quantifiers[predicate][parameter].push_back(qi);
-            new_qis.push_back(qi);
             j++;
           }
         }
       }
 
+      // Rebuild the binders from all quantifiers, including previous rounds.
+      _quantifier_exprs[predicate].clear();
       auto restrictions = _context->get_true();
       for(auto [array, quantifiers]: _array_quantifiers[predicate]) {
         for(unsigned long i = 0; i < quantifiers.size() - 1; i++) {
