@@ -31,6 +31,7 @@ namespace tapis::HornICE {
     hcvc::Expr _body;
   };
 
+  //*-- Hypothesis
   using Hypothesis = std::unordered_map<const hcvc::Predicate *, LambdaDefinition>;
 
   //*-- Teacher
@@ -40,10 +41,14 @@ namespace tapis::HornICE {
 
     //*- methods
 
-    DatapointConstraints
-    check(const Hypothesis &hypothesis);
+    DatapointConstraints check(const Hypothesis &hypothesis);
 
   private:
+    std::set<const hcvc::Clause *> _clauses;
+    DatapointManager &_datapoints;
+
+    //*- methods
+
     const DatapointConstraint *
     _check(const hcvc::Clause *clause, const Hypothesis &hypothesis,
            const std::function<hcvc::Expr(const hcvc::Expr &)> &size_restriction_func,
@@ -55,9 +60,6 @@ namespace tapis::HornICE {
            const std::function<hcvc::Expr(const hcvc::Expr &)> &array_restriction_func);
 
     bool _check(const Hypothesis &hypothesis);
-
-    std::set<const hcvc::Clause *> _clauses;
-    DatapointManager &_datapoints;
   };
 
 }

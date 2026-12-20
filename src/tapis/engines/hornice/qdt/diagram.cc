@@ -14,6 +14,7 @@
 
 namespace tapis::HornICE::qdt {
 
+  //*-- Diagramization
   Diagramization::Diagramization(QuantifierManager &quantifier_manager, z3::context &context)
       : _quantifier_manager(quantifier_manager),
         _manager(context) {}

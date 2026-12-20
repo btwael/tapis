@@ -27,14 +27,16 @@ namespace tapis::HornICE::qdt::GeneralQDT {
     classify(DatapointSet &sample) override;
 
   private:
+    std::unique_ptr<AttributeSynthesizer> _attr_synthesizer;
+
+    //*- methods
+
     bool are_attributes_sufficient(DatapointSet &working_set);
 
     std::optional<std::unordered_map<const hcvc::Predicate *, hcvc::Expr>>
     learn(DatapointSet &working_set);
 
     double gain(const Attribute *attribute, const Datapoints &pos, const Datapoints &neg, const Datapoints &unclass);
-
-    std::unique_ptr<AttributeSynthesizer> _attr_synthesizer;
   };
 
 }

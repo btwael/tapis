@@ -10,10 +10,13 @@
 
 namespace tapis::HornICE::qdt {
 
+  //*-- Diagramization
   /// Project concrete datapoints onto scalar values and quantified array reads.
   class Diagramization {
   public:
     Diagramization(QuantifierManager &quantifier_manager, z3::context &context);
+
+    //*- methods
 
     const Datapoints &get_diagrams(const Datapoint *source);
 

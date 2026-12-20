@@ -9,15 +9,30 @@
 
 namespace tapis::HornICE {
 
-  enum class LearningFailure { inconsistent, insufficient };
+  //*-- LearningFailure
+  enum class LearningFailure {
+    inconsistent,
+    insufficient
+  };
+
+  //*-- LearningResult
   using LearningResult = std::variant<Hypothesis, LearningFailure>;
 
+  //*-- Learner
   class Learner {
   public:
     Learner();
+
     virtual ~Learner();
 
-    DatapointManager &datapoint_manager() { return _datapoints; }
+    //*- properties
+
+    inline DatapointManager &datapoint_manager() {
+      return _datapoints;
+    }
+
+    //*- methods
+
     virtual LearningResult synthesize(const DatapointConstraints &counterexamples) = 0;
 
   protected:

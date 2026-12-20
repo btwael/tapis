@@ -10,9 +10,12 @@
 
 namespace tapis::HornICE::qdt {
 
-  class Learner : public tapis::HornICE::Learner {
+  //*-- Learner
+  class Learner: public tapis::HornICE::Learner {
   public:
     Learner(QuantifierManager &quantifier_manager, Classifier &classifier, bool quantify = true);
+
+    //*- methods
 
     LearningResult synthesize(const DatapointConstraints &counterexamples) override;
 
@@ -20,6 +23,7 @@ namespace tapis::HornICE::qdt {
     bool _quantify;
     QuantifierManager &_quantifier_manager;
     Classifier &_classifier;
+
     DatapointSet _source_set;
     Diagramization _diagramization;
     DatapointSet _diagram_set;

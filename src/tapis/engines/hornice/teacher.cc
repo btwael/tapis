@@ -23,7 +23,8 @@ namespace tapis::HornICE {
 
   //*-- Teacher
   Teacher::Teacher(const hcvc::ClauseSet &clauses, DatapointManager &datapoints)
-      : _clauses(clauses.to_set()), _datapoints(datapoints) {}
+      : _clauses(clauses.to_set()),
+        _datapoints(datapoints) {}
 
   const Datapoint *_extract(const std::shared_ptr<hcvc::PredicateApplication> &pred_app, smtface::Model &model,
                             DatapointManager &datapoints) {
@@ -171,8 +172,7 @@ namespace tapis::HornICE {
     return res;
   }
 
-  DatapointConstraints
-  Teacher::check(const Hypothesis &hypothesis) {
+  DatapointConstraints Teacher::check(const Hypothesis &hypothesis) {
     while(true) {
       DatapointConstraints res;
       if(get_options().ice.qdt.bounded_data_values) {
@@ -278,12 +278,10 @@ namespace tapis::HornICE {
     }
   }
 
-  const DatapointConstraint *Teacher::_check(const hcvc::Clause *clause,
-                                           const Hypothesis &hypothesis,
-                                           const std::function<hcvc::Expr(
-                                               const hcvc::Expr &)> &size_restriction_func,
-                                           const std::function<hcvc::Expr(
-                                               const hcvc::Expr &)> &array_restriction_func) {
+  const DatapointConstraint *
+  Teacher::_check(const hcvc::Clause *clause, const Hypothesis &hypothesis,
+                  const std::function<hcvc::Expr(const hcvc::Expr &)> &size_restriction_func,
+                  const std::function<hcvc::Expr(const hcvc::Expr &)> &array_restriction_func) {
     auto lhs = clause->phi_expr();
     auto rhs = clause->context().get_false();
     auto type_constraints = get_type_constraints(clause, get_bounds()._max_array_size, size_restriction_func,
@@ -340,7 +338,9 @@ namespace tapis::HornICE {
       std::cout << "    - ";
       if(!antecedents.empty()) {
         for(std::size_t i = 0; i < antecedents.size(); ++i) {
-          if(i) std::cout << ", ";
+          if(i) {
+            std::cout << ", ";
+          }
           std::cout << antecedents[i]->hash();
         }
       } else {

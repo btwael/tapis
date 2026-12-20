@@ -7,7 +7,8 @@
 namespace tapis::HornICE {
 
   //*-- Learner
-  Learner::Learner() : _datapoints(_context) {}
+  Learner::Learner()
+      : _datapoints(_context) {}
 
   Learner::~Learner() = default;
 

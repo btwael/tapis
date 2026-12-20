@@ -6,6 +6,7 @@
 
 namespace tapis::HornICE::qdt {
 
+  //*-- Learner
   Learner::Learner(QuantifierManager &quantifier_manager, Classifier &classifier, bool quantify)
       : _quantify(quantify),
         _quantifier_manager(quantifier_manager),
@@ -16,20 +17,28 @@ namespace tapis::HornICE::qdt {
 
   LearningResult Learner::synthesize(const DatapointConstraints &counterexamples) {
     // Only a contradiction in the concrete sample establishes unsafety.
-    if(!_source_set.add_constraints(counterexamples)) return LearningFailure::inconsistent;
+    if(!_source_set.add_constraints(counterexamples)) {
+      return LearningFailure::inconsistent;
+    }
 
     auto pending = &counterexamples;
     while(true) {
       DatapointConstraints reduced;
       reduced.reserve(pending->size());
-      for(auto constraint: *pending) reduced.push_back(_diagramization.reduce(constraint));
-      if(_diagram_set.add_constraints(reduced)) break;
+      for(auto constraint: *pending) {
+        reduced.push_back(_diagramization.reduce(constraint));
+      }
+      if(_diagram_set.add_constraints(reduced)) {
+        break;
+      }
 
       // A universal projection with no valid index tuples is always true,
       // regardless of the number of indices used in subsequent refinements.
       Datapoints empty;
       for(auto point: _source_set.datapoints()) {
-        if(_diagramization.get_diagrams(point).empty()) empty.push_back(point);
+        if(_diagramization.get_diagrams(point).empty()) {
+          empty.push_back(point);
+        }
       }
       if(!empty.empty() && !_source_set.sat(empty, Classification::positive)) {
         return LearningFailure::insufficient;
@@ -50,7 +59,9 @@ namespace tapis::HornICE::qdt {
               << _diagram_set.datapoints().size() << "\n";
 #endif
     auto solution = _classifier.classify(_diagram_set);
-    if(!solution) return LearningFailure::insufficient;
+    if(!solution) {
+      return LearningFailure::insufficient;
+    }
 
     Hypothesis hypothesis;
     for(const auto &[predicate, formula]: *solution) {

@@ -13,24 +13,19 @@
 
 namespace tapis::HornICE::qdt::GeneralQDT {
 
-  //*-- Classifier
-  Classifier::Classifier(const hcvc::ClauseSet &clause_set,
-                         std::set<const hcvc::Predicate *> predicates,
-                         QuantifierManager &quantifier_manager)
-      : qdt::Classifier(clause_set, std::move(predicates), quantifier_manager) {
-    resetup_attributes();
-  }
-
-  Classifier::~Classifier() = default;
-
+  //*-- DTNode
   class DTNode {
   public:
+    //*- properties
+
     Classification label = Classification::unknown;
     const Attribute *attribute = nullptr;
     Datapoints points;
     std::unique_ptr<DTNode> left;
     std::unique_ptr<DTNode> right;
     std::pair<std::list<const Attribute *>, std::list<const Attribute *>> attributes;
+
+    //*- methods
 
     hcvc::Expr to_formula(hcvc::Context &context) const {
       if(label == Classification::positive) {
@@ -42,6 +37,16 @@ namespace tapis::HornICE::qdt::GeneralQDT {
              (!attribute->constraint() && right->to_formula(context));
     }
   };
+
+  //*-- Classifier
+  Classifier::Classifier(const hcvc::ClauseSet &clause_set,
+                         std::set<const hcvc::Predicate *> predicates,
+                         QuantifierManager &quantifier_manager)
+      : qdt::Classifier(clause_set, std::move(predicates), quantifier_manager) {
+    resetup_attributes();
+  }
+
+  Classifier::~Classifier() = default;
 
   void Classifier::resetup_attributes() {
     // Each set of quantifiers has its own attributes and cached datapoint evaluations.
@@ -98,7 +103,9 @@ namespace tapis::HornICE::qdt::GeneralQDT {
       root.attributes.first.assign(attributes.first.begin(), attributes.first.end());
       root.attributes.second.assign(attributes.second.begin(), attributes.second.end());
       // Resolve equal gains in enumeration order, independent of allocation addresses.
-      auto by_order = [](auto a, auto b) { return a->order() < b->order(); };
+      auto by_order = [](auto a, auto b) {
+        return a->order() < b->order();
+      };
       root.attributes.first.sort(by_order);
       root.attributes.second.sort(by_order);
       leaves.push_back(&root);
@@ -143,7 +150,9 @@ namespace tapis::HornICE::qdt::GeneralQDT {
         if(!attribute || ig > attribute_gain || (ig == attribute_gain && attr->_level >= attribute->_level)) {
           attribute_gain = ig;
           attribute = attr;
-          if(attribute_gain == 1) break;
+          if(attribute_gain == 1) {
+            break;
+          }
         }
       }
       if(!attribute) {

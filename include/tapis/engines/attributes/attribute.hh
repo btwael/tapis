@@ -11,6 +11,7 @@
 
 namespace tapis::HornICE::qdt {
 
+  //*-- Attribute
   class Attribute {
   public:
     Attribute(const hcvc::Predicate *predicate, hcvc::Expr constraint, std::size_t order);
@@ -25,13 +26,16 @@ namespace tapis::HornICE::qdt {
       return _predicate;
     }
 
+    inline std::size_t order() const {
+      return _order;
+    }
+
+    mutable unsigned long _level = 0;
+
     //*- methods
 
     bool satisfied_by(const Datapoint *diagram) const;
 
-    std::size_t order() const { return _order; }
-
-    mutable unsigned long _level = 0;
   private:
     const hcvc::Predicate *_predicate;
     hcvc::Expr _constraint;
