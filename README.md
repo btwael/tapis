@@ -90,11 +90,11 @@ time ./tapis --qdt.quantifiers 2 --print-invs ../benchmarking/tapis/tapis-bench/
 ### Dependencies
 To build Tapis, the following dependencies are required:
 
-- A C++ compiler with C++17 support
-- CMake (v3.17 or up)
+- A C++ compiler with C++17 and C++23 support
+- CMake (3.31 or newer)
 - GNU Make
 - Git and network access to fetch APRON during the first build
-- GMP (including its C++ library) and MPFR development files
+- GMP and MPFR (including their C++ library)
 - [Z3](https://github.com/Z3Prover/z3/releases/tag/z3-4.13.4), preferably version 4.13.4  
 - LLVM (tested under versions: 13 and v23), including Clang
 
@@ -105,7 +105,9 @@ Once all dependencies are correctly installed, building Tapis is straightforward
 From the project's root directory, create a new folder for an out-of-source build and navigate into it:
 
 ```bash
-mkdir build; cd build
+git submodule update --init --recursive
+mkdir build;
+cd build
 ```
 Then, configure the project using CMake and build it with Make:
 
@@ -113,15 +115,9 @@ Then, configure the project using CMake and build it with Make:
 cmake ..
 make -j
 ```
-
 This will compile Tapis and generate the executable binary (`./tapis`) in the `build` directory.
 
-If you want Tapis to print detailed logs to the terminal during verification, build the debug version by passing the `CMAKE_BUILD_TYPE=Debug` flag to CMake:
-
-```bash
-cmake -DCMAKE_BUILD_TYPE=Debug ..
-make -j
-```
+For detailed verification logs, reconfigure the build with `CMAKE_BUILD_TYPE=Debug`.
 
 
 <a id="usage"></a>

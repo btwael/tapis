@@ -39,7 +39,7 @@ namespace tapis::HornICE {
       }
     }
   } catch(const SolverUnknown &error) {
-    std::cerr << "Classification solver returned unknown (" << error.what() << ")\n";
+    std::cerr << "Solver returned unknown (" << error.what() << ")\n";
     return hcvc::VerifierResponse::UNKNOWN;
   }
 

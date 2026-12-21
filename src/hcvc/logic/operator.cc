@@ -47,7 +47,7 @@ namespace hcvc {
     if((_min != -1 && types.size() < _min) || (_max != -1 && _max < types.size())) {
       return false;
     }
-    return std::all_of(types.begin(), types.end(), [=](const Type *type) {
+    return std::all_of(types.begin(), types.end(), [this](const Type *type) {
       return type == _type;
     });
   }

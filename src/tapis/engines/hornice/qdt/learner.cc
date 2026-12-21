@@ -65,8 +65,8 @@ namespace tapis::HornICE::qdt {
 
     Hypothesis hypothesis;
     for(const auto &[predicate, formula]: *solution) {
-      hypothesis.emplace(predicate,
-                         LambdaDefinition(predicate, _quantifier_manager.quantify(predicate, formula, !_quantify)));
+      auto body = _quantifier_manager.quantify(predicate, formula, !_quantify);
+      hypothesis.emplace(predicate, LambdaDefinition(predicate, body, _quantify));
 #ifndef NDEBUG
       std::cout << "    -" << predicate->name() << ": " << hypothesis.at(predicate).body() << "\n";
 #endif

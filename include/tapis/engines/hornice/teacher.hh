@@ -4,7 +4,6 @@
 
 #pragma once
 
-#include <functional>
 #include <set>
 #include <unordered_map>
 #include "hcvc/module.hh"
@@ -15,7 +14,7 @@ namespace tapis::HornICE {
   //*-- LambdaDefinition
   class LambdaDefinition {
   public:
-    LambdaDefinition(const hcvc::Predicate *predicate, hcvc::Expr body);
+    LambdaDefinition(const hcvc::Predicate *predicate, hcvc::Expr body, bool guarded_indices = false);
 
     //*- properties
 
@@ -29,6 +28,13 @@ namespace tapis::HornICE {
 
     const hcvc::Predicate *_predicate;
     hcvc::Expr _body;
+
+    //*- methods
+
+    hcvc::Expr bounded_body(unsigned long max_size) const;
+
+  private:
+    bool _guarded_indices;
   };
 
   //*-- Hypothesis
@@ -49,17 +55,11 @@ namespace tapis::HornICE {
 
     //*- methods
 
-    const DatapointConstraint *
-    _check(const hcvc::Clause *clause, const Hypothesis &hypothesis,
-           const std::function<hcvc::Expr(const hcvc::Expr &)> &size_restriction_func,
-           const std::function<hcvc::Expr(const hcvc::Expr &)> &array_restriction_func);
+    const DatapointConstraint *_check(const hcvc::Clause *clause, const Hypothesis &hypothesis, bool bound_values);
 
-    DatapointConstraints
-    _check(const Hypothesis &hypothesis,
-           const std::function<hcvc::Expr(const hcvc::Expr &)> &size_restriction_func,
-           const std::function<hcvc::Expr(const hcvc::Expr &)> &array_restriction_func);
+    DatapointConstraints _check(const Hypothesis &hypothesis, bool bound_values);
 
-    bool _check(const Hypothesis &hypothesis);
+    bool _is_inductive(const Hypothesis &hypothesis);
   };
 
 }

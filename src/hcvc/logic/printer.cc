@@ -28,7 +28,7 @@ namespace hcvc {
       }
     }
     for(const auto &arg: term->arguments()) {
-      if(arg != nullptr) {
+      if(arg) {
         arg->accept(*this);
         res += " " + result();
       } else {
@@ -114,7 +114,7 @@ namespace hcvc {
   void Printer::visit(std::shared_ptr<PredicateApplication> term) {
     auto res = "(" + term->predicate()->name();
     for(const auto &arg: term->arguments()) {
-      if(arg != nullptr) {
+      if(arg) {
         arg->accept(*this);
         res += " " + result();
       } else {

@@ -5,11 +5,12 @@
 #include "tapis/engines/hornice/teacher.hh"
 
 #include <algorithm>
-#include <sstream>
+#include <stdexcept>
+#include <string>
 #include <utility>
-#include "smtface/solvers/z3/solver.hh"
-#include "smtface/utils/array_to_epr.hh"
-#include "hcvc/logic/smtface.hh"
+#include "termface/core/context.hh"
+#include "termface/solvers/z3/solver.hh"
+#include "hcvc/logic/termface.hh"
 #include "tapis/engines/bounds.hh"
 #include "tapis/engines/options.hh"
 #include "tapis/engines/outputs.hh"
@@ -18,257 +19,250 @@
 namespace tapis::HornICE {
 
   //*-- LambdaDefinition
-  LambdaDefinition::LambdaDefinition(const hcvc::Predicate *predicate, hcvc::Expr body)
-      : _predicate(predicate), _body(std::move(body)) {}
+  LambdaDefinition::LambdaDefinition(const hcvc::Predicate *predicate, hcvc::Expr body, bool guarded_indices)
+      : _predicate(predicate),
+        _body(std::move(body)),
+        _guarded_indices(guarded_indices) {}
+
+  hcvc::Expr LambdaDefinition::bounded_body(unsigned long max_size) const {
+    // QDT guards every quantified index by 0 <= k < length. Only the bounded
+    // search enforces length <= max_size, so only it may expand the quantifiers.
+    auto quantified = std::dynamic_pointer_cast<hcvc::QuantifiedFormula>(_body);
+    if(!_guarded_indices || max_size == 0 || quantified.get() == nullptr ||
+       quantified->quantifier_kind() != hcvc::Quantifier::ForAll) {
+      return _body;
+    }
+
+    // Keep the quantified form if the Cartesian product would be too large.
+    const auto &variables = quantified->quantifiers();
+    constexpr std::size_t max_instances = 256;
+    std::size_t count = 1;
+    for(std::size_t i = 0; i < variables.size(); ++i) {
+      if(max_size > max_instances / count) {
+        return _body;
+      }
+      count *= max_size;
+    }
+    auto &context = _body->context();
+    std::map<hcvc::Expr, hcvc::Expr> assignments;
+    std::vector<hcvc::Expr> instances;
+    instances.reserve(count);
+    auto visit = [&](auto &self, std::size_t depth) -> void {
+      if(depth == variables.size()) {
+        instances.push_back(hcvc::substitute(quantified->formula(), assignments));
+        return;
+      }
+      auto variable = variables[depth];
+      for(unsigned long i = 0; i < max_size; ++i) {
+        assignments[variable] = hcvc::IntegerLiteral::get(std::to_string(i), variable->type(), context);
+        self(self, depth + 1);
+      }
+    };
+    visit(visit, 0);
+    return context.apply("and", instances);
+  }
+
+  namespace {
+
+    //*-- QueryMode
+    enum class QueryMode {
+      bounded_values,
+      bounded_size,
+      unbounded
+    };
+
+    //*-- ClauseQuery
+    struct ClauseQuery {
+      explicit ClauseQuery(QueryMode mode)
+          : mode(mode) {}
+
+      const QueryMode mode;
+      termface::core::Context context;
+      hcvc::Termface translator{context};
+      termface::solvers::z3::Solver solver{context};
+      std::set<std::pair<termface::core::Expr, termface::core::Expr>> bounded_arrays;
+      std::vector<termface::core::Expr> elements;
+
+      //*- methods
+
+      void constrain_array(const termface::core::Expr &array, const termface::core::Expr &length,
+                           const hcvc::Type *element_type) {
+        // The same SSA array can occur in multiple predicate applications.
+        if(!bounded_arrays.emplace(array, length).second) {
+          return;
+        }
+        auto limit = context.Int.value(std::to_string(get_bounds()._max_array_size))->expr();
+        solver.add(context.le(length, limit));
+        if(element_type->is_bool()) {
+          return;
+        }
+
+        // A store chain over a constant array enforces zero outside [0, length)
+        // without adding a universal quantifier to the bounded search.
+        auto zero = context.Int.value("0")->expr();
+        auto bound = context.Int.value(std::to_string(get_bounds()._max_array_value))->expr();
+        auto contents = context.Array.constant(context.Int.sort(), zero);
+        for(unsigned long j = 0; j < get_bounds()._max_array_size; ++j) {
+          auto index = context.Int.value(std::to_string(j))->expr();
+          auto value = context.fresh_constant("!element", context.Int.sort());
+          if(mode == QueryMode::bounded_values) {
+            elements.push_back(value);
+            solver.add(context.le(context.neg(bound), value));
+            solver.add(context.le(value, bound));
+          }
+          contents = context.store(contents, index, context.ite(context.lt(index, length), value, zero));
+        }
+        solver.add(context.eq(array, contents));
+      }
+
+      void constrain(const hcvc::Expr &expr) {
+        auto application = std::static_pointer_cast<hcvc::PredicateApplication>(expr);
+        const auto &parameters = application->predicate()->parameters();
+        const auto &arguments = application->arguments();
+        auto zero = context.Int.value("0")->expr();
+        for(std::size_t i = 0; i < parameters.size(); ++i) {
+          auto type = arguments[i]->type();
+          if(auto array = dynamic_cast<const hcvc::ArrayType *>(type)) {
+            auto it = std::find(parameters.begin(), parameters.end(), parameters[i]->size_variable());
+            if(it == parameters.end()) {
+              throw std::logic_error("Missing array length parameter");
+            }
+            auto length = translator.encode(arguments[it - parameters.begin()]);
+            solver.add(context.gt(length, zero));
+            if(mode != QueryMode::unbounded) {
+              constrain_array(translator.encode(arguments[i]), length, array->element_type());
+            }
+          } else if(auto integer = dynamic_cast<const hcvc::IntType *>(type)) {
+            if(integer->signedness() == hcvc::Signedness::Unsigned) {
+              solver.add(context.ge(translator.encode(arguments[i]), zero));
+            }
+          }
+        }
+      }
+
+      termface::core::Model counterexample() {
+        // Prefer zero for unconstrained cells so successive counterexamples can
+        // share concrete datapoints. Keep the last satisfying model on failure.
+        auto model = solver.model();
+        std::vector<termface::core::Expr> preferred;
+        auto zero = context.Int.value("0");
+        for(const auto &element: elements) {
+          preferred.push_back(context.eq(element, zero->expr()));
+          if(model->eval(element)->equals(zero)) {
+            continue;
+          }
+          get_statistics().smt.queries++;
+          if(solver.check(preferred) == termface::core::CheckResult::sat) {
+            model = solver.model();
+          } else {
+            preferred.pop_back();
+          }
+        }
+        return model;
+      }
+
+      bool has_counterexample(const hcvc::Clause *clause, const hcvc::Expr &lhs, const hcvc::Expr &rhs) {
+        for(const auto &antecedent: clause->antecedent_preds()) {
+          constrain(antecedent);
+        }
+        if(clause->consequent()) {
+          constrain(*clause->consequent());
+        }
+        auto implication = context.implies(translator.encode(lhs), translator.encode(rhs));
+        solver.add(context.Not(implication));
+        auto result = solver.check();
+        get_statistics().smt.queries++;
+        if(result == termface::core::CheckResult::unknown) {
+          throw SolverUnknown(mode == QueryMode::unbounded ? "unbounded Horn clause" : "bounded Horn clause");
+        }
+        return result == termface::core::CheckResult::sat;
+      }
+    };
+
+    //*-- Model extraction
+    hcvc::Expr scalar_literal(const termface::core::Value &value, const hcvc::Type *type) {
+      auto &context = type->context();
+      if(type->is_bool() && value->is_bool()) {
+        auto boolean = std::static_pointer_cast<termface::core::BoolValue>(value);
+        return boolean->value() ? context.get_true() : context.get_false();
+      }
+      if(type->is_int() && value->is_int()) {
+        auto integer = std::static_pointer_cast<termface::core::IntValue>(value);
+        return hcvc::IntegerLiteral::get(integer->value(), type, context);
+      }
+      throw termface::core::ModelEvaluationError("Unexpected scalar value in a counterexample");
+    }
+
+    const Datapoint *extract(const std::shared_ptr<hcvc::PredicateApplication> &application,
+                             const termface::core::Model &model, hcvc::Termface &translator,
+                             DatapointManager &datapoints) try {
+      const auto &parameters = application->predicate()->parameters();
+      const auto &arguments = application->arguments();
+      DatapointValues values;
+
+      // Resolve all lengths before reading arrays, regardless of parameter order.
+      for(std::size_t i = 0; i < parameters.size(); ++i) {
+        auto parameter = parameters[i];
+        if(!parameter->type()->is_array()) {
+          auto value = model->eval(translator.encode(arguments[i]));
+          values[parameter] = scalar_literal(value, parameter->type());
+        }
+      }
+
+      for(std::size_t i = 0; i < parameters.size(); ++i) {
+        auto parameter = parameters[i];
+        auto type = dynamic_cast<const hcvc::ArrayType *>(parameter->type());
+        if(!type) {
+          continue;
+        }
+        auto length = std::static_pointer_cast<hcvc::IntegerLiteral>(values.at(parameter->size_variable()));
+        auto size = std::stoul(length->value());
+        auto array = translator.encode(arguments[i]);
+        auto &context = model->context();
+        std::vector<hcvc::Expr> elements;
+        elements.reserve(size);
+        for(unsigned long j = 0; j < size; ++j) {
+          auto index = context.Int.value(std::to_string(j))->expr();
+          auto element = model->eval(context.select(array, index));
+          elements.push_back(scalar_literal(element, type->element_type()));
+        }
+        values[parameter] = hcvc::ArrayLiteral::get(std::move(elements), type, application->context());
+      }
+      return datapoints.get_datapoint(application->predicate(), values);
+    } catch(const termface::core::ModelEvaluationError &error) {
+      throw SolverUnknown(error.what());
+    }
+
+  }
 
   //*-- Teacher
   Teacher::Teacher(const hcvc::ClauseSet &clauses, DatapointManager &datapoints)
       : _clauses(clauses.to_set()),
         _datapoints(datapoints) {}
 
-  const Datapoint *_extract(const std::shared_ptr<hcvc::PredicateApplication> &pred_app, smtface::Model &model,
-                            DatapointManager &datapoints) {
-    auto z3m = std::dynamic_pointer_cast<smtface::solvers::Z3Model>(model)->z3_model();
-    //std::cout << z3m << "\n";
-    std::map<std::string, z3::func_decl> interps;
-    for(unsigned long i = 0; i < z3m.num_funcs(); i++) {
-      if(z3m.get_func_decl(i).decl_kind() == Z3_decl_kind::Z3_OP_UNINTERPRETED) {
-        auto symbol = z3m.get_func_decl(i).name();
-        std::stringstream s;
-        s << symbol;
-        auto name = s.str();
-        interps.emplace(name, z3m.get_func_decl(i));
-      } else {
-        interps.emplace(z3m.get_func_decl(i).name().str(), z3m.get_func_decl(i));
-      }
-    }
-    DatapointValues values;
-    for(unsigned long i = 0, size = pred_app->arguments().size(); i < size; i++) {
-      auto param = pred_app->predicate()->parameters()[i];
-      if(param->type()->is_array()) {
-        auto it = std::find(pred_app->predicate()->parameters().begin(), pred_app->predicate()->parameters().end(),
-                            param->size_variable());
-        auto arr_type = (const hcvc::ArrayType *) param->type();
-        auto index_of_size_variable = it - pred_app->predicate()->parameters().begin();
-        auto array_size_expr = model->eval(hcvc::to_smtface(pred_app->arguments()[index_of_size_variable]));
-        auto arr_size = std::stol(std::dynamic_pointer_cast<smtface::core::Value>(array_size_expr)->raw());
-        std::vector<hcvc::Expr> array;
-        auto array_var = std::dynamic_pointer_cast<hcvc::VariableConstant>(pred_app->arguments()[i]);
-        auto default_value = [&]() -> z3::expr {
-          if(arr_type->element_type()->is_int()) {
-            return z3m.ctx().int_val(0);
-          }
-          if(arr_type->element_type()->is_bool()) {
-            return z3m.ctx().bool_val(false);
-          }
-          return z3m.ctx().int_val(0);
-        };
-        for(long j = 0; j < arr_size; j++) {
-          z3::expr v = default_value();
-          if(array_var != nullptr && interps.count(array_var->name()) > 0) {
-            v = z3m.eval((interps.at(array_var->name()))(j));
-          } else if(array_var != nullptr) {
-            z3::sort index_sort = z3m.ctx().int_sort();
-            z3::sort element_sort = arr_type->element_type()->is_bool() ? z3m.ctx().bool_sort() : z3m.ctx().int_sort();
-            z3::sort array_sort = z3m.ctx().array_sort(index_sort, element_sort);
-            z3::expr array_expr = z3m.ctx().constant(array_var->name().c_str(), array_sort);
-            v = z3m.eval(z3::select(array_expr, z3m.ctx().int_val(static_cast<int64_t>(j))));
-          }
-
-          if(v.is_bool()) {
-            if(v.is_true()) {
-              array.push_back(pred_app->context().get_true());
-            } else {
-              array.push_back(pred_app->context().get_false());
-            }
-          } else if(v.is_int() && v.is_numeral()) {
-            array.push_back(
-                hcvc::IntegerLiteral::get(std::to_string(v.get_numeral_int()),
-                                          dynamic_cast<const hcvc::ArrayType *>(param->type())->element_type(),
-                                          pred_app->context()));
-          } else {
-            if(arr_type->element_type()->is_int()) {
-              array.push_back(hcvc::IntegerLiteral::get("0",
-                                                        dynamic_cast<const hcvc::ArrayType *>(param->type())->element_type(),
-                                                        pred_app->context()));
-            } else if(arr_type->element_type()->is_bool()) {
-              array.push_back(pred_app->context().get_false());
-            }
-          }
-        }
-        values[param] = hcvc::ArrayLiteral::get(array, param->type(), pred_app->context());
-      } else if(param->type()->is_bool()) {
-        auto eval = model->eval(hcvc::to_smtface(pred_app->arguments()[i]));
-        values[param] = eval->is_true() ? pred_app->context().get_true() : pred_app->context().get_false();
-      } else if(param->type()->is_int()) {
-        auto eval = model->eval(hcvc::to_smtface(pred_app->arguments()[i]));
-        values[param] = hcvc::IntegerLiteral::get(std::dynamic_pointer_cast<smtface::core::Value>(eval)->raw(),
-                                                  param->type(), pred_app->context());
-      }
-    }
-    return datapoints.get_datapoint(pred_app->predicate(), values);
-  }
-
-  hcvc::Expr get_type_constraints(const hcvc::Clause *clause, unsigned long max_size,
-                                  const std::function<hcvc::Expr(const hcvc::Expr &)> &size_restriction_func,
-                                  const std::function<hcvc::Expr(const hcvc::Expr &)> &array_restriction_func) {
-    auto res = clause->context().get_true();
-    for(const auto &pred_app_expr: clause->antecedent_preds()) {
-      auto pred_app = std::dynamic_pointer_cast<hcvc::PredicateApplication>(pred_app_expr);
-      for(unsigned long i = 0, size = pred_app->arguments().size(); i < size; i++) {
-        if(pred_app->arguments()[i]->type()->is_array()) {
-          auto it = std::find(pred_app->predicate()->parameters().begin(), pred_app->predicate()->parameters().end(),
-                              pred_app->predicate()->parameters()[i]->size_variable());
-          auto index_of_size_variable = it - pred_app->predicate()->parameters().begin();
-          assert(i != index_of_size_variable);
-          auto gt_0 = (pred_app->arguments()[index_of_size_variable] >
-                       hcvc::IntegerLiteral::get("0", pred_app->arguments()[index_of_size_variable]->type(),
-                                                 clause->context()));
-          res = res && gt_0 && size_restriction_func(pred_app->arguments()[index_of_size_variable]);
-          res = res && array_restriction_func(pred_app->arguments()[i]);
-          if(pred_app->arguments()[index_of_size_variable]->type()->is_array()) {
-            std::cout << "IMPL-UNREACH" << "\n";
-            exit(10);
-          }
-        } else if(!pred_app->arguments()[i]->type()->is_bool() &&
-                  pred_app->arguments()[i]->type()->is_int()) {
-          auto sort = dynamic_cast<const hcvc::IntType *>(pred_app->arguments()[i]->type());
-          if(sort->signedness() == hcvc::Signedness::Unsigned) {
-            auto gt_0 = clause->context().apply(">=", {pred_app->arguments()[i],
-                                                       hcvc::IntegerLiteral::get("0", sort, clause->context())});
-            res = res && gt_0;
-          }
-        }
-      }
-    }
-    if(clause->consequent()) {
-      auto pred_app = std::dynamic_pointer_cast<hcvc::PredicateApplication>(*clause->consequent());
-      for(unsigned long i = 0, size = pred_app->arguments().size(); i < size; i++) {
-        if(pred_app->arguments()[i]->type()->is_array()) {
-          auto it = std::find(pred_app->predicate()->parameters().begin(), pred_app->predicate()->parameters().end(),
-                              pred_app->predicate()->parameters()[i]->size_variable());
-          auto index_of_size_variable = it - pred_app->predicate()->parameters().begin();
-          assert(i != index_of_size_variable);
-          auto gt_0 = (pred_app->arguments()[index_of_size_variable] >
-                       hcvc::IntegerLiteral::get("0", pred_app->arguments()[index_of_size_variable]->type(),
-                                                 clause->context()));
-          res = res && gt_0 && size_restriction_func(pred_app->arguments()[index_of_size_variable]);
-          res = res && array_restriction_func(pred_app->arguments()[i]);
-          if(pred_app->arguments()[index_of_size_variable]->type()->is_array()) {
-            std::cout << "IMPL-UNREACH" << "\n";
-            exit(10);
-          }
-        } else if(!pred_app->arguments()[i]->type()->is_bool() &&
-                  pred_app->arguments()[i]->type()->is_int()) {
-          auto sort = dynamic_cast<const hcvc::IntType *>(pred_app->arguments()[i]->type());
-          if(sort->signedness() == hcvc::Signedness::Unsigned) {
-            auto gt_0 = clause->context().apply(">=", {pred_app->arguments()[i],
-                                                       hcvc::IntegerLiteral::get("0", sort, clause->context())});
-            res = res && gt_0;
-          }
-        }
-      }
-    }
-    return res;
-  }
-
   DatapointConstraints Teacher::check(const Hypothesis &hypothesis) {
     while(true) {
-      DatapointConstraints res;
       if(get_options().ice.qdt.bounded_data_values) {
-        res = _check(hypothesis, [&](const hcvc::Expr &size) -> hcvc::Expr {
-          return size->context().apply("<=",
-                                       {size, hcvc::IntegerLiteral::get(std::to_string(get_bounds()._max_array_size),
-                                                                        size->type(), size->context())});
-        }, [&](const hcvc::Expr &array) {
-          auto &context = array->context();
-          auto f = context.get_true();
-          auto array_type = (const hcvc::ArrayType *) array->type();
-          if(!array_type->element_type()->is_int()) {
-            return f;
-          }
-          auto N = hcvc::IntegerLiteral::get(std::to_string(get_bounds()._max_array_value),
-                                             context.type_manager().uint_type(),
-                                             context);
-          for(unsigned long i = 0; i < get_bounds()._max_array_size; i++) {
-            auto idx = hcvc::IntegerLiteral::get(std::to_string(i), context.type_manager().uint_type(), context);
-            f = f && context.apply("<=", {context.apply("[]", {array, idx}), N})
-                && context.apply(">=", {context.apply("[]", {array, idx}), -N});
-          }
-          auto length = hcvc::VariableConstant::create(
-              std::dynamic_pointer_cast<hcvc::VariableConstant>(array)->variable()->size_variable(), 0, context);
-          auto zero = hcvc::IntegerLiteral::get(std::to_string(0), context.type_manager().int_type(), context);
-          auto q = hcvc::Constant::create("!!q!", context.type_manager().int_type(), context);
-          auto outofrange = hcvc::QuantifiedFormula::create(
-              hcvc::Quantifier::ForAll,
-              {q},
-              context.apply("=>",
-                            {context.apply("or", {zero > q, length <= q}),
-                             context.apply("[]", {array, q}) == zero}), context);
-          //std::cout << outofrange << "\n";
-          return f && outofrange;
-        });
-        if(!res.empty()) {
-          return res;
+        auto counterexamples = _check(hypothesis, true);
+        if(!counterexamples.empty()) {
+          return counterexamples;
         }
-        res = _check(hypothesis, [&](const hcvc::Expr &size) -> hcvc::Expr {
-          return size->context().apply("<=",
-                                       {size, hcvc::IntegerLiteral::get(std::to_string(get_bounds()._max_array_size),
-                                                                        size->type(), size->context())});
-        }, [&](const hcvc::Expr &array) {
-          auto &context = array->context();
-          auto f = context.get_true();
-          auto array_type = (const hcvc::ArrayType *) array->type();
-          if(!array_type->element_type()->is_int()) {
-            return f;
-          }
-          auto length = hcvc::VariableConstant::create(
-              std::dynamic_pointer_cast<hcvc::VariableConstant>(array)->variable()->size_variable(), 0, context);
-          auto zero = hcvc::IntegerLiteral::get(std::to_string(0), context.type_manager().int_type(), context);
-          auto q = hcvc::Constant::create("!!q!", context.type_manager().int_type(), context);
-          auto outofrange = hcvc::QuantifiedFormula::create(
-              hcvc::Quantifier::ForAll,
-              {q},
-              context.apply("=>",
-                            {context.apply("or", {zero > q, length <= q}),
-                             context.apply("[]", {array, q}) == zero}), context);
-          //std::cout << outofrange << "\n";
-          return outofrange;
-        });
-        if(!res.empty()) {
+      }
+
+      auto res = _check(hypothesis, false);
+      if(!res.empty()) {
+        if(get_options().ice.qdt.bounded_data_values) {
           get_bounds()._max_array_value++;
           continue;
         }
-      } else {
-        res = _check(hypothesis, [&](const hcvc::Expr &size) -> hcvc::Expr {
-          return size->context().apply("<=",
-                                       {size, hcvc::IntegerLiteral::get(std::to_string(get_bounds()._max_array_size),
-                                                                        size->type(), size->context())});
-        }, [&](const hcvc::Expr &array) {
-          auto &context = array->context();
-          auto length = hcvc::VariableConstant::create(
-              std::dynamic_pointer_cast<hcvc::VariableConstant>(array)->variable()->size_variable(), 0, context);
-          auto zero = hcvc::IntegerLiteral::get(std::to_string(0), context.type_manager().int_type(), context);
-          auto q = hcvc::Constant::create("!!q!", context.type_manager().int_type(), context);
-          auto outofrange = hcvc::QuantifiedFormula::create(
-              hcvc::Quantifier::ForAll,
-              {q},
-              context.apply("=>",
-                            {context.apply("or", {zero > q, length <= q}),
-                             context.apply("[]", {array, q}) == zero}), context);
-          //std::cout << outofrange << "\n";
-          return outofrange;
-        });
-        if(!res.empty()) {
-          return res;
-        }
+        return res;
       }
+
       auto hp = hypothesis;
       for(auto &[p, h]: hp) {
-        hp.at(p)._body = hp.at(p)._body && get_outputs().preanalysis_invariants.at(p);
+        h._body = h._body && get_outputs().preanalysis_invariants.at(p);
       }
-      bool is_inv = _check(hp);
-      if(is_inv) {
+      if(_is_inductive(hp)) {
         return res;
       }
 #ifndef NDEBUG
@@ -278,14 +272,10 @@ namespace tapis::HornICE {
     }
   }
 
-  const DatapointConstraint *
-  Teacher::_check(const hcvc::Clause *clause, const Hypothesis &hypothesis,
-                  const std::function<hcvc::Expr(const hcvc::Expr &)> &size_restriction_func,
-                  const std::function<hcvc::Expr(const hcvc::Expr &)> &array_restriction_func) {
+  const DatapointConstraint *Teacher::_check(const hcvc::Clause *clause, const Hypothesis &hypothesis,
+                                             bool bound_values) {
     auto lhs = clause->phi_expr();
     auto rhs = clause->context().get_false();
-    auto type_constraints = get_type_constraints(clause, get_bounds()._max_array_size, size_restriction_func,
-                                                 array_restriction_func);
     for(const auto &antecedent: clause->antecedent_preds()) {
       auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(antecedent);
       std::map<hcvc::Expr, hcvc::Expr> sub_map;
@@ -293,7 +283,8 @@ namespace tapis::HornICE {
         auto param = casted->predicate()->parameters()[i];
         sub_map[hcvc::VariableConstant::create(param, 0, casted->context())] = casted->arguments()[i];
       }
-      lhs = lhs && hcvc::substitute(hypothesis.at(casted->predicate()).body(), sub_map);
+      auto body = hypothesis.at(casted->predicate()).bounded_body(get_bounds()._max_array_size);
+      lhs = lhs && hcvc::substitute(body, sub_map);
       if(get_options().absint.perform) {
         lhs = lhs && hcvc::substitute(get_outputs().preanalysis_invariants.at(casted->predicate()), sub_map);
       }
@@ -313,60 +304,48 @@ namespace tapis::HornICE {
 #ifndef NDEBUG
     std::cout << "Teacher.check [Fixed N]? " << lhs << " => " << rhs << "\n";
 #endif
-    smtface::push_context();
-    smtface::solvers::Z3Solver solver(smtface::current_context());
-    //std::cout << smtface::ToString(smtface::utils::array_to_epr((!smtface::Implies(hcvc::to_smtface(lhs), hcvc::to_smtface(rhs))) && hcvc::to_smtface(type_constraints))) << "\n";
-    auto res = solver.get_model(
-        smtface::utils::array_to_epr(
-            (!smtface::Implies(hcvc::to_smtface(lhs), hcvc::to_smtface(rhs))) && hcvc::to_smtface(type_constraints)));
-    get_statistics().smt.queries++;
-    if(res) {
-      auto model = *res;
-      //std::cout << std::dynamic_pointer_cast<smtface::solvers::Z3Model>(model)->z3_model() << "\n";
-      Datapoints antecedents;
-      const Datapoint *consequent = nullptr;
-      for(const auto &antecedent: clause->antecedent_preds()) {
-        auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(antecedent);
-        antecedents.push_back(_extract(casted, model, _datapoints));
-      }
-      if(clause->consequent()) {
-        auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(*clause->consequent());
-        consequent = _extract(casted, model, _datapoints);
-      }
-      auto impl = _datapoints.get_implication(antecedents, consequent);
-#ifndef NDEBUG
-      std::cout << "    - ";
-      if(!antecedents.empty()) {
-        for(std::size_t i = 0; i < antecedents.size(); ++i) {
-          if(i) {
-            std::cout << ", ";
-          }
-          std::cout << antecedents[i]->hash();
-        }
-      } else {
-        std::cout << "true";
-      }
-      std::cout << " => ";
-      if(consequent != nullptr) {
-        std::cout << consequent->hash() << "\n";
-      } else {
-        std::cout << "false" << "\n";
-      }
-#endif
-      smtface::pop_context();
-      return impl;
+    ClauseQuery query(bound_values ? QueryMode::bounded_values : QueryMode::bounded_size);
+    if(!query.has_counterexample(clause, lhs, rhs)) {
+      return nullptr;
     }
-    smtface::pop_context();
-    return nullptr;
+
+    auto model = query.counterexample();
+    Datapoints antecedents;
+    const Datapoint *consequent = nullptr;
+    for(const auto &antecedent: clause->antecedent_preds()) {
+      auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(antecedent);
+      antecedents.push_back(extract(casted, model, query.translator, _datapoints));
+    }
+    if(clause->consequent()) {
+      auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(*clause->consequent());
+      consequent = extract(casted, model, query.translator, _datapoints);
+    }
+#ifndef NDEBUG
+    std::cout << "    - ";
+    if(!antecedents.empty()) {
+      for(std::size_t i = 0; i < antecedents.size(); ++i) {
+        if(i) {
+          std::cout << ", ";
+        }
+        std::cout << antecedents[i]->hash();
+      }
+    } else {
+      std::cout << "true";
+    }
+    std::cout << " => ";
+    if(consequent != nullptr) {
+      std::cout << consequent->hash() << "\n";
+    } else {
+      std::cout << "false" << "\n";
+    }
+#endif
+    return _datapoints.get_implication(std::move(antecedents), consequent);
   }
 
-  DatapointConstraints
-  Teacher::_check(const Hypothesis &hypothesis,
-                  const std::function<hcvc::Expr(const hcvc::Expr &)> &size_restriction_func,
-                  const std::function<hcvc::Expr(const hcvc::Expr &)> &array_restriction_func) {
+  DatapointConstraints Teacher::_check(const Hypothesis &hypothesis, bool bound_values) {
     DatapointConstraints counterexamples;
     for(const auto clause: _clauses) {
-      auto cex = _check(clause, hypothesis, size_restriction_func, array_restriction_func);
+      auto cex = _check(clause, hypothesis, bound_values);
       if(cex != nullptr) {
         counterexamples.push_back(cex);
         if(!get_options().ice.teacher.multiple_counterexamples) {
@@ -377,15 +356,10 @@ namespace tapis::HornICE {
     return counterexamples;
   }
 
-  bool Teacher::_check(const Hypothesis &hypothesis) {
+  bool Teacher::_is_inductive(const Hypothesis &hypothesis) {
     for(const auto clause: _clauses) {
       auto lhs = clause->phi_expr();
       auto rhs = clause->context().get_false();
-      auto type_constraints = get_type_constraints(clause, 0, [=](const hcvc::Expr &size) {
-        return size->context().get_true();
-      }, [=](const hcvc::Expr &array) {
-        return array->context().get_true();
-      });
       for(const auto &antecedent: clause->antecedent_preds()) {
         auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(antecedent);
         std::map<hcvc::Expr, hcvc::Expr> sub_map;
@@ -407,22 +381,10 @@ namespace tapis::HornICE {
 #ifndef NDEBUG
       std::cout << "Teacher.check [Forall N]? " << lhs << " => " << rhs << "\n";
 #endif
-      smtface::push_context();
-      smtface::solvers::Z3Solver solver(smtface::current_context());
-      //std::cout << smtface::ToString(smtface::utils::array_to_epr((!smtface::Implies(hcvc::to_smtface(lhs), hcvc::to_smtface(rhs))) && hcvc::to_smtface(type_constraints))) << "\n";
-      auto res = solver.get_model(
-          smtface::utils::array_to_epr(
-              (!smtface::Implies(hcvc::to_smtface(lhs), hcvc::to_smtface(rhs))) && hcvc::to_smtface(type_constraints)));
-      get_statistics().smt.queries++;
-      if(res) {
-        auto m = std::dynamic_pointer_cast<smtface::solvers::Z3Model>(*res);
-#ifndef NDEBUG
-        std::cout << m->z3_model() << "\n";
-#endif
-        smtface::pop_context();
+      ClauseQuery query(QueryMode::unbounded);
+      if(query.has_counterexample(clause, lhs, rhs)) {
         return false;
       }
-      smtface::pop_context();
     }
     return true;
   }

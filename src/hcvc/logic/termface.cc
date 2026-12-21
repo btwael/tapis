@@ -1,0 +1,168 @@
+#include "hcvc/logic/termface.hh"
+
+#include <stdexcept>
+#include <utility>
+#include "hcvc/context.hh"
+
+namespace hcvc {
+
+  namespace tf = termface::core;
+
+  //*-- Termface
+  Termface::Termface(tf::Context &context)
+      : _context(context) {}
+
+  tf::Sort Termface::_sort(const Type *type) const {
+    if(type->is_bool()) {
+      return _context.Bool.sort();
+    }
+    if(type->is_int()) {
+      return _context.Int.sort();
+    }
+    if(auto array = dynamic_cast<const ArrayType *>(type)) {
+      return _context.Array.sort(_context.Int.sort(), _sort(array->element_type()));
+    }
+    throw std::invalid_argument("Unsupported HCVC type");
+  }
+
+  static tf::Expr apply_operator(tf::Context &context, const std::string &name, std::vector<tf::Expr> args) {
+    if(name == "[]" && args.size() == 2) {
+      return context.select(args[0], args[1]);
+    }
+    if(name == "[]" && args.size() == 3) {
+      return context.store(args[0], args[1], args[2]);
+    }
+    if(name == "=") {
+      return context.eq(std::move(args));
+    }
+    if(name == "-" && args.size() == 1) {
+      return context.neg(args[0]);
+    }
+    if(name == "/" && args.size() == 2) {
+      return context.div(args[0], args[1]);
+    }
+
+    const auto &b = context.Bool.operators;
+    const auto &i = context.Int.operators;
+    for(auto op: {b.Not.get(), b.And.get(), b.Or.get(), b.Xor.get(), b.implies.get(), b.ite.get(), b.distinct.get(),
+                  i.add.get(), i.sub.get(), i.mul.get(), i.mod.get(), i.lt.get(), i.le.get(), i.gt.get(), i.ge.get()}) {
+      if(name == op->name()) {
+        return context.apply(*op, std::move(args));
+      }
+    }
+    throw std::invalid_argument("Unsupported HCVC operator: " + name);
+  }
+
+  tf::Expr Termface::encode(const Expr &expr) {
+    return _encode(expr, {});
+  }
+
+  tf::Expr Termface::_encode(const Expr &expr, const std::vector<Binding> &scope) {
+    if(auto constant = std::dynamic_pointer_cast<Constant>(expr)) {
+      // Reuse the exact Termface binder, even when HCVC recreated the SSA constant.
+      for(auto it = scope.rbegin(); it != scope.rend(); ++it) {
+        if(it->variable.get() == constant.get()) {
+          return it->symbol;
+        }
+      }
+      for(auto it = scope.rbegin(); it != scope.rend(); ++it) {
+        if(it->variable->name() == constant->name() && it->variable->type() == constant->type()) {
+          return it->symbol;
+        }
+      }
+      auto existing = _symbols.find(constant->name());
+      if(existing != _symbols.end()) {
+        const auto &binding = existing->second;
+        if(binding.variable->type() != constant->type() && !binding.symbol->sort()->equals(_sort(constant->type()))) {
+          throw std::invalid_argument("Conflicting HCVC types for " + constant->name());
+        }
+        return binding.symbol;
+      }
+      auto value = _context.constant(constant->name(), _sort(constant->type()));
+      _symbols.emplace(constant->name(), Binding{constant, value});
+      return value;
+    }
+    if(auto boolean = std::dynamic_pointer_cast<BooleanLiteral>(expr)) {
+      return boolean->value() ? _context.Bool.True() : _context.Bool.False();
+    }
+    if(auto integer = std::dynamic_pointer_cast<IntegerLiteral>(expr)) {
+      return _context.Int.value(integer->value())->expr();
+    }
+    if(auto array = std::dynamic_pointer_cast<ArrayLiteral>(expr)) {
+      auto type = dynamic_cast<const ArrayType *>(array->type());
+      if(!type || (!type->element_type()->is_bool() && !type->element_type()->is_int())) {
+        throw std::invalid_argument("Expected a Boolean or integer HCVC array literal");
+      }
+      auto zero = type->element_type()->is_bool() ? _context.Bool.False() : _context.Int.value("0")->expr();
+      auto result = _context.Array.constant(_context.Int.sort(), zero);
+      for(std::size_t i = 0; i < array->values().size(); ++i) {
+        auto index = _context.Int.value(std::to_string(i))->expr();
+        result = _context.store(result, index, _encode(array->values()[i], scope));
+      }
+      return result;
+    }
+    if(auto application = std::dynamic_pointer_cast<OperatorApplication>(expr)) {
+      std::vector<tf::Expr> args;
+      args.reserve(application->arguments().size());
+      for(const auto &argument: application->arguments()) {
+        args.push_back(_encode(argument, scope));
+      }
+      return apply_operator(_context, application->operat0r()->name(), std::move(args));
+    }
+    if(auto quantified = std::dynamic_pointer_cast<QuantifiedFormula>(expr)) {
+      auto nested = scope;
+      std::vector<tf::Expr> variables;
+      for(const auto &variable: quantified->quantifiers()) {
+        auto constant = std::dynamic_pointer_cast<Constant>(variable);
+        if(constant.get() == nullptr) {
+          throw std::invalid_argument("Expected an HCVC constant as a quantifier variable");
+        }
+        auto bound = _context.fresh_constant(constant->name(), _sort(constant->type()));
+        nested.push_back({constant, bound});
+        variables.push_back(bound);
+      }
+      auto body = _encode(quantified->formula(), nested);
+      if(variables.empty()) {
+        return body;
+      }
+      if(quantified->quantifier_kind() == Quantifier::ForAll) {
+        return _context.forall(std::move(variables), body);
+      }
+      return _context.exists(std::move(variables), body);
+    }
+    throw std::invalid_argument("Expected an HCVC expression with predicates already instantiated");
+  }
+
+  Expr Termface::decode(const tf::Expr &expr, Context &context) {
+    // Recover the original HCVC variables, including their SSA indices, after QE.
+    if(auto constant = std::dynamic_pointer_cast<tf::Constant>(expr)) {
+      return _symbols.at(constant->name()).variable;
+    }
+    if(auto literal = std::dynamic_pointer_cast<tf::Literal>(expr)) {
+      if(auto boolean = std::dynamic_pointer_cast<tf::BoolValue>(literal->value())) {
+        return boolean->value() ? context.get_true() : context.get_false();
+      }
+      if(auto integer = std::dynamic_pointer_cast<tf::IntValue>(literal->value())) {
+        return IntegerLiteral::get(integer->value(), context.type_manager().int_type(), context);
+      }
+    }
+    if(auto application = std::dynamic_pointer_cast<tf::OpAppExpr>(expr)) {
+      std::vector<Expr> args;
+      args.reserve(application->arguments().size());
+      for(const auto &argument: application->arguments()) {
+        args.push_back(decode(argument, context));
+      }
+      auto name = application->$operator()->name();
+      if(name == "div") {
+        name = "/";
+      } else if(name == "select" || name == "store") {
+        name = "[]";
+      }
+      if(auto result = context.apply(name, args)) {
+        return result;
+      }
+    }
+    throw std::invalid_argument("Unsupported Termface expression after quantifier elimination");
+  }
+
+}

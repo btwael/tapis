@@ -4,13 +4,13 @@
 
 #include "tapis/engines/attributes/enumerator.hh"
 
+#include <iostream>
 #include <stack>
+#include <stdexcept>
 #include <utility>
-
+#include "termface/solvers/z3/solver.hh"
+#include "hcvc/logic/termface.hh"
 #include "tapis/engines/outputs.hh"
-#include "smtface/solvers/z3/solver.hh"
-#include "smtface/utils/array_to_epr.hh"
-#include "hcvc/logic/smtface.hh"
 
 namespace tapis::HornICE::qdt {
 
@@ -621,15 +621,24 @@ namespace tapis::HornICE::qdt {
                   auto qff = hcvc::QuantifiedFormula::create(hcvc::Quantifier::Exists, q, qf,
                                                              _quantifier_manager.context());
 
-                  smtface::push_context();
-                  smtface::solvers::Z3Solver solver(smtface::current_context());
-                  auto r = solver.qe(hcvc::to_smtface(qff));
-                  auto cnstraint = hcvc::from_smtface(r, qf);
-                  auto attr = _attribute_manager.get_attribute(predicate, cnstraint);
+                  termface::core::Context context;
+                  hcvc::Termface translator(context);
+                  termface::solvers::z3::Solver solver(context);
+                  auto formula = translator.encode(qff);
+                  hcvc::Expr constraint;
+                  try {
+                    constraint = translator.decode(solver.qe(formula), _quantifier_manager.context());
+                  } catch(const std::logic_error &error) {
+                    // A residual quantifier cannot be used as a decision-tree attribute.
+                    std::cerr << "Skipping unsupported attribute projection (" << error.what() << ")\n";
+                    continue;
+                  } catch(const std::runtime_error &error) {
+                    std::cerr << "Skipping failed attribute projection (" << error.what() << ")\n";
+                    continue;
+                  }
+                  auto attr = _attribute_manager.get_attribute(predicate, constraint);
                   attr->_level = 5;
                   attributes.push_back(attr);
-
-                  smtface::pop_context();
                 }
               }
             }
@@ -720,23 +729,23 @@ namespace tapis::HornICE::qdt {
     std::map<const hcvc::Predicate *, std::vector<const hcvc::Variable *>> eq_classes_idx_vars;
     if(get_options().ice.qdt.eq_classes_attr_vars) {
       for(auto predicate: _predicates) {
-        smtface::push_context();
-        smtface::solvers::Z3Solver solver(smtface::current_context());
-        std::vector<std::vector<const hcvc::Variable *>> eq_classes;
+        termface::core::Context ctx;
+        hcvc::Termface translator(ctx);
+        termface::solvers::z3::Solver solver(ctx);
         for(auto parameter: predicate->parameters()) {
           if(parameter->type()->is_int()) {
             eq_classes_idx_vars[predicate].push_back(parameter);
           }
         }
-        auto pref = hcvc::to_smtface(get_outputs().preanalysis_invariants[predicate]);
-        for(unsigned long i = 0; i < eq_classes_idx_vars[predicate].size() - 1; i++) {
+        solver.add(translator.encode(get_outputs().preanalysis_invariants.at(predicate)));
+        for(unsigned long i = 0; i + 1 < eq_classes_idx_vars[predicate].size(); i++) {
           auto symboli = hcvc::VariableConstant::create(eq_classes_idx_vars[predicate][i], 0, this->context());
           auto constr = this->context().get_true();
           bool eq = false;
           for(unsigned long j = i + 1; j < eq_classes_idx_vars[predicate].size(); j++) {
             auto symbolj = hcvc::VariableConstant::create(eq_classes_idx_vars[predicate][j], 0, this->context());
-            auto f = smtface::Not(smtface::Implies(pref, hcvc::to_smtface(symbolj == symboli)));
-            if(!solver.is_sat(smtface::utils::array_to_epr(f))) {
+            auto different = ctx.Not(translator.encode(symbolj == symboli));
+            if(solver.check({different}) == termface::core::CheckResult::unsat) {
               constr = constr && (symboli == symbolj);
               eq = true;
               //get_outputs().preanalysis_invariants[predicate] =get_outputs().preanalysis_invariants[predicate] && (symbolj == symboli);
@@ -749,7 +758,6 @@ namespace tapis::HornICE::qdt {
             _init_idx_attributes.insert(attribute);
           }
         }
-        smtface::pop_context();
       }
     }
 

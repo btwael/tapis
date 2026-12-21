@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.17)
+cmake_minimum_required(VERSION 3.31)
 
 project(tapis)
 
@@ -12,21 +12,12 @@ string(APPEND CMAKE_CC_FLAGS_RELEASE " -O3")
 
 include_directories(include)
 
-find_package(Threads REQUIRED)
-find_path(TAPIS_Z3_INCLUDE_DIR z3++.h HINTS /opt/homebrew/include)
-find_library(TAPIS_Z3_LIBRARY z3 HINTS /opt/homebrew/lib)
-if(NOT TAPIS_Z3_INCLUDE_DIR OR NOT TAPIS_Z3_LIBRARY)
-    message(FATAL_ERROR "Tapis requires the Z3 library and its C++ headers.")
-endif()
+block()
+    # Keep Termface's GoogleTest dependency out of the Tapis build.
+    set(BUILD_TESTING OFF)
+    add_subdirectory(external/termface EXCLUDE_FROM_ALL)
+endblock()
 
-add_library(tapis_z3 UNKNOWN IMPORTED)
-set_target_properties(tapis_z3 PROPERTIES
-    IMPORTED_LOCATION "${TAPIS_Z3_LIBRARY}"
-    INTERFACE_INCLUDE_DIRECTORIES "${TAPIS_Z3_INCLUDE_DIR}"
-    INTERFACE_LINK_LIBRARIES Threads::Threads)
-add_subdirectory(external/smtface)
-target_link_libraries(smtface PUBLIC tapis_z3)
-include_directories(external/smtface/include)
 include_directories(external/rope.hh/include)
 include_directories(external/sexpresso/sexpresso)
 include_directories(external/sexpresso/sexpresso_std)

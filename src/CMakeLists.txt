@@ -1,3 +1,7 @@
+# APRON's C++ headers require C++17. Termface raises its consumers to C++23.
+add_library(tapis_ai OBJECT tapis/engines/ai/ai.cc)
+target_link_libraries(tapis_ai PRIVATE tapis_apron)
+
 add_library(tapislib STATIC
         tapis/engines/bounds.cc
         tapis/engines/engine.cc
@@ -18,11 +22,8 @@ add_library(tapislib STATIC
         tapis/engines/hornice/qdt/learner.cc
         tapis/engines/hornice/qdt/quantifier.cc
         tapis/engines/horn_ice_qdt.cc
-        tapis/engines/hornice/qdt/general_qdt/classifier.cc
-
-        tapis/engines/ai/ai.cc
-        )
-target_link_libraries(tapislib PUBLIC tapis_apron hcvc)
+        tapis/engines/hornice/qdt/general_qdt/classifier.cc)
+target_link_libraries(tapislib PUBLIC tapis_apron hcvc PRIVATE tapis_ai termface::solver::z3)
 
 add_library(hcvc STATIC
         hcvc/context.cc
@@ -37,9 +38,9 @@ add_library(hcvc STATIC
         hcvc/logic/not_eliminator.cc
         hcvc/logic/operator.cc
         hcvc/logic/printer.cc
-        hcvc/logic/smtface.cc
         hcvc/logic/substituter.cc
         hcvc/logic/term.cc
+        hcvc/logic/termface.cc
         hcvc/program/function.cc
         hcvc/program/type.cc
         hcvc/program/variable.cc
@@ -49,4 +50,4 @@ add_library(hcvc STATIC
         hcvc/fe/c/cfrontend.cc)
 target_include_directories(hcvc SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
 target_compile_options(hcvc PRIVATE ${llvm_compile_options})
-target_link_libraries(hcvc PUBLIC smtface PRIVATE clangTooling)
+target_link_libraries(hcvc PRIVATE termface::core clangTooling)
