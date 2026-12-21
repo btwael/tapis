@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
@@ -205,6 +205,9 @@ namespace hcvc {
   std::set<Expr> get_constants(const Expr &left);
 
   std::set<Expr> get_constants(const std::vector<Expr> &exprs);
+
+  /// Collect free constants, including those occurring only inside quantified formulas.
+  std::set<Expr> get_free_constants(const Expr &expr);
 
   //*-- VariableConstant
   class VariableConstant: public Constant {

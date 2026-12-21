@@ -1,3 +1,7 @@
+#
+# Copyright (c) 2022-2026 Wael-Amine Boutglay
+#
+
 # APRON's C++ headers require C++17. Termface raises its consumers to C++23.
 add_library(tapis_ai OBJECT tapis/engines/ai/ai.cc)
 target_link_libraries(tapis_ai PRIVATE tapis_apron)
@@ -47,7 +51,18 @@ add_library(hcvc STATIC
         hcvc/utils/source.cc
         hcvc/utils/to_smtlib.cc
 
-        hcvc/fe/c/cfrontend.cc)
+        hcvc/fe/c/cfrontend.cc
+        hcvc/fe/c/compiler.cc
+        hcvc/fe/c/compiler_session.cc
+        hcvc/fe/c/decl_compiler.cc
+        hcvc/fe/c/expr_compiler.cc
+        hcvc/fe/c/function_analysis.cc
+        hcvc/fe/c/path.cc
+        hcvc/fe/c/path_set.cc
+        hcvc/fe/c/quantified_loop.cc
+        hcvc/fe/c/spec_parser.cc
+        hcvc/fe/c/stmt_compiler.cc
+        hcvc/fe/c/symbolic_store.cc)
 target_include_directories(hcvc SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
 target_compile_options(hcvc PRIVATE ${llvm_compile_options})
 target_link_libraries(hcvc PRIVATE termface::core clangTooling)

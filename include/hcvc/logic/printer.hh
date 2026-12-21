@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
@@ -8,6 +8,8 @@
 #include "hcvc/logic/term.hh"
 
 namespace hcvc {
+
+  std::string smtlib_sort(const Type *type);
 
   // Printer
   class Printer: public Visitor {

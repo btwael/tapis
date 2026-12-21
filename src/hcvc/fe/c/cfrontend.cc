@@ -1,14 +1,14 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #include "hcvc/fe/c/cfrontend.hh"
 
-#include <iostream>
-#include "clang/Analysis/AnalysisDeclContext.h"
+#include <cstdlib>
+#include <string>
+#include <vector>
 #include "clang/Tooling/Tooling.h"
-
-#include "compiler.cc"
+#include "compiler.hh"
 
 namespace hcvc::fe {
 
@@ -18,24 +18,15 @@ namespace hcvc::fe {
   CFrontend::~CFrontend() = default;
 
   hcvc::Module *CFrontend::process(const hcvc::Source &source) {
-    std::string bool_definition = "typedef enum {"
-                                  "  true = 1,"
-                                  "  false = 0"
-                                  "} bool;\n\n"
-                                  "void _requires(const char *);\n\n"
-                                  "void _ensures(const char *);\n\n";
-    std::unique_ptr<clang::ASTUnit> ast(
-        clang::tooling::buildASTFromCodeWithArgs(bool_definition + source.content(),
-                                                 {
-                                                     "-Wno-implicit-function-declaration",
-                                                     "-Wno-main", // allow other parameters to be passed to main other than argc or argv
-                                                     "-Wno-main-return-type", // allow main to not return an int value
-                                                     "-Wno-comment" // ignore warning about comment
-                                                 }, source.path()));
-    clang::ASTContext *ast_context = &(ast->getASTContext());
-    clang::TranslationUnitDecl *translation_unit = ast_context->getTranslationUnitDecl();
-
-    fe::c::Compiler compiler(ast_context, translation_unit, _context);
+    const std::string prelude = "typedef enum { true = 1, false = 0 } bool;\n\n"
+                                "void _requires(const char *);\n\n"
+                                "void _ensures(const char *);\n\n";
+    const std::vector<std::string> arguments = {
+        "-Wno-implicit-function-declaration", "-Wno-main", "-Wno-main-return-type", "-Wno-comment"
+    };
+    auto ast = clang::tooling::buildASTFromCodeWithArgs(prelude + source.content(), arguments, source.path());
+    if(!ast || ast->getDiagnostics().hasErrorOccurred()) std::exit(1);
+    c::Compiler compiler(ast->getASTContext(), _context);
     return compiler.compile();
   }
 

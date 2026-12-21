@@ -1,132 +1,108 @@
 //
-// Copyright (c) 2023 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
+
+#include "spec_parser.hh"
 
 #include <cstdlib>
 #include <iostream>
-#include <string>
+#include <map>
+#include <vector>
 #include "sexpresso.hpp"
-#include "hcvc/logic/term.hh"
-#include "hcvc/program/function.hh"
+#include "hcvc/context.hh"
+#include "symbolic_store.hh"
 
 namespace hcvc::fe::c {
 
-  class Scope;
+  namespace {
 
-  bool is_number(const std::string &s) {
-    std::string::const_iterator it = s.begin();
-    while(it != s.end() && std::isdigit(*it)) ++it;
-    return !s.empty() && it == s.end();
+    //*-- SpecParser
+    class SpecParser {
+    public:
+      SpecParser(const SymbolicStore &store, hcvc::Context &context)
+          : _store(store), _context(context) {}
+
+      //*- methods
+
+      hcvc::Expr parse(const sexpresso::Sexp &node, const std::map<std::string, hcvc::Expr> &scope) const {
+        if(node.isString()) {
+          return parse_atom(node.value.str, scope);
+        }
+
+        const auto &items = node.value.sexp;
+        if(items.size() == 1) {
+          return parse(items.front(), scope);
+        }
+        if(items.empty() || !items.front().isString()) {
+          std::cerr << "Error: Expected an operator in specification string." << std::endl;
+          std::exit(1);
+        }
+
+        const auto &op = items.front().value.str;
+        if(op == "forall" || op == "exists") {
+          if(items.size() != 3 || !items[1].isSexp()) {
+            std::cerr << "Error: Invalid quantifier in specification string." << std::endl;
+            std::exit(1);
+          }
+          auto inner_scope = scope;
+          std::vector<hcvc::Expr> variables;
+          for(const auto &binding: items[1].value.sexp) {
+            if(!binding.isSexp()) {
+              std::cerr << "Error: Expected a quantifier binding in specification string." << std::endl;
+              std::exit(1);
+            }
+            const auto &pair = binding.value.sexp;
+            if(pair.size() != 2 || !pair[0].isString() || !pair[1].isString() || pair[1].value.str != "Int") {
+              std::cerr << "Error: Expected an integer variable in specification string." << std::endl;
+              std::exit(1);
+            }
+            const auto &name = pair[0].value.str;
+            auto variable = hcvc::Constant::create(name, _context.type_manager().int_type(), _context);
+            inner_scope[name] = variable;
+            variables.push_back(variable);
+          }
+          auto kind = op == "forall" ? hcvc::Quantifier::ForAll : hcvc::Quantifier::Exists;
+          return hcvc::QuantifiedFormula::create(kind, variables, parse(items[2], inner_scope), _context);
+        }
+
+        std::vector<hcvc::Expr> arguments;
+        for(std::size_t i = 1; i < items.size(); i++) {
+          arguments.push_back(parse(items[i], scope));
+        }
+        return _context.apply(op, arguments);
+      }
+
+    private:
+      const SymbolicStore &_store;
+      hcvc::Context &_context;
+
+      //*- methods
+
+      hcvc::Expr parse_atom(const std::string &value, const std::map<std::string, hcvc::Expr> &scope) const {
+        if(value == "true") {
+          return _context.get_true();
+        }
+        if(value == "false") {
+          return _context.get_false();
+        }
+        if(!value.empty() && value.find_first_not_of("0123456789") == std::string::npos) {
+          return hcvc::IntegerLiteral::get(value, _context.type_manager().int_type(), _context);
+        }
+        if(auto it = scope.find(value); it != scope.end()) {
+          return it->second;
+        }
+        if(auto symbol = _store.lookup(value)) {
+          return symbol;
+        }
+        std::cerr << "Error: Unknown identifier '" << value << "' in specification string." << std::endl;
+        std::exit(1);
+      }
+    };
+
   }
 
-  hcvc::Parameter *find_parameter(const std::string & name, std::vector<hcvc::Parameter *> parameters) {
-    for(auto parameter: parameters) {
-      if(parameter->name() == name) {
-        return parameter;
-      }
-    }
-    return nullptr;
+  hcvc::Expr parse_specification(const std::string &text, const SymbolicStore &store, hcvc::Context &context) {
+    return SpecParser(store, context).parse(sexpresso::parse(text), {});
   }
-
-  class SpecParser {
-  public:
-    SpecParser(const std::string &str, Scope *scope, hcvc::Context &context)
-        : _scope(scope),
-          _tree(sexpresso::parse(str)),
-          _context(context) {}
-
-    hcvc::Expr parse() {
-      std::map<std::string, hcvc::Expr> scope;
-      return parse(_tree, scope);
-    }
-
-    hcvc::Expr parse(sexpresso::Sexp node, std::map<std::string, hcvc::Expr> &scope) {
-      switch(node.kind) {
-        case sexpresso::SexpValueKind::SEXP:
-          if(node.value.sexp.size() == 1) {
-            return parse(node.value.sexp[0], scope);
-          } else {
-            assert(!node.value.sexp[0].isSexp());
-            auto op = node.value.sexp[0].value.str;
-            /*if(op == "[].size") {
-              auto var_name = node.value.sexp[1].value.str;
-              auto parameter = find_parameter(var_name, _function->parameters());
-              return hcvc::VariableConstant::create(parameter->size_variable(), 0, _context);
-            } else*/
-            if(op == "forall") {
-              std::vector<hcvc::Expr> qvars;
-              assert(node.value.sexp[1].isSexp());
-              auto new_scope = scope;
-              for(unsigned int i = 0, lengthi = node.value.sexp[1].value.sexp.size(); i < lengthi; i++) {
-                assert(node.value.sexp[1].value.sexp[i].isSexp());
-                assert(node.value.sexp[1].value.sexp[i].value.sexp[0].isString());
-                assert(node.value.sexp[1].value.sexp[i].value.sexp[1].isString());
-                auto qvar_name = node.value.sexp[1].value.sexp[i].value.sexp[0].value.str;
-                auto qvar_type = node.value.sexp[1].value.sexp[i].value.sexp[1].value.str;
-                const hcvc::Type *type;
-                if(qvar_type == "Int") {
-                  type = _context.type_manager().int_type();
-                }
-                auto cnst = hcvc::Constant::create(qvar_name, type, _context);
-                new_scope.emplace(qvar_name, cnst);
-                qvars.push_back(cnst);
-              }
-              return hcvc::QuantifiedFormula::create(hcvc::Quantifier::ForAll, qvars, parse(node.value.sexp[2], new_scope), _context);
-            } else if(op == "exists") {
-              std::vector<hcvc::Expr> qvars;
-              assert(node.value.sexp[1].isSexp());
-              auto new_scope = scope;
-              for(unsigned int i = 0, lengthi = node.value.sexp[1].value.sexp.size(); i < lengthi; i++) {
-                assert(node.value.sexp[1].value.sexp[i].isSexp());
-                assert(node.value.sexp[1].value.sexp[i].value.sexp[0].isString());
-                assert(node.value.sexp[1].value.sexp[i].value.sexp[1].isString());
-                auto qvar_name = node.value.sexp[1].value.sexp[i].value.sexp[0].value.str;
-                auto qvar_type = node.value.sexp[1].value.sexp[i].value.sexp[1].value.str;
-                const hcvc::Type *type;
-                if(qvar_type == "Int") {
-                  type = _context.type_manager().int_type();
-                }
-                auto cnst = hcvc::Constant::create(qvar_name, type, _context);
-                new_scope.emplace(qvar_name, cnst);
-                qvars.push_back(cnst);
-              }
-              return hcvc::QuantifiedFormula::create(hcvc::Quantifier::Exists, qvars, parse(node.value.sexp[2], new_scope), _context);
-            } else {
-              std::vector<hcvc::Expr> args;
-              for(unsigned long i = 1, lengthi = node.value.sexp.size(); i < lengthi; i++) {
-                args.push_back(parse(node.value.sexp[i], scope));
-              }
-              return _context.apply(op, args);
-            }
-          }
-          break;
-        case sexpresso::SexpValueKind::STRING:
-          auto value = node.value.str;
-          if(value == "true") {
-            return _context.get_true();
-          } else if(value == "false") {
-            return _context.get_false();
-          } else if(is_number(value)) {
-            return hcvc::IntegerLiteral::get(value, _context.type_manager().int_type(), _context);
-          } else {
-            if(scope.count(value) > 0) {
-              return scope.at(value);
-            }
-            auto variable = _scope->get_variable_by_name(value);
-            if(variable != nullptr) {
-              return _scope->get(variable);
-            }
-            std::cerr << "Error: Unknown identifier '" << value << "' in specification string." << std::endl;
-            exit(1);
-          }
-      }
-      return _context.get_false();
-    }
-
-  private:
-    Scope *_scope;
-    sexpresso::Sexp _tree;
-    hcvc::Context &_context;
-  };
 
 }

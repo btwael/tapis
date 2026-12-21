@@ -1,14 +1,28 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #include "hcvc/logic/printer.hh"
 
 #include <algorithm>
+#include <stdexcept>
 #include "hcvc/clause/clause.hh"
 #include "hcvc/clause/predicate.hh"
 
 namespace hcvc {
+
+  std::string smtlib_sort(const Type *type) {
+    if(type->is_int()) {
+      return "Int";
+    }
+    if(type->is_bool()) {
+      return "Bool";
+    }
+    if(auto array = dynamic_cast<const ArrayType *>(type)) {
+      return "(Array Int " + smtlib_sort(array->element_type()) + ")";
+    }
+    throw std::invalid_argument("Unsupported HCVC type for SMT-LIB");
+  }
 
   // Printer
   Printer::Printer() = default;
@@ -86,6 +100,9 @@ namespace hcvc {
   }
 
   void Printer::visit(std::shared_ptr<QuantifiedFormula> term) {
+    if(term->quantifiers().empty()) {
+      return term->formula()->accept(*this);
+    }
     std::string res = "(";
     if(term->quantifier_kind() == Quantifier::ForAll) {
       res += "forall ";
@@ -94,16 +111,8 @@ namespace hcvc {
     }
     res += "(";
     for(const auto &var: term->quantifiers()) {
-      auto v = std::dynamic_pointer_cast<Constant>(var);
-      res += "(" + v->name() + " ";
-      if(v->type()->is_int()) {
-        res += "Int";
-      } else if(v->type()->is_array()) {
-        res += "(Array Int Int)";
-      } else {
-        res += "Bool";
-      }
-      res += ")";
+      var->accept(*this);
+      res += "(" + result() + " " + smtlib_sort(var->type()) + ")";
     }
     res += ")";
     term->formula()->accept(*this);
@@ -112,6 +121,7 @@ namespace hcvc {
   }
 
   void Printer::visit(std::shared_ptr<PredicateApplication> term) {
+    if(term->arguments().empty()) return _return(term->predicate()->name());
     auto res = "(" + term->predicate()->name();
     for(const auto &arg: term->arguments()) {
       if(arg) {

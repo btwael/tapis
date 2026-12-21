@@ -1,6 +1,6 @@
 int main() {
   int N;
-  assume(N > 0;
+  assume(N > 0);
   int a1[N];
   int a2[N];
 

@@ -1,9 +1,10 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #include "hcvc/logic/term.hh"
 
+#include <stdexcept>
 #include <utility>
 #include "hcvc/context.hh"
 #include "hcvc/module.hh"
@@ -224,6 +225,42 @@ namespace hcvc {
       ce.extract(expr);
     }
     return ce._constants;
+  }
+
+  //*-- FreeConstantExtractor
+  class FreeConstantExtractor: public ConstantExtractor {
+  public:
+    using ConstantExtractor::visit;
+
+    //*- methods
+
+    void visit(std::shared_ptr<Constant> term) override {
+      // Separate HCVC objects can represent the same SSA symbol in a clause.
+      if(_bound.count(term->name()) == 0 && _seen.insert(term->name()).second) {
+        _constants.insert(term);
+      }
+    }
+
+    void visit(std::shared_ptr<QuantifiedFormula> term) override {
+      auto outer = _bound;
+      for(const auto &variable: term->quantifiers()) {
+        auto constant = std::dynamic_pointer_cast<Constant>(variable);
+        if(!constant.get()) {
+          throw std::invalid_argument("Expected an HCVC constant as a quantifier variable");
+        }
+        _bound.insert(constant->name());
+      }
+      term->formula()->accept(*this);
+      _bound = std::move(outer);
+    }
+
+  private:
+    std::set<std::string> _bound;
+    std::set<std::string> _seen;
+  };
+
+  std::set<Expr> get_free_constants(const Expr &expr) {
+    return FreeConstantExtractor().extract(expr);
   }
 
   //*-- VariableConstant

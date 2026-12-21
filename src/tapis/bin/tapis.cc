@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #include <filesystem>
@@ -182,8 +182,10 @@ int main(int argc, char *argv[]) {
   auto clauses = module->hypergraph().get_clauses(weaknesses);
   outputs.clauses = clauses;
 #ifndef NDEBUG
-  for(auto clause: clauses.to_set()) {
-    clause->dump();
+  if(options.engine != tapis::EngineKind::c_to_smtlib) {
+    for(auto clause: clauses.to_set()) {
+      clause->dump();
+    }
   }
 #endif
 
