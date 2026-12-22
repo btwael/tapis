@@ -1,35 +1,66 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
 
+#include <functional>
+#include <memory>
 #include <unordered_map>
+#include <vector>
 #include "tapis/engines/hornice/datapoint.hh"
-#include "tapis/engines/hornice/qdt/quantifier.hh"
+#include "tapis/engines/hornice/teacher.hh"
 
 namespace tapis::HornICE::qdt {
 
   //*-- Diagramization
-  /// Project concrete datapoints onto scalar values and quantified array reads.
+  /// A pass emits zero or more tuples for each input tuple.
   class Diagramization {
   public:
-    Diagramization(QuantifierManager &quantifier_manager, z3::context &context);
+    using Emit = std::function<void(const DatapointValues &)>;
+
+    virtual ~Diagramization() = default;
 
     //*- methods
 
-    const Datapoints &get_diagrams(const Datapoint *source);
+    virtual void project(const hcvc::Predicate *predicate, const DatapointValues &values, const Emit &emit) const = 0;
+
+    virtual LambdaDefinition lift(const LambdaDefinition &definition) const;
+
+    virtual bool refine();
+  };
+
+  //*-- DiagramPipeline
+  /// Only the final tuples need Boolean symbols in the learner's Z3 context.
+  class DiagramPipeline {
+  public:
+    explicit DiagramPipeline(z3::context &context);
+
+    //*- methods
+
+    void add(std::unique_ptr<Diagramization> pass);
 
     /// Replace each source symbol by the conjunction of its projected symbols.
-    const DatapointConstraint *reduce(const DatapointConstraint *constraint);
+    DatapointConstraints reduce(const DatapointConstraints &constraints);
+
+    /// Lift the learned definitions in reverse projection order.
+    void lift(Hypothesis &hypothesis) const;
+
+    bool refine(DatapointSet &sample);
 
     /// Discard projections and reduced constraints when the quantifiers change.
     void clear();
 
   private:
-    QuantifierManager &_quantifier_manager;
+    std::vector<std::unique_ptr<Diagramization>> _passes;
     DatapointManager _manager;
     std::unordered_map<const Datapoint *, Datapoints> _cache;
+
+    //*- methods
+
+    const Datapoints &get_diagrams(const Datapoint *source);
+
+    const DatapointConstraint *reduce(const DatapointConstraint *constraint);
   };
 
 }

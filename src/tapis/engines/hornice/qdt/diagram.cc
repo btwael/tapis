@@ -1,77 +1,55 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #include "tapis/engines/hornice/qdt/diagram.hh"
 
-#include <map>
 #include <stdexcept>
-#include <string>
 #include <unordered_set>
 #include <utility>
-#include <vector>
-#include "hcvc/program/variable.hh"
 
 namespace tapis::HornICE::qdt {
 
   //*-- Diagramization
-  Diagramization::Diagramization(QuantifierManager &quantifier_manager, z3::context &context)
-      : _quantifier_manager(quantifier_manager),
-        _manager(context) {}
+  LambdaDefinition Diagramization::lift(const LambdaDefinition &definition) const {
+    return definition;
+  }
 
-  const Datapoints &Diagramization::get_diagrams(const Datapoint *source) {
+  bool Diagramization::refine() {
+    return false;
+  }
+
+  //*-- DiagramPipeline
+  DiagramPipeline::DiagramPipeline(z3::context &context)
+      : _manager(context) {}
+
+  void DiagramPipeline::add(std::unique_ptr<Diagramization> pass) {
+    if(!pass || !_cache.empty()) {
+      throw std::invalid_argument("Add diagramization passes before projecting datapoints");
+    }
+    _passes.push_back(std::move(pass));
+  }
+
+  const Datapoints &DiagramPipeline::get_diagrams(const Datapoint *source) {
     if(auto it = _cache.find(source); it != _cache.end()) {
       return it->second;
     }
 
-    DatapointValues values;
-    for(const auto &[variable, value]: source->values()) {
-      if(!variable->type()->is_array()) {
-        values.emplace(variable, value);
-      }
-    }
-
-    const auto &quantifiers = _quantifier_manager.quantifiers(source->predicate());
-    std::vector<const hcvc::ArrayLiteral *> arrays;
-    for(auto qi: quantifiers) {
-      auto array = dynamic_cast<const hcvc::ArrayLiteral *>(source->values().at(qi->array).get());
-      if(!array) {
-        throw std::invalid_argument("Diagramization requires concrete array values");
-      }
-      if(array->values().empty()) {
-        return _cache[source];
-      }
-      arrays.push_back(array);
-    }
-
-    // Refinement may interleave quantifiers from different arrays. Keep an
-    // independent lower bound for each array while enumerating assignments.
     Datapoints diagrams;
-    std::map<const hcvc::Variable *, std::size_t> lower_bounds;
-    auto enumerate = [&](auto &self, std::size_t depth) -> void {
-      if(depth == quantifiers.size()) {
+    auto project = [&](auto &self, std::size_t stage, const DatapointValues &values) -> void {
+      if(stage == _passes.size()) {
         diagrams.push_back(_manager.get_datapoint(source->predicate(), values));
         return;
       }
-
-      auto qi = quantifiers[depth];
-      const auto &elements = arrays[depth]->values();
-      auto &lower = lower_bounds[qi->array];
-      const auto first = lower;
-      for(std::size_t index = first; index < elements.size(); ++index) {
-        lower = index;
-        values[qi->quantifier] = hcvc::IntegerLiteral::get(std::to_string(index), qi->quantifier->type(),
-                                                           _quantifier_manager.context());
-        values[qi->accessor] = elements[index];
-        self(self, depth + 1);
-      }
-      lower = first;
+      _passes[stage]->project(source->predicate(), values, [&](const DatapointValues &next) {
+        self(self, stage + 1, next);
+      });
     };
-    enumerate(enumerate, 0);
+    project(project, 0, source->values());
     return _cache.emplace(source, std::move(diagrams)).first->second;
   }
 
-  const DatapointConstraint *Diagramization::reduce(const DatapointConstraint *constraint) {
+  const DatapointConstraint *DiagramPipeline::reduce(const DatapointConstraint *constraint) {
     auto formula = constraint->formula();
     auto &context = formula.ctx();
     z3::expr_vector from(context), to(context);
@@ -95,7 +73,44 @@ namespace tapis::HornICE::qdt {
     return _manager.get_constraint(std::move(projected), formula.substitute(from, to));
   }
 
-  void Diagramization::clear() {
+  DatapointConstraints DiagramPipeline::reduce(const DatapointConstraints &constraints) {
+    DatapointConstraints reduced;
+    reduced.reserve(constraints.size());
+    for(auto constraint: constraints) {
+      reduced.push_back(reduce(constraint));
+    }
+    return reduced;
+  }
+
+  void DiagramPipeline::lift(Hypothesis &hypothesis) const {
+    for(auto it = _passes.rbegin(); it != _passes.rend(); ++it) {
+      for(auto &[predicate, definition]: hypothesis) {
+        definition = (*it)->lift(definition);
+      }
+    }
+  }
+
+  bool DiagramPipeline::refine(DatapointSet &sample) {
+    // The empty conjunction is true for every number of quantified indices.
+    Datapoints empty;
+    for(auto point: sample.datapoints()) {
+      if(get_diagrams(point).empty()) {
+        empty.push_back(point);
+      }
+    }
+    if(!empty.empty() && !sample.sat(empty, Classification::positive)) {
+      return false;
+    }
+
+    for(auto &pass: _passes) {
+      if(pass->refine()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void DiagramPipeline::clear() {
     _cache.clear();
     _manager.clear();
   }

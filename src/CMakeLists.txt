@@ -20,7 +20,10 @@ add_library(tapislib STATIC
 
         tapis/engines/attributes/attribute.cc
         tapis/engines/hornice/qdt/classifier.cc
+        tapis/engines/hornice/qdt/decision_tree_learner.cc
         tapis/engines/hornice/qdt/diagram.cc
+        tapis/engines/hornice/qdt/diagramization/array_elimination.cc
+        tapis/engines/hornice/qdt/diagramization/universal.cc
         tapis/engines/attributes/enumerator.cc
         tapis/engines/attributes/new_attr_synthesizer.cc
         tapis/engines/hornice/qdt/learner.cc
