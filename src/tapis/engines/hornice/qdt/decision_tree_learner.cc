@@ -28,8 +28,8 @@ namespace tapis::HornICE::qdt {
     return hypothesis;
   }
 
-  void DecisionTreeLearner::reset() {
-    _classifier.resetup_attributes();
+  void DecisionTreeLearner::reset(const LearningViews &views) {
+    _classifier.resetup_attributes(views);
     _sample.clear();
   }
 

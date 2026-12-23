@@ -8,6 +8,7 @@
 #include <memory>
 #include <unordered_map>
 #include <vector>
+#include "tapis/engines/buckets.hh"
 #include "tapis/engines/hornice/datapoint.hh"
 #include "tapis/engines/hornice/teacher.hh"
 
@@ -23,9 +24,14 @@ namespace tapis::HornICE::qdt {
 
     //*- methods
 
+    virtual void project_view(const hcvc::Predicate *predicate, LearningView &view) const = 0;
+
     virtual void project(const hcvc::Predicate *predicate, const DatapointValues &values, const Emit &emit) const = 0;
 
     virtual LambdaDefinition lift(const LambdaDefinition &definition) const;
+
+    /// Return true if new evidence invalidates a projection of earlier samples.
+    virtual bool observe(const DatapointConstraints &constraints);
 
     virtual bool refine();
   };
@@ -39,6 +45,11 @@ namespace tapis::HornICE::qdt {
     //*- methods
 
     void add(std::unique_ptr<Diagramization> pass);
+
+    /// Apply the same passes to the signature and the concrete tuples.
+    LearningViews project_views(const ParameterBuckets &buckets) const;
+
+    bool observe(const DatapointConstraints &constraints);
 
     /// Replace each source symbol by the conjunction of its projected symbols.
     DatapointConstraints reduce(const DatapointConstraints &constraints);

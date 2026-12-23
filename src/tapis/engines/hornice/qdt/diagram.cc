@@ -15,6 +15,10 @@ namespace tapis::HornICE::qdt {
     return definition;
   }
 
+  bool Diagramization::observe(const DatapointConstraints &) {
+    return false;
+  }
+
   bool Diagramization::refine() {
     return false;
   }
@@ -28,6 +32,33 @@ namespace tapis::HornICE::qdt {
       throw std::invalid_argument("Add diagramization passes before projecting datapoints");
     }
     _passes.push_back(std::move(pass));
+  }
+
+  LearningViews DiagramPipeline::project_views(const ParameterBuckets &buckets) const {
+    LearningViews views;
+    for(const auto &[predicate, roles]: buckets) {
+      const auto &parameters = predicate->parameters();
+      if(parameters.size() != roles.size()) {
+        throw std::invalid_argument("Expected one bucket per predicate parameter");
+      }
+      auto &view = views[predicate];
+      view.dimensions.assign(parameters.begin(), parameters.end());
+      view.buckets = roles;
+      for(const auto &pass: _passes) {
+        pass->project_view(predicate, view);
+      }
+    }
+    return views;
+  }
+
+  bool DiagramPipeline::observe(const DatapointConstraints &constraints) {
+    bool changed = false;
+    for(auto &pass: _passes) {
+      if(pass->observe(constraints)) {
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   const Datapoints &DiagramPipeline::get_diagrams(const Datapoint *source) {

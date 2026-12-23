@@ -4,7 +4,29 @@
 
 #include "tapis/engines/attributes/attribute.hh"
 
+#include <algorithm>
+
 namespace tapis::HornICE::qdt {
+
+  //*-- project_term()
+  std::optional<hcvc::Expr> project_term(const LearningView &view, const hcvc::Expr &term) {
+    std::map<hcvc::Expr, hcvc::Expr> replacements;
+    for(const auto &constant: hcvc::get_constants(term)) {
+      auto symbol = std::dynamic_pointer_cast<hcvc::VariableConstant>(constant);
+      if(!symbol.get() || symbol->index() != 0) {
+        return std::nullopt;
+      }
+      auto variable = symbol->variable();
+      if(auto alias = view.aliases.find(variable); alias != view.aliases.end()) {
+        variable = alias->second;
+        replacements.emplace(constant, hcvc::VariableConstant::create(variable, 0, term->context()));
+      }
+      if(std::find(view.dimensions.begin(), view.dimensions.end(), variable) == view.dimensions.end()) {
+        return std::nullopt;
+      }
+    }
+    return replacements.empty() ? term : hcvc::substitute(term, replacements);
+  }
 
   //*-- Attribute
   Attribute::Attribute(const hcvc::Predicate *predicate, hcvc::Expr constraint, std::size_t order)

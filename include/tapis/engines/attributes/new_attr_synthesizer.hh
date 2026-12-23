@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2025 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
@@ -21,7 +21,7 @@ namespace tapis::HornICE::qdt {
 
     void set_predicate(const std::set<const hcvc::Predicate *> &predicates) override;
 
-    void setup() override;
+    void setup(const LearningViews &views) override;
 
     std::pair<std::set<const Attribute *>, std::set<const Attribute *>>
     attributes(const hcvc::Predicate *predicate) const override;

@@ -165,6 +165,10 @@ namespace tapis {
           out << info.name << ": ";
         }
         out << problem.context().to_string(parameters[i]->sort());
+        if(parameters[i]->sort()->is_int()) {
+          out << " [bucket=" << predicate->parameter_buckets()[i] << ", source-data="
+              << (info.is_data ? "yes" : "no") << ']';
+        }
         if(info.size_parameter) {
           out << " [size=" << predicate->parameter_info(*info.size_parameter).name << ']';
         }

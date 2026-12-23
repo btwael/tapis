@@ -4,11 +4,15 @@
 
 #pragma once
 
+#include <iosfwd>
 #include "tapis/engines/hornice/learner.hh"
 #include "tapis/engines/hornice/qdt/decision_tree_learner.hh"
 #include "tapis/engines/hornice/qdt/diagram.hh"
 
 namespace tapis::HornICE::qdt {
+
+  /// Inspect the initial learning view without starting verification.
+  void print_learning_views(std::ostream &out, QuantifierManager &manager);
 
   //*-- Learner
   class Learner: public tapis::HornICE::Learner {
@@ -23,6 +27,10 @@ namespace tapis::HornICE::qdt {
     DatapointSet _source_set;
     DiagramPipeline _diagramization;
     DecisionTreeLearner _decision_tree;
+
+    //*- methods
+
+    void reset_diagrams();
   };
 
 }

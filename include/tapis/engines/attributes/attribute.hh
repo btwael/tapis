@@ -1,15 +1,21 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
 
+#include <optional>
 #include <unordered_map>
 #include "hcvc/context.hh"
 #include "hcvc/logic/term.hh"
+#include "tapis/engines/buckets.hh"
 #include "tapis/engines/hornice/datapoint.hh"
 
 namespace tapis::HornICE::qdt {
+
+  /// Rewrite a candidate over the current dimensions. Clause-local symbols
+  /// without a representative cannot be evaluated on a diagram.
+  std::optional<hcvc::Expr> project_term(const LearningView &view, const hcvc::Expr &term);
 
   //*-- Attribute
   class Attribute {
@@ -78,7 +84,7 @@ namespace tapis::HornICE::qdt {
 
     virtual void set_predicate(const std::set<const hcvc::Predicate *> &predicates) = 0;
 
-    virtual void setup() = 0;
+    virtual void setup(const LearningViews &views) = 0;
 
     virtual std::pair<std::set<const Attribute *>, std::set<const Attribute *>>
     attributes(const hcvc::Predicate *predicate) const = 0;

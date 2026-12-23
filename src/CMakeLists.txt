@@ -8,12 +8,20 @@ target_link_libraries(tapis_ai PRIVATE tapis_apron)
 
 add_library(tapis_problem STATIC
         tapis/problem.cc
+        tapis/analysis/buckets.cc
+        tapis/analysis/parameter_equalities.cc
         tapis/problem_io.cc
         tapis/pass.cc)
 target_link_libraries(tapis_problem PUBLIC termface::core)
 
 add_executable(tapis_problem_tests EXCLUDE_FROM_ALL ../tests/problem.cc)
 target_link_libraries(tapis_problem_tests PRIVATE tapis_problem tapislib)
+
+add_executable(tapis_bucket_tests EXCLUDE_FROM_ALL ../tests/buckets.cc)
+target_link_libraries(tapis_bucket_tests PRIVATE tapis_problem tapislib termface::solver::z3)
+
+add_executable(tapis_equality_tests EXCLUDE_FROM_ALL ../tests/equalities.cc)
+target_link_libraries(tapis_equality_tests PRIVATE tapis_problem tapislib termface::solver::z3)
 
 add_library(tapislib STATIC
         tapis/engines/bounds.cc
@@ -32,6 +40,7 @@ add_library(tapislib STATIC
         tapis/engines/hornice/qdt/decision_tree_learner.cc
         tapis/engines/hornice/qdt/diagram.cc
         tapis/engines/hornice/qdt/diagramization/array_elimination.cc
+        tapis/engines/hornice/qdt/diagramization/equality.cc
         tapis/engines/hornice/qdt/diagramization/universal.cc
         tapis/engines/attributes/enumerator.cc
         tapis/engines/attributes/new_attr_synthesizer.cc

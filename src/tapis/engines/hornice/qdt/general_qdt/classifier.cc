@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #include "tapis/engines/hornice/qdt/general_qdt/classifier.hh"
@@ -42,18 +42,16 @@ namespace tapis::HornICE::qdt::GeneralQDT {
   Classifier::Classifier(const hcvc::ClauseSet &clause_set,
                          std::set<const hcvc::Predicate *> predicates,
                          QuantifierManager &quantifier_manager)
-      : qdt::Classifier(clause_set, std::move(predicates), quantifier_manager) {
-    resetup_attributes();
-  }
+      : qdt::Classifier(clause_set, std::move(predicates), quantifier_manager) {}
 
   Classifier::~Classifier() = default;
 
-  void Classifier::resetup_attributes() {
+  void Classifier::resetup_attributes(const LearningViews &views) {
     // Each set of quantifiers has its own attributes and cached datapoint evaluations.
     _attr_synthesizer = std::make_unique<NewAttributeSynthesizer>(quantifier_manager());
     _attr_synthesizer->set_context(&quantifier_manager().context());
     _attr_synthesizer->set_predicate(predicates());
-    _attr_synthesizer->setup();
+    _attr_synthesizer->setup(views);
   }
 
   std::optional<std::unordered_map<const hcvc::Predicate *, hcvc::Expr>>

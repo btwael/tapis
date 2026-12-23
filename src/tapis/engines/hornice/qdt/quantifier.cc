@@ -1,11 +1,12 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #include "tapis/engines/hornice/qdt/quantifier.hh"
 
 #include "hcvc/program/variable.hh"
 #include "tapis/engines/options.hh"
+#include "tapis/engines/outputs.hh"
 
 namespace tapis::HornICE::qdt {
 
@@ -23,6 +24,8 @@ namespace tapis::HornICE::qdt {
 
   void QuantifierManager::setup() {
     for(auto predicate: _predicates) {
+      const auto &buckets = get_outputs().buckets.at(predicate);
+      _injected_access_variables[predicate].clear();
       _quantifiers[predicate] = std::vector<QuantifierInfo *>();
       _quantifier_variables[predicate] = std::set<const hcvc::Variable *>();
       _accessor_variables[predicate] = std::set<const hcvc::Variable *>();
@@ -63,8 +66,9 @@ namespace tapis::HornICE::qdt {
             j++;
           }
           // insert values that may be arr[i]
-          for(auto parai: predicate->parameters()) {
-            if(!parai->is_data() && parai->type()->is_int()) {
+          for(std::size_t position = 0; position < predicate->parameters().size(); ++position) {
+            auto parai = predicate->parameters()[position];
+            if(parai->type()->is_int() && is_index_candidate(buckets.at(position))) {
               auto acc_var = hcvc::Variable::create("!" + parameter->name() + "!" + parai->name(),
                                                     dynamic_cast<const hcvc::ArrayType *>(parameter->type())->element_type(),
                                                     *_context, true);

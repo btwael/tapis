@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "tapis/bucket.hh"
 #include "termface/core/context.hh"
 
 namespace tapis {
@@ -34,9 +35,7 @@ namespace tapis {
 
   //*-- View
   /// Learning dimensions may change without changing the predicate signature.
-  struct View {
-    std::vector<termface::core::Expr> dimensions;
-  };
+  using View = BucketedView<termface::core::Expr>;
 
   //*-- Predicate
   class Predicate {
@@ -64,6 +63,10 @@ namespace tapis {
       return _info.at(position);
     }
 
+    inline const std::vector<BucketId> &parameter_buckets() const {
+      return _parameter_buckets;
+    }
+
     inline const View &view() const {
       return _view;
     }
@@ -72,6 +75,8 @@ namespace tapis {
 
     termface::core::Expr apply(std::vector<termface::core::Expr> arguments) const;
 
+    void set_parameter_buckets(std::vector<BucketId> buckets);
+
     void set_view(View view);
 
   private:
@@ -79,6 +84,7 @@ namespace tapis {
     PredicateKind _kind;
     std::vector<termface::core::Expr> _parameters;
     std::vector<ParameterInfo> _info;
+    std::vector<BucketId> _parameter_buckets;
     View _view;
   };
 
@@ -176,6 +182,8 @@ namespace tapis {
     const Predicate *find_predicate(const termface::core::Expr &symbol) const;
 
     //*- methods
+
+    void set_parameter_buckets(const termface::core::Expr &symbol, std::vector<BucketId> buckets);
 
     inline void set_info(ProblemInfo info) {
       _info = std::move(info);

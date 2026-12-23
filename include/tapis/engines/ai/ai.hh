@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2023 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
@@ -9,9 +9,18 @@
 
 namespace tapis::ai {
 
+  //*-- AbstractInterpreter
   class AbstractInterpreter {
   public:
     AbstractInterpreter(hcvc::Module *module, const std::set<hcvc::Weakness> &weaknesses);
+
+    //*- properties
+
+    inline bool converged() const {
+      return _converged;
+    }
+
+    //*- methods
 
     std::map<const hcvc::Predicate *, hcvc::Expr> analyze(apron::manager &manager);
 
@@ -19,6 +28,7 @@ namespace tapis::ai {
     hcvc::Module *_module;
     std::set<const hcvc::Predicate *> _predicates;
     hcvc::ClauseSet _clauses;
+    bool _converged = false;
   };
 
 }

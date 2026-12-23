@@ -18,6 +18,15 @@ namespace tapis::HornICE::qdt {
       : _quantifier_manager(quantifier_manager),
         _quantify(quantify) {}
 
+  void UniversalDiagramization::project_view(const hcvc::Predicate *predicate, LearningView &view) const {
+    for(auto qi: _quantifier_manager.quantifiers(predicate)) {
+      view.dimensions.push_back(qi->quantifier);
+      view.buckets.emplace_back(index_quantifier_bucket);
+      view.dimensions.push_back(qi->accessor);
+      view.buckets.emplace_back(data_bucket);
+    }
+  }
+
   void UniversalDiagramization::project(const hcvc::Predicate *predicate, const DatapointValues &source,
                                         const Emit &emit) const {
     const auto &quantifiers = _quantifier_manager.quantifiers(predicate);

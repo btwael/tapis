@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
@@ -370,7 +370,8 @@ namespace tapis::HornICE::qdt {
   public:
     PropertyAttributeAnalyzer(QuantifierManager &quantifier_manager, AttributeManager &attribute_manager);
 
-    std::vector<const Attribute *> analyze(const hcvc::ClauseSet &clauses, const hcvc::Predicate *predicate);
+    std::vector<const Attribute *> analyze(const hcvc::ClauseSet &clauses, const hcvc::Predicate *predicate,
+                                           const LearningView &view);
 
   private:
     QuantifierManager &_quantifier_manager;
@@ -405,6 +406,36 @@ namespace tapis::HornICE::qdt {
                                 const std::vector<hcvc::Expr> &terms,
                                 AttributeManager &attribute_manager, hcvc::Context &context);
 
+  //*-- EnumerationTerms
+  /// Numeric domains enumerate within each bucket. Program patterns can
+  /// explicitly relate terms from different buckets, e.g. a[k] == k.
+  class EnumerationTerms {
+  public:
+    using Terms = std::vector<hcvc::Expr>;
+    using Enumerators = std::vector<std::unique_ptr<Enumerator>>;
+
+    EnumerationTerms(const LearningView &view, hcvc::Context &context, Terms indices = {});
+
+    //*- properties
+
+    inline const Terms &indices() const {
+      return _indices;
+    }
+
+    inline const Terms &data() const {
+      return _data;
+    }
+
+    //*- methods
+
+    void create_enumerators(const hcvc::Predicate *predicate, AttributeManager &manager, hcvc::Context &context,
+                            Enumerators &index_enumerators, Enumerators &data_enumerators) const;
+
+  private:
+    Terms _indices, _data, _booleans, _quantifiers;
+    std::map<BucketId, Terms> _buckets;
+  };
+
   //*-- EnumerationAttributeSynthesizer
   class EnumerationAttributeSynthesizer: public AttributeSynthesizer {
   public:
@@ -416,7 +447,7 @@ namespace tapis::HornICE::qdt {
 
     void set_predicate(const std::set<const hcvc::Predicate *> &predicates) override;
 
-    void setup() override;
+    void setup(const LearningViews &views) override;
 
     std::pair<std::set<const Attribute *>, std::set<const Attribute *>>
     attributes(const hcvc::Predicate *predicate) const override;
@@ -425,7 +456,7 @@ namespace tapis::HornICE::qdt {
 
   private:
     std::set<const hcvc::Predicate *> _predicates;
-    std::set<const Attribute *> _init_idx_attributes;
+    std::map<const hcvc::Predicate *, std::set<const Attribute *>> _init_idx_attributes;
     std::map<const hcvc::Predicate *, std::vector<std::unique_ptr<Enumerator>>> _index_enumerators;
     std::map<const hcvc::Predicate *, std::vector<std::unique_ptr<Enumerator>>> _data_enumerators;
     QuantifierManager &_quantifier_manager;

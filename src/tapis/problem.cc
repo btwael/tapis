@@ -4,6 +4,7 @@
 
 #include "tapis/problem.hh"
 
+#include <algorithm>
 #include <stdexcept>
 #include <unordered_set>
 #include <utility>
@@ -44,7 +45,8 @@ namespace tapis {
         throw std::invalid_argument("Invalid array length parameter");
       }
     }
-    _view.dimensions = _parameters;
+    _parameter_buckets.assign(_parameters.size(), ordinary_bucket);
+    _view = {_parameters, _parameter_buckets};
   }
 
   const std::string &Predicate::name() const {
@@ -66,10 +68,31 @@ namespace tapis {
     return _symbol->context().apply(_symbol, std::move(arguments));
   }
 
+  void Predicate::set_parameter_buckets(std::vector<BucketId> buckets) {
+    if(buckets.size() != _parameters.size()) {
+      throw std::invalid_argument("Expected one bucket per predicate parameter");
+    }
+    _parameter_buckets = std::move(buckets);
+    // A projected view can reorder parameters and introduce its own dimensions.
+    set_view(std::move(_view));
+  }
+
   void Predicate::set_view(View view) {
+    if(view.buckets.empty()) {
+      view.buckets.assign(view.dimensions.size(), ordinary_bucket);
+    }
+    if(view.buckets.size() != view.dimensions.size()) {
+      throw std::invalid_argument("Expected one bucket per learning dimension");
+    }
     for(const auto &dimension: view.dimensions) {
       if(!dimension || &dimension->context() != &_symbol->context()) {
         throw std::invalid_argument("Invalid learning dimension");
+      }
+    }
+    for(std::size_t i = 0; i < view.dimensions.size(); ++i) {
+      auto parameter = std::find(_parameters.begin(), _parameters.end(), view.dimensions[i]);
+      if(parameter != _parameters.end()) {
+        view.buckets[i] = _parameter_buckets[parameter - _parameters.begin()];
       }
     }
     _view = std::move(view);
@@ -165,6 +188,10 @@ namespace tapis {
         }
       }
     }
+  }
+
+  void Problem::set_parameter_buckets(const tf::Expr &symbol, std::vector<BucketId> buckets) {
+    _predicates.at(_positions.at(symbol)).set_parameter_buckets(std::move(buckets));
   }
 
   const Predicate *Problem::find_predicate(const tf::Expr &symbol) const {

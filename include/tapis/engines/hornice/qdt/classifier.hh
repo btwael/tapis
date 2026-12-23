@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2023 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
@@ -10,6 +10,7 @@
 #include "hcvc/clause/clause.hh"
 #include "hcvc/clause/predicate.hh"
 #include "hcvc/clause/set.hh"
+#include "tapis/engines/buckets.hh"
 #include "tapis/engines/hornice/datapoint.hh"
 #include "tapis/engines/hornice/qdt/quantifier.hh"
 
@@ -39,7 +40,7 @@ namespace tapis::HornICE::qdt {
 
     //*- methods
 
-    virtual void resetup_attributes() = 0;
+    virtual void resetup_attributes(const LearningViews &views) = 0;
 
     virtual std::optional<std::unordered_map<const hcvc::Predicate *, hcvc::Expr>>
     classify(DatapointSet &sample) = 0;

@@ -11,6 +11,8 @@
 #include "hcvc/clause/set.hh"
 #include "hcvc/logic/termface.hh"
 #include "hcvc/program/variable.hh"
+#include "tapis/analysis/buckets.hh"
+#include "tapis/engines/buckets.hh"
 #include "tapis/pass.hh"
 #include "tapis/problem_io.hh"
 
@@ -60,10 +62,10 @@ namespace tapis {
 
   }
 
-  //*-- to_problem()
-  Problem to_problem(const hcvc::ClauseSet &clauses, tf::Context &context) {
+  using PredicatePositions = std::unordered_map<const hcvc::Predicate *, std::size_t>;
+
+  static Problem translate(const hcvc::ClauseSet &clauses, tf::Context &context, PredicatePositions &positions) {
     std::vector<Predicate> predicates;
-    std::unordered_map<const hcvc::Predicate *, std::size_t> positions;
     for(auto source: clauses.predicates()) {
       positions.emplace(source, predicates.size());
       predicates.push_back(translate_predicate(*source, context));
@@ -94,6 +96,25 @@ namespace tapis {
     return Problem(context, std::move(predicates), std::move(assertions));
   }
 
+  //*-- to_problem()
+  Problem to_problem(const hcvc::ClauseSet &clauses, tf::Context &context) {
+    PredicatePositions positions;
+    return translate(clauses, context, positions);
+  }
+
+  //*-- infer_buckets()
+  ParameterBuckets infer_buckets(const hcvc::ClauseSet &clauses) {
+    tf::Context context;
+    PredicatePositions positions;
+    auto problem = translate(clauses, context, positions);
+    analysis::BucketAnalysis().run(problem);
+    ParameterBuckets buckets;
+    for(const auto &[predicate, position]: positions) {
+      buckets.emplace(predicate, problem.predicates().at(position).parameter_buckets());
+    }
+    return buckets;
+  }
+
   void write_smtlib(const hcvc::ClauseSet &clauses, std::ostream &out) {
     tf::Context context;
     write_smtlib(to_problem(clauses, context), out);
@@ -103,6 +124,7 @@ namespace tapis {
     tf::Context context;
     ProblemPipeline pipeline(to_problem(clauses, context));
     pipeline.analyze(ProblemAnalysis());
+    pipeline.analyze(analysis::BucketAnalysis());
     print_problem_info(pipeline.problem(), out);
   }
 

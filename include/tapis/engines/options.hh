@@ -72,7 +72,7 @@ namespace tapis {
         std::list<hcvc::Quantifier> quantification;
         unsigned long quantifier_numbers = 1;
         bool bounded_data_values = true;
-        bool eq_classes_attr_vars = false;
+        bool eliminate_equalities = true;
         bool abstract_summary_input_arrays = true;
       };
 

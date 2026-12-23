@@ -13,6 +13,8 @@ namespace tapis::HornICE::qdt {
   public:
     //*- methods
 
+    void project_view(const hcvc::Predicate *predicate, LearningView &view) const override;
+
     void project(const hcvc::Predicate *predicate, const DatapointValues &values, const Emit &emit) const override;
   };
 

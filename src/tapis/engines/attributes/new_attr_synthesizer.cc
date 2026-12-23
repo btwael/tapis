@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2025 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #include <algorithm>
@@ -86,8 +86,9 @@ namespace tapis::HornICE::qdt {
   //*-- Term2Pattern
   class Term2Pattern: public hcvc::Visitor {
   public:
-    inline explicit Term2Pattern(hcvc::Context &context)
-        : _context(context) {}
+    Term2Pattern(hcvc::Context &context, const std::set<const hcvc::Variable *> &data_variables)
+        : _context(context),
+          _data_variables(data_variables) {}
 
     TermPattern analyze(const hcvc::Expr &term) {
       term->accept(*this);
@@ -131,7 +132,7 @@ namespace tapis::HornICE::qdt {
     void visit(std::shared_ptr<hcvc::Constant> term) override {
       if(term->is_variable_constant()) {
         auto variable = std::dynamic_pointer_cast<hcvc::VariableConstant>(term)->variable();
-        if(variable->is_data()) {
+        if(_data_variables.count(variable)) {
           return _return(true, _new_data_parameter(term->type()));
         } else {
           return _return(true, _new_index_parameter());
@@ -186,13 +187,34 @@ namespace tapis::HornICE::qdt {
     std::vector<hcvc::Expr> _data_parameters;
     std::vector<hcvc::Expr> _integer_parameters;
     hcvc::Context &_context;
+    const std::set<const hcvc::Variable *> &_data_variables;
   };
 
   //*-- ProgramTermAnalyzer
   class ProgramTermAnalyzer: public hcvc::Visitor {
   public:
-    void analyze(const hcvc::ClauseSet &clauses) {
-      for(auto &clause: clauses.to_set()) {
+    void analyze(const hcvc::ClauseSet &clauses, const ParameterBuckets &buckets) {
+      for(auto clause: clauses.to_set()) {
+        // Match actual arguments by variable identity within this clause.
+        _data_variables.clear();
+        auto collect = [&](const hcvc::Expr &atom) {
+          auto application = std::static_pointer_cast<hcvc::PredicateApplication>(atom);
+          const auto &roles = buckets.at(application->predicate());
+          for(std::size_t i = 0; i < roles.size(); ++i) {
+            if(roles[i] == data_bucket) {
+              auto argument = std::dynamic_pointer_cast<hcvc::VariableConstant>(application->arguments()[i]);
+              if(argument) {
+                _data_variables.insert(argument->variable());
+              }
+            }
+          }
+        };
+        for(const auto &atom: clause->antecedent_preds()) {
+          collect(atom);
+        }
+        if(clause->consequent()) {
+          collect(*clause->consequent());
+        }
         clause->phi_expr()->accept(*this);
       }
     }
@@ -214,7 +236,7 @@ namespace tapis::HornICE::qdt {
       }
       if(op_name == "[]" && term->arguments().size() == 3) { // a[i] = v
         if(!term->arguments()[2]->type()->is_bool()) {
-          _attribute_pattern.push_back(Term2Pattern(term->context()).analyze(term));
+          _attribute_pattern.push_back(Term2Pattern(term->context(), _data_variables).analyze(term));
         }
       }
       if(op_name == "<=" || op_name == "<" || op_name == ">" || op_name == ">=" || op_name == "=") {
@@ -233,7 +255,7 @@ namespace tapis::HornICE::qdt {
                                                     return !t->type()->is_bool() && !t->type()->is_array();
                                                   });
         if(!left_contains_const && !right_contains_const && args_are_bool_or_array) {
-          _attribute_pattern.push_back(Term2Pattern(term->context()).analyze(term));
+          _attribute_pattern.push_back(Term2Pattern(term->context(), _data_variables).analyze(term));
         }
       }
     }
@@ -257,8 +279,9 @@ namespace tapis::HornICE::qdt {
     std::vector<TermPattern> _attribute_pattern;
     std::set<long> _integer_values;
     std::vector<hcvc::Expr> _potential_index_terms;
-    std::vector<hcvc::Expr> _potential_data_terms;
+
   private:
+    std::set<const hcvc::Variable *> _data_variables;
   };
 
   //*-- PatternEnumerator
@@ -272,13 +295,12 @@ namespace tapis::HornICE::qdt {
           _index_terms(std::move(index_terms)),
           _data_terms(std::move(data_terms)),
           _values(std::move(values)),
-          _bound(0),
-          _has_started(true) {}
+          _bound(0) {}
 
     ~PatternEnumerator() override = default;
 
     bool has_terminated() const override {
-      return false;
+      return is_finite() && _bound != 0;
     }
 
     bool is_finite() const override {
@@ -367,7 +389,6 @@ namespace tapis::HornICE::qdt {
     std::set<long> _values;
 
     long _bound;
-    bool _has_started;
   };
 
   //*-- NewAttributeSynthesizer
@@ -377,10 +398,10 @@ namespace tapis::HornICE::qdt {
     _predicates = predicates;
   }
 
-  void NewAttributeSynthesizer::setup() {
+  void NewAttributeSynthesizer::setup(const LearningViews &views) {
     ProgramTermAnalyzer pta;
     // This has to be performed anyway at least to obtain constants in the program
-    pta.analyze(get_outputs().clauses);
+    pta.analyze(get_outputs().clauses, get_outputs().buckets);
 
     // set the array size bound to the max integer constant in the program + 1
     if(!pta._integer_values.empty()) {
@@ -391,93 +412,32 @@ namespace tapis::HornICE::qdt {
     }
 
     for(auto predicate: _predicates) {
+      const auto &view = views.at(predicate);
       if(get_options().ice.learner.attr_from_spec) {
-        auto attrs = PropertyAttributeAnalyzer(_quantifier_manager, attribute_manager()).analyze(get_outputs().clauses,
-                                                                                                 predicate);
-        for(auto attr: attrs) {
-          _init_index_attributes[predicate].insert(attr);
-        }
+        PropertyAttributeAnalyzer analyzer(_quantifier_manager, attribute_manager());
+        auto attrs = analyzer.analyze(get_outputs().clauses, predicate, view);
+        _init_index_attributes[predicate].insert(attrs.begin(), attrs.end());
       }
 
-      std::vector<hcvc::Expr> booleans;
-      std::vector<hcvc::Expr> datas;
       std::vector<hcvc::Expr> indexes;
-      std::vector<hcvc::Expr> int_quantifier_variables;
-
-      for(auto &term: pta._potential_index_terms) {
-        auto cnsts = hcvc::get_constants(term);
-        bool can = true;
-        for(auto &cnst: cnsts) {
-          auto constant = std::dynamic_pointer_cast<hcvc::Constant>(cnst);
-          if(constant->is_variable_constant()) {
-            auto variable = std::dynamic_pointer_cast<hcvc::VariableConstant>(cnst)->variable();
-            if(std::count(predicate->parameters().begin(), predicate->parameters().end(), variable) == 0) {
-              can = false;
-              break;
-            }
-          } else {
-            can = false;
-            break;
-          }
-        }
-        if(can) {
-          indexes.push_back(term);
+      for(const auto &term: pta._potential_index_terms) {
+        if(auto projected = project_term(view, term)) {
+          indexes.push_back(*projected);
         }
       }
 
-      auto &variables = predicate->parameters();
-      for(auto variable: variables) {
-        if(variable->type()->is_bool()) {
-          auto term = hcvc::VariableConstant::create(variable, 0, this->context());
-          booleans.push_back(term);
-        } else if(variable->type()->is_int()) {
-          if(variable->is_data()) {
-            auto term = hcvc::VariableConstant::create(variable, 0, this->context());
-            datas.push_back(term);
-          } else {
-            auto term = hcvc::VariableConstant::create(variable, 0, this->context());
-            indexes.push_back(term);
-          }
-        }
-      }
-      for(auto qi: _quantifier_manager.quantifiers(predicate)) {
-        auto qac = hcvc::VariableConstant::create(qi->quantifier, 0, this->context());
-        indexes.push_back(qac);
-        int_quantifier_variables.push_back(qac);
-        if(qi->accessor->type()->is_bool()) {
-          booleans.push_back(hcvc::VariableConstant::create(qi->accessor, 0, this->context()));
-        } else {
-          datas.push_back(hcvc::VariableConstant::create(qi->accessor, 0, this->context()));
-        }
-      }
-      if(get_options().ice.learner.mix_data_indexes) {
-        indexes.insert(indexes.end(), datas.begin(), datas.end());
-        datas.clear();
-      }
-
-      _data_enumerators[predicate].emplace_back(
-          new BooleanEnumerator(predicate, booleans, attribute_manager(), context()));
-      for(auto domain: get_options().ice.learner.index_domains) {
-        if(domain != AttributeDomain::Kmod0) {
-          _index_enumerators[predicate].emplace_back(
-              create_enumerator(domain, predicate, indexes, attribute_manager(), context()));
-        }
-      }
-      if(get_options().ice.learner.index_domains.count(AttributeDomain::Kmod0)) {
-        _index_enumerators[predicate].emplace_back(
-            create_enumerator(AttributeDomain::Kmod0, predicate, int_quantifier_variables, attribute_manager(),
-                              context()));
-      }
-      for(auto domain: get_options().ice.learner.data_domains) {
-        _data_enumerators[predicate].emplace_back(
-            create_enumerator(domain, predicate, datas, attribute_manager(), context()));
-      }
+      EnumerationTerms terms(view, context(), std::move(indexes));
+      terms.create_enumerators(predicate, attribute_manager(), context(), _index_enumerators[predicate],
+                               _data_enumerators[predicate]);
       if(get_options().ice.learner.attr_from_program) {
         for(auto &pattern: pta._attribute_pattern) {
+          if((!pattern._index_parameters.empty() && terms.indices().empty()) ||
+             (!pattern._data_parameters.empty() && terms.data().empty())) {
+            continue;
+          }
           _index_enumerators[predicate].emplace_back(
-              new PatternEnumerator(pattern, predicate, indexes, datas, pta._integer_values, attribute_manager(),
-                                    context()));
-
+              new PatternEnumerator(pattern, predicate, terms.indices(), terms.data(), pta._integer_values,
+                                    attribute_manager(), context()));
         }
       }
     }

@@ -4,21 +4,65 @@
 
 #include "tapis/engines/hornice/qdt/learner.hh"
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <utility>
+#include "hcvc/program/variable.hh"
 #include "tapis/engines/hornice/qdt/diagramization/array_elimination.hh"
+#include "tapis/engines/hornice/qdt/diagramization/equality.hh"
 #include "tapis/engines/hornice/qdt/diagramization/universal.hh"
+#include "tapis/engines/options.hh"
+#include "tapis/engines/outputs.hh"
 
 namespace tapis::HornICE::qdt {
+
+  static void configure(DiagramPipeline &pipeline, QuantifierManager &manager, bool quantify) {
+    pipeline.add(std::make_unique<UniversalDiagramization>(manager, quantify));
+    pipeline.add(std::make_unique<ArrayEliminationDiagramization>());
+    const auto &outputs = get_outputs();
+    if(get_options().ice.qdt.eliminate_equalities && outputs.preanalysis_converged) {
+      pipeline.add(std::make_unique<EqualityDiagramization>(outputs.preanalysis_invariants));
+    }
+  }
+
+  //*-- print_learning_views()
+  void print_learning_views(std::ostream &out, QuantifierManager &manager) {
+    z3::context context;
+    DiagramPipeline pipeline(context);
+    configure(pipeline, manager, true);
+    auto views = pipeline.project_views(get_outputs().buckets);
+    std::vector<const hcvc::Predicate *> predicates;
+    for(const auto &[predicate, view]: views) {
+      predicates.push_back(predicate);
+    }
+    std::sort(predicates.begin(), predicates.end(), [](auto a, auto b) { return a->name() < b->name(); });
+    for(auto predicate: predicates) {
+      const auto &view = views.at(predicate);
+      auto dimensions = view.dimensions.size();
+      out << "Dimensions " << predicate->name() << ": " << dimensions + view.aliases.size() << " -> " << dimensions;
+      for(auto parameter: predicate->parameters()) {
+        if(auto alias = view.aliases.find(parameter); alias != view.aliases.end()) {
+          out << " [" << parameter->name() << " = " << alias->second->name() << ']';
+        }
+      }
+      out << '\n';
+    }
+  }
 
   //*-- Learner
   Learner::Learner(QuantifierManager &quantifier_manager, Classifier &classifier, bool quantify)
       : _source_set(_context),
         _diagramization(_context),
         _decision_tree(classifier, _context) {
-    _diagramization.add(std::make_unique<UniversalDiagramization>(quantifier_manager, quantify));
-    _diagramization.add(std::make_unique<ArrayEliminationDiagramization>());
+    configure(_diagramization, quantifier_manager, quantify);
+    reset_diagrams();
+  }
+
+  void Learner::reset_diagrams() {
+    // Drop attribute evaluations before the diagrams they reference.
+    _decision_tree.reset(_diagramization.project_views(get_outputs().buckets));
+    _diagramization.clear();
   }
 
   LearningResult Learner::synthesize(const DatapointConstraints &counterexamples) {
@@ -28,15 +72,16 @@ namespace tapis::HornICE::qdt {
     }
 
     auto pending = &counterexamples;
+    if(_diagramization.observe(counterexamples)) {
+      reset_diagrams();
+      pending = &_source_set.constraints();
+    }
     while(!_decision_tree.add_constraints(_diagramization.reduce(*pending))) {
       if(!_diagramization.refine(_source_set)) {
         return LearningFailure::insufficient;
       }
 
-      // Release cached attribute evaluations before discarding their diagrams.
-      // All previous counterexamples must be projected with the new indices.
-      _decision_tree.reset();
-      _diagramization.clear();
+      reset_diagrams();
       pending = &_source_set.constraints();
     }
 

@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2023 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #include "tapis/engines/horn_ice_qdt.hh"
@@ -35,6 +35,11 @@ namespace tapis {
     quantifier_manager.set_context(this->module()->context());
     quantifier_manager.set_predicates(predicates);
     quantifier_manager.setup();
+
+    if(get_options().engine == EngineKind::problem_info) {
+      HornICE::qdt::print_learning_views(std::cout, quantifier_manager);
+      return;
+    }
 
     HornICE::qdt::GeneralQDT::Classifier classifier(this->clauses(), predicates, quantifier_manager);
 

@@ -28,7 +28,7 @@ namespace tapis::HornICE::qdt {
 
     std::optional<Hypothesis> learn();
 
-    void reset();
+    void reset(const LearningViews &views);
 
   private:
     Classifier &_classifier;

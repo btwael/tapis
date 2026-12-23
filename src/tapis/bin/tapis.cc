@@ -138,7 +138,9 @@ int main(int argc, char *argv[]) {
       } else if(argument == "--no-qdt.bounded_data_values") {
         options.ice.qdt.bounded_data_values = false;
       } else if(argument == "--qdt.eq_classes_attr_vars") {
-        options.ice.qdt.eq_classes_attr_vars = true;
+        options.ice.qdt.eliminate_equalities = true;
+      } else if(argument == "--no-diagramization.equality") {
+        options.ice.qdt.eliminate_equalities = false;
       } else if(argument == "--no-qdt.abstract-summary-input-arrays") {
         options.ice.qdt.abstract_summary_input_arrays = false;
       } else if(argument == "--qdt.quantification") {
@@ -188,10 +190,13 @@ int main(int argc, char *argv[]) {
   }
   if(options.engine == tapis::EngineKind::problem_info) {
     tapis::print_problem_info(clauses, std::cout);
-    return 0;
+    if(!options.output.statistics) {
+      return 0;
+    }
   }
 
   outputs.clauses = clauses;
+  outputs.buckets = tapis::infer_buckets(clauses);
 #ifndef NDEBUG
   for(auto clause: clauses.to_set()) {
     clause->dump();
@@ -217,6 +222,7 @@ int main(int argc, char *argv[]) {
       return 10;
     }
     outputs.preanalysis_invariants = abstract_interpreter.analyze(*apron_manager);
+    outputs.preanalysis_converged = abstract_interpreter.converged();
     delete apron_manager;
   }
 

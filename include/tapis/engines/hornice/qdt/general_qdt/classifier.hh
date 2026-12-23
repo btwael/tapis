@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
@@ -21,7 +21,7 @@ namespace tapis::HornICE::qdt::GeneralQDT {
 
     //*- methods
 
-    void resetup_attributes() override;
+    void resetup_attributes(const LearningViews &views) override;
 
     std::optional<std::unordered_map<const hcvc::Predicate *, hcvc::Expr>>
     classify(DatapointSet &sample) override;

@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #include "tapis/engines/attributes/enumerator.hh"
@@ -597,7 +597,8 @@ namespace tapis::HornICE::qdt {
   }
 
   std::vector<const Attribute *>
-  PropertyAttributeAnalyzer::analyze(const hcvc::ClauseSet &clauses, const hcvc::Predicate *predicate) {
+  PropertyAttributeAnalyzer::analyze(const hcvc::ClauseSet &clauses, const hcvc::Predicate *predicate,
+                                     const LearningView &view) {
     std::vector<const Attribute *> attributes;
     for(auto clause: clauses.to_set()) {
       auto results = PropertyAccessAnalyzer().analyze(clause->phi_expr());
@@ -636,9 +637,11 @@ namespace tapis::HornICE::qdt {
                     std::cerr << "Skipping failed attribute projection (" << error.what() << ")\n";
                     continue;
                   }
-                  auto attr = _attribute_manager.get_attribute(predicate, constraint);
-                  attr->_level = 5;
-                  attributes.push_back(attr);
+                  if(auto projected = project_term(view, constraint)) {
+                    auto attr = _attribute_manager.get_attribute(predicate, *projected);
+                    attr->_level = 5;
+                    attributes.push_back(attr);
+                  }
                 }
               }
             }
@@ -701,7 +704,12 @@ namespace tapis::HornICE::qdt {
   Enumerator *create_enumerator(AttributeDomain domain, const hcvc::Predicate *predicate,
                                 const std::vector<hcvc::Expr> &terms,
                                 AttributeManager &attribute_manager, hcvc::Context &context) {
-    if(domain == AttributeDomain::Empty) {
+    // A small bucket may have no tuples for a domain, even in an infinite enumeration.
+    bool binary = domain == AttributeDomain::Equality || domain == AttributeDomain::UpperBound ||
+                  domain == AttributeDomain::StrictUpperBound || domain == AttributeDomain::DifferenceBound ||
+                  domain == AttributeDomain::Octagon;
+    if(domain == AttributeDomain::Empty || terms.empty() || (binary && terms.size() < 2) ||
+       (domain == AttributeDomain::Octahedron && terms.size() < 3)) {
       return new EmptyEnumerator(predicate, terms, attribute_manager, context);
     } else if(domain == AttributeDomain::Equality) {
       return new EqualityEnumerator(predicate, terms, attribute_manager, context);
@@ -725,102 +733,70 @@ namespace tapis::HornICE::qdt {
     return nullptr;
   }
 
-  void EnumerationAttributeSynthesizer::setup() {
-    std::map<const hcvc::Predicate *, std::vector<const hcvc::Variable *>> eq_classes_idx_vars;
-    if(get_options().ice.qdt.eq_classes_attr_vars) {
-      for(auto predicate: _predicates) {
-        termface::core::Context ctx;
-        hcvc::Termface translator(ctx);
-        termface::solvers::z3::Solver solver(ctx);
-        for(auto parameter: predicate->parameters()) {
-          if(parameter->type()->is_int()) {
-            eq_classes_idx_vars[predicate].push_back(parameter);
-          }
+  //*-- EnumerationTerms
+  EnumerationTerms::EnumerationTerms(const LearningView &view, hcvc::Context &context, Terms indices)
+      : _indices(std::move(indices)) {
+    if(!_indices.empty()) {
+      _buckets[index_bucket] = _indices;
+    }
+    for(std::size_t i = 0; i < view.dimensions.size(); ++i) {
+      auto variable = view.dimensions[i];
+      auto term = hcvc::VariableConstant::create(variable, 0, context);
+      const auto &bucket = view.buckets.at(i);
+      if(variable->type()->is_bool()) {
+        _booleans.push_back(term);
+      } else if(variable->type()->is_int()) {
+        if(bucket == index_quantifier_bucket) {
+          _quantifiers.push_back(term);
+          _buckets[index_bucket].push_back(term);
+        } else {
+          _buckets[bucket].push_back(term);
         }
-        solver.add(translator.encode(get_outputs().preanalysis_invariants.at(predicate)));
-        for(unsigned long i = 0; i + 1 < eq_classes_idx_vars[predicate].size(); i++) {
-          auto symboli = hcvc::VariableConstant::create(eq_classes_idx_vars[predicate][i], 0, this->context());
-          auto constr = this->context().get_true();
-          bool eq = false;
-          for(unsigned long j = i + 1; j < eq_classes_idx_vars[predicate].size(); j++) {
-            auto symbolj = hcvc::VariableConstant::create(eq_classes_idx_vars[predicate][j], 0, this->context());
-            auto different = ctx.Not(translator.encode(symbolj == symboli));
-            if(solver.check({different}) == termface::core::CheckResult::unsat) {
-              constr = constr && (symboli == symbolj);
-              eq = true;
-              //get_outputs().preanalysis_invariants[predicate] =get_outputs().preanalysis_invariants[predicate] && (symbolj == symboli);
-              eq_classes_idx_vars[predicate].erase(eq_classes_idx_vars[predicate].begin() + j);
-              j--;
-            }
-          }
-          if(eq) {
-            auto attribute = attribute_manager().get_attribute(predicate, constr);
-            _init_idx_attributes.insert(attribute);
-          }
-        }
+        (bucket == data_bucket ? _data : _indices).push_back(term);
       }
     }
+    if(get_options().ice.learner.mix_data_indexes) {
+      _indices.insert(_indices.end(), _data.begin(), _data.end());
+      _buckets.clear();
+      _buckets[index_bucket] = _indices;
+    }
+  }
 
+  void EnumerationTerms::create_enumerators(const hcvc::Predicate *predicate, AttributeManager &manager,
+                                            hcvc::Context &context, Enumerators &index_enumerators,
+                                            Enumerators &data_enumerators) const {
+    const auto &options = get_options().ice.learner;
+    if(!_booleans.empty()) {
+      data_enumerators.emplace_back(new BooleanEnumerator(predicate, _booleans, manager, context));
+    }
+    for(const auto &[bucket, terms]: _buckets) {
+      bool data = bucket == data_bucket;
+      auto &enumerators = data ? data_enumerators : index_enumerators;
+      for(auto domain: data ? options.data_domains : options.index_domains) {
+        if(!data && domain == AttributeDomain::Kmod0) {
+          continue;
+        }
+        enumerators.emplace_back(create_enumerator(domain, predicate, terms, manager, context));
+      }
+    }
+    if(!_quantifiers.empty() && options.index_domains.count(AttributeDomain::Kmod0)) {
+      index_enumerators.emplace_back(create_enumerator(AttributeDomain::Kmod0, predicate, _quantifiers,
+                                                       manager, context));
+    }
+  }
+
+  void EnumerationAttributeSynthesizer::setup(const LearningViews &views) {
     for(auto predicate: _predicates) {
+      const auto &view = views.at(predicate);
       if(get_options().ice.learner.attr_from_spec) {
-        auto attrs = PropertyAttributeAnalyzer(_quantifier_manager, attribute_manager()).analyze(get_outputs().clauses,
-                                                                                                 predicate);
-        for(auto attr: attrs) {
-          _init_idx_attributes.insert(attr);
-        }
+        PropertyAttributeAnalyzer analyzer(_quantifier_manager, attribute_manager());
+        auto attrs = analyzer.analyze(get_outputs().clauses, predicate, view);
+        _init_idx_attributes[predicate].insert(attrs.begin(), attrs.end());
       }
 
-      std::vector<hcvc::Expr> booleans;
-      std::vector<hcvc::Expr> datas;
-      std::vector<hcvc::Expr> indexes;
-      if(get_options().ice.qdt.eq_classes_attr_vars) {
-        //indexes = eq_classes_idx_vars[predicate];
-      }
-
-      /*PatternExtractor pe;
-      auto r = pe.extract(get_outputs().clauses);
-      indexes.insert(indexes.end(), r.first.begin(), r.first.end());
-      indexes.insert(datas.end(), r.second.begin(), r.second.end());*/
-
-      auto &variables = predicate->parameters();
-      for(auto variable: variables) {
-        if(variable->type()->is_bool()) {
-          auto term = hcvc::VariableConstant::create(variable, 0, this->context());
-          booleans.push_back(term);
-        } else if(variable->type()->is_int()) {
-          if(variable->is_data()) {
-            auto term = hcvc::VariableConstant::create(variable, 0, this->context());
-            datas.push_back(term);
-          } else {
-            if(!get_options().ice.qdt.eq_classes_attr_vars) {
-              auto term = hcvc::VariableConstant::create(variable, 0, this->context());
-              indexes.push_back(term);
-            }
-          }
-        }
-      }
-      for(auto qi: _quantifier_manager.quantifiers(predicate)) {
-        indexes.push_back(hcvc::VariableConstant::create(qi->quantifier, 0, this->context()));
-        if(qi->accessor->type()->is_bool()) {
-          booleans.push_back(hcvc::VariableConstant::create(qi->accessor, 0, this->context()));
-        } else {
-          datas.push_back(hcvc::VariableConstant::create(qi->accessor, 0, this->context()));
-        }
-      }
-      if(get_options().ice.learner.mix_data_indexes) {
-        indexes.insert(indexes.end(), datas.begin(), datas.end());
-        datas.clear();
-      }
-      _data_enumerators[predicate].emplace_back(
-          new BooleanEnumerator(predicate, booleans, attribute_manager(), context()));
-      for(auto domain: get_options().ice.learner.index_domains) {
-        _index_enumerators[predicate].emplace_back(
-            create_enumerator(domain, predicate, indexes, attribute_manager(), context()));
-      }
-      for(auto domain: get_options().ice.learner.data_domains) {
-        _data_enumerators[predicate].emplace_back(
-            create_enumerator(domain, predicate, datas, attribute_manager(), context()));
-      }
+      EnumerationTerms terms(view, context());
+      terms.create_enumerators(predicate, attribute_manager(), context(), _index_enumerators[predicate],
+                               _data_enumerators[predicate]);
     }
     generate_attributes();
   }
@@ -843,7 +819,9 @@ namespace tapis::HornICE::qdt {
   std::pair<std::set<const Attribute *>, std::set<const Attribute *>>
   EnumerationAttributeSynthesizer::attributes(const hcvc::Predicate *predicate) const {
     std::pair<std::set<const Attribute *>, std::set<const Attribute *>> res;
-    res.first.insert(_init_idx_attributes.begin(), _init_idx_attributes.end());
+    if(auto attrs = _init_idx_attributes.find(predicate); attrs != _init_idx_attributes.end()) {
+      res.first.insert(attrs->second.begin(), attrs->second.end());
+    }
     for(const auto &enumerator: _index_enumerators.at(predicate)) {
       res.first.insert(enumerator->attributes().begin(), enumerator->attributes().end());
     }

@@ -1,11 +1,14 @@
 //
-// Copyright (c) 2023 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #include "tapis/engines/ai/ai.hh"
 
 #include <algorithm>
+#include <charconv>
+#include <optional>
 #include "hcvc/logic/not_eliminator.hh"
+#include "tapis/engines/outputs.hh"
 
 namespace tapis::ai {
 
@@ -25,12 +28,9 @@ namespace tapis::ai {
     }
   }
 
-  unsigned long index_of(const std::string &name, const std::vector<std::string> &elements) {
-    auto it = std::find(elements.begin(), elements.end(), name);
-    if(it != elements.end()) {
-      return it - elements.begin();
-    }
-    return -1;
+  bool tracked_parameter(const hcvc::Predicate *predicate, std::size_t position) {
+    return predicate->parameters().at(position)->type()->is_int() &&
+           is_index_candidate(get_outputs().buckets.at(predicate).at(position));
   }
 
   bool is_scalar(const std::vector<long> &vec) {
@@ -43,24 +43,41 @@ namespace tapis::ai {
   }
 
   std::vector<long> term_to_vector(const hcvc::Expr &term, const std::vector<std::string> &int_dims) {
+    if(!term->type()->is_int()) {
+      return {};
+    }
     if(term->kind() == hcvc::TermKind::Constant) {
       auto cnst = std::dynamic_pointer_cast<hcvc::Constant>(term);
+      auto position = std::find(int_dims.begin(), int_dims.end(), cnst->name());
+      if(position == int_dims.end()) {
+        return {};
+      }
       std::vector<long> vec(int_dims.size() + 1, 0);
-      vec[index_of(cnst->name(), int_dims)] = 1;
+      vec[position - int_dims.begin()] = 1;
       return vec;
     } else if(term->kind() == hcvc::TermKind::IntegerLiteral) {
-      auto val = std::dynamic_pointer_cast<hcvc::IntegerLiteral>(term);
+      const auto &value = std::dynamic_pointer_cast<hcvc::IntegerLiteral>(term)->value();
       std::vector<long> vec(int_dims.size() + 1, 0);
-      vec[vec.size() - 1] = std::stol(val->value());
+      auto end = value.data() + value.size();
+      auto parsed = std::from_chars(value.data(), end, vec.back());
+      if(parsed.ec != std::errc() || parsed.ptr != end) {
+        return {};
+      }
       return vec;
     } else if(term->kind() == hcvc::TermKind::OpApp) {
       auto app = std::dynamic_pointer_cast<hcvc::OperatorApplication>(term);
+      auto func = app->operat0r()->name();
+      if(app->arguments().empty() || (func != "+" && func != "-" && func != "*")) {
+        return {};
+      }
       std::vector<std::vector<long>> args;
       for(const auto &arg: app->arguments()) {
         args.push_back(term_to_vector(arg, int_dims));
+        if(args.back().empty()) {
+          return {};
+        }
       }
       std::vector<long> res(args[0]);
-      auto func = app->operat0r()->name();
       if(func == "+") {
         for(unsigned long i = 1; i < args.size(); i++) {
           for(unsigned long j = 0; j < res.size(); j++) {
@@ -80,18 +97,15 @@ namespace tapis::ai {
           }
         }
       } else if(func == "*") {
-        if(is_scalar(res)) {
-          for(unsigned long j = 0; j < res.size(); j++) {
-            res[j] = res.back();
-          }
-        }
         for(unsigned long i = 1; i < args.size(); i++) {
-          for(unsigned long j = 0; j < res.size(); j++) {
-            if(is_scalar(args[i])) {
-              res[j] *= args[i].back();
-            } else {
-              res[j] *= args[i][j];
+          if(!is_scalar(args[i])) {
+            if(!is_scalar(res)) {
+              return {};
             }
+            res.swap(args[i]);
+          }
+          for(auto &coefficient: res) {
+            coefficient *= args[i].back();
           }
         }
       }
@@ -100,15 +114,25 @@ namespace tapis::ai {
     return {};
   }
 
-  apron::lincons1 abstract_formula(hcvc::Expr atom, apron::environment &environment) {
+  std::optional<apron::lincons1> abstract_formula(const hcvc::Expr &atom, apron::environment &environment) {
+    auto app = std::dynamic_pointer_cast<hcvc::OperatorApplication>(atom);
+    if(!app.get() || app->arguments().size() != 2) {
+      return std::nullopt;
+    }
+    const auto &name = app->operat0r()->name();
+    if(name != "=" && name != "<" && name != "<=" && name != ">" && name != ">=") {
+      return std::nullopt;
+    }
     std::vector<std::string> vars;
     for(const auto &var: environment.get_vars()) {
       vars.push_back(var);
     }
     // create the abstract of the atom
-    auto app = std::dynamic_pointer_cast<hcvc::OperatorApplication>(atom);
     auto res = term_to_vector(app->arguments()[0], vars);
     auto res_r = term_to_vector(app->arguments()[1], vars);
+    if(res.empty() || res_r.empty()) {
+      return std::nullopt;
+    }
     for(unsigned long j = 0; j < res.size(); j++) {
       res[j] -= res_r[j];
     }
@@ -133,9 +157,9 @@ namespace tapis::ai {
     for(unsigned long j = 0; j < environment.intdim(); j++) {
       vec[j] = res[j];
     }
-    apron::linexpr1 expr1(environment, apron::linexpr0(environment.intdim(), &vec[0], res.back(), AP_LINEXPR_SPARSE));
+    apron::linexpr1 expr1(environment, apron::linexpr0(environment.intdim(), vec.data(), res.back(), AP_LINEXPR_SPARSE));
     //std::cout << atom << "= " << apron::lincons1(cty, expr1) << "\n";
-    return {cty, expr1};
+    return apron::lincons1(cty, expr1);
   }
 
   std::shared_ptr<hcvc::IntegerLiteral>
@@ -189,58 +213,55 @@ namespace tapis::ai {
     return expr;
   }
 
-  apron::environment get_environment(const hcvc::Expr &formula) {
-    auto variables = hcvc::get_constants(formula);
-    // create an environment
-    std::vector<apron::var> int_dims(0, "d");
-    std::vector<apron::var> real_dims(0, "d");
-    for(const auto &variable: variables) {
-      if(variable->type()->is_int()) {
-        if(variable->kind() == hcvc::TermKind::Constant) {
-          auto cnst = std::dynamic_pointer_cast<hcvc::Constant>(variable);
-          if(cnst->is_variable_constant()) {
-            auto vcnst = std::dynamic_pointer_cast<hcvc::VariableConstant>(variable);
-            if(vcnst->variable()->is_data()) {
-              continue;
-            }
-          }
-        }
-        auto name = std::dynamic_pointer_cast<hcvc::Constant>(variable)->name();
-        if(std::find(int_dims.begin(), int_dims.end(),
-                     apron::var(std::dynamic_pointer_cast<hcvc::Constant>(variable)->name())) == int_dims.end()) {
-          int_dims.emplace_back(name);
-        }
+  apron::environment get_environment(const std::vector<hcvc::Expr> &phi, const std::set<std::string> &ignored) {
+    std::vector<apron::var> int_dims;
+    for(const auto &variable: hcvc::get_constants(phi)) {
+      const auto &name = std::static_pointer_cast<hcvc::Constant>(variable)->name();
+      if(variable->type()->is_int() && !ignored.count(name) &&
+         std::find(int_dims.begin(), int_dims.end(), apron::var(name)) == int_dims.end()) {
+        int_dims.emplace_back(name);
       }
     }
-    return {int_dims, real_dims};
+    return {int_dims, {}};
   }
 
-  const hcvc::Clause *transform_clause(const hcvc::Clause *clause) {
+  const hcvc::Clause *transform_clause(const hcvc::Clause *clause, std::set<std::string> &ignored) {
     std::vector<hcvc::Expr> antecedent_preds;
     std::vector<hcvc::Expr> phi = clause->phi();
     std::optional<hcvc::Expr> consequent = std::nullopt;
-    int i = 0;
-    for(auto &ant_pred: clause->antecedent_preds()) {
-      auto ant_pred_app = std::dynamic_pointer_cast<hcvc::PredicateApplication>(ant_pred);
+    std::set<std::string> tracked;
+    unsigned long fresh = 0;
+    auto transform = [&](const hcvc::Expr &expression) {
+      auto app = std::static_pointer_cast<hcvc::PredicateApplication>(expression);
       std::vector<hcvc::Expr> new_args;
-      for(auto &arg: ant_pred_app->arguments()) {
-        auto cnst = hcvc::Constant::create("..p" + std::to_string(i++), arg->type(), clause->context());
+      for(std::size_t i = 0; i < app->arguments().size(); ++i) {
+        const auto &arg = app->arguments()[i];
+        if(!tracked_parameter(app->predicate(), i)) {
+          // A data argument may be a compound expression over useful scalar temporaries.
+          if(arg->type()->is_int() && arg->kind() == hcvc::TermKind::Constant) {
+            ignored.insert(std::static_pointer_cast<hcvc::Constant>(arg)->name());
+          }
+          new_args.push_back(arg);
+          continue;
+        }
+        for(const auto &constant: hcvc::get_constants(arg)) {
+          tracked.insert(std::static_pointer_cast<hcvc::Constant>(constant)->name());
+        }
+        auto cnst = hcvc::Constant::create("..p" + std::to_string(fresh++), arg->type(), clause->context());
         phi.push_back(cnst == arg);
         new_args.push_back(cnst);
       }
-      antecedent_preds.push_back(
-          std::make_shared<hcvc::PredicateApplication>(ant_pred_app->predicate(), new_args, clause->context()));
+      return std::make_shared<hcvc::PredicateApplication>(app->predicate(), new_args, clause->context());
+    };
+    for(const auto &antecedent: clause->antecedent_preds()) {
+      antecedent_preds.push_back(transform(antecedent));
     }
     if(clause->consequent()) {
-      auto ant_pred_app = std::dynamic_pointer_cast<hcvc::PredicateApplication>(*clause->consequent());
-      std::vector<hcvc::Expr> new_args;
-      for(auto &arg: ant_pred_app->arguments()) {
-        auto cnst = hcvc::Constant::create("..p" + std::to_string(i++), arg->type(), clause->context());
-        phi.push_back(cnst == arg);
-        new_args.push_back(cnst);
-      }
-      consequent = std::make_optional(
-          std::make_shared<hcvc::PredicateApplication>(ant_pred_app->predicate(), new_args, clause->context()));
+      consequent = transform(*clause->consequent());
+    }
+    // The same SSA constant can occur at tracked and untracked positions.
+    for(const auto &name: tracked) {
+      ignored.erase(name);
     }
     return new hcvc::Clause(antecedent_preds, phi, consequent, clause->context());
   }
@@ -257,10 +278,11 @@ namespace tapis::ai {
 
     //std::cout << "---" << "\n";
     for(auto clause: clauses) {
-      clause = transform_clause(clause);
+      std::set<std::string> ignored;
+      clause = transform_clause(clause, ignored);
       auto consequent = std::dynamic_pointer_cast<hcvc::PredicateApplication>(*clause->consequent());
       auto predicate = consequent->predicate();
-      auto environment = get_environment(clause->to_formula());
+      auto environment = get_environment(clause->phi(), ignored);
       // deal with the phi part
       std::vector<apron::lincons1> ap_constraints_vect;
       std::vector<hcvc::Expr> phi;
@@ -279,35 +301,16 @@ namespace tapis::ai {
         if(atom->kind() == hcvc::TermKind::QuantifiedFormula || atom->kind() == hcvc::TermKind::BooleanLiteral) {
           continue;
         }
-        bool slice = false;
-        for(const auto &cnst: hcvc::get_constants(
-            atom)) {
-          if(std::dynamic_pointer_cast<hcvc::Constant>(cnst)->is_variable_constant()) {
-            if(std::dynamic_pointer_cast<hcvc::VariableConstant>(cnst)->variable()->is_data()) {
-              slice = true;
-              break;
-            }
-          }
-          if(cnst->type()->is_array() || cnst->type()->is_bool()) {
-            slice = true;
-            break;
-          }
-        }
-        if(slice) {
-          continue;
-        }
-        for(auto operat0r: hcvc::get_operations(atom)) {
-          if(operat0r->name() == "[]") {
-            slice = true;
-            break;
-          }
-        }
-        if(slice) {
+        auto constants = hcvc::get_constants(atom);
+        if(std::any_of(constants.begin(), constants.end(), [](const hcvc::Expr &term) {
+          return !term->type()->is_int();
+        })) {
           continue;
         }
         hcvc::NotEliminator ne;
-        auto atm = ne.eliminate(atom);
-        ap_constraints_vect.emplace_back(abstract_formula(atm, environment));
+        if(auto constraint = abstract_formula(ne.eliminate(atom), environment)) {
+          ap_constraints_vect.push_back(*constraint);
+        }
       }
       apron::lincons1_array ap_constraints(environment, ap_constraints_vect.size());
       for(unsigned long i = 0, lengthi = ap_constraints_vect.size(); i < lengthi; i++) {
@@ -321,8 +324,7 @@ namespace tapis::ai {
         std::vector<apron::var> new_names;
         unsigned long i = 0;
         for(const auto &arg: pred_app->arguments()) {
-          if(arg->type()->is_array() || arg->type()->is_bool() ||
-             pred_app->predicate()->parameters()[i]->is_data()) {
+          if(!tracked_parameter(pred_app->predicate(), i)) {
             i++;
             continue;
           }
@@ -332,8 +334,10 @@ namespace tapis::ai {
           i++;
         }
         auto known = updated_invariants->at(pred_app->predicate());
-        known = known.rename(manager, old_names, new_names);
-        known = known.change_environment(manager, environment, false);
+        if(!old_names.empty()) {
+          known.rename(manager, old_names, new_names);
+        }
+        known.change_environment(manager, environment, false);
         apron::meet(manager, result, result, known);
       }
       std::vector<apron::var> old_names;
@@ -341,7 +345,7 @@ namespace tapis::ai {
       unsigned long i = 0;
       //std::cout << result << "\n";
       for(const auto &arg: consequent->arguments()) {
-        if(arg->type()->is_array() || arg->type()->is_bool() || predicate->parameters()[i]->is_data()) {
+        if(!tracked_parameter(predicate, i)) {
           i++;
           continue;
         }
@@ -351,8 +355,11 @@ namespace tapis::ai {
         i++;
       }
       apron::abstract1 joined(manager, environments[predicate], apron::top());
-      result = result.rename(manager, old_names, new_names);
-      result = result.change_environment(manager, environments[predicate], false);
+      // Project out clause-local dimensions before restoring the formal parameter names.
+      result.change_environment(manager, apron::environment(old_names, {}), false);
+      if(!old_names.empty()) {
+        result.rename(manager, old_names, new_names);
+      }
       apron::join(manager, joined, updated_invariants->at(predicate), result);
       updated_invariants->insert_or_assign(predicate, joined);
       delete clause;
@@ -386,9 +393,9 @@ namespace tapis::ai {
     for(const auto &predicate: _predicates) {
       std::vector<apron::var> int_dims(0, "d");
       std::vector<apron::var> real_dims(0, "d");
-      for(const auto &variable: predicate->parameters()) {
-        if(variable->type()->is_int() && !variable->type()->is_bool()) {
-          int_dims.emplace_back(variable->name());
+      for(std::size_t i = 0; i < predicate->parameters().size(); ++i) {
+        if(tracked_parameter(predicate, i)) {
+          int_dims.emplace_back(predicate->parameters()[i]->name());
         }
       }
       auto environment = apron::environment(int_dims, real_dims);
@@ -400,13 +407,12 @@ namespace tapis::ai {
       invariants->emplace(predicate, abstract);
     }
     itere(0, &invariants, _clauses.init_clauses(), environments, false, false, manager);
+    _converged = false;
     unsigned long k = 1, max_k = _clauses.to_set().size() * 2;
     while(k < max_k) {
       if(itere(k, &invariants, _clauses.induction_clauses(), environments, k >= std::min(2 * max_k / 3, 2 * max_k / 3),
                k >= std::min(2 * max_k / 3, 2 * max_k / 3), manager)) {
-#ifndef NDEBUG
-        //std::cout << "ai " << max_k << " - " << k << " - " << 2 * max_k / 3 << "\n";
-#endif
+        _converged = true;
         break;
       }
       k++;
