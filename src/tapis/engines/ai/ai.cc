@@ -5,436 +5,276 @@
 #include "tapis/engines/ai/ai.hh"
 
 #include <algorithm>
-#include <charconv>
-#include <optional>
-#include "hcvc/logic/not_eliminator.hh"
-#include "tapis/engines/outputs.hh"
+#include <iostream>
+#include <stdexcept>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include "apron.hh"
 
 namespace tapis::ai {
 
-  AbstractInterpreter::AbstractInterpreter(hcvc::Module *module, const std::set<hcvc::Weakness> &weaknesses)
-      : _module(module) {
-    _clauses = module->hypergraph().get_clauses(weaknesses);
-    auto clauses = _clauses.to_set();
-    for(auto clause: clauses) {
-      for(const auto &app: clause->antecedent_preds()) {
-        auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(app);
-        _predicates.insert(casted->predicate());
-      }
-      if(clause->consequent()) {
-        auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(*clause->consequent());
-        _predicates.insert(casted->predicate());
-      }
-    }
-  }
+  namespace tf = termface::core;
 
-  bool tracked_parameter(const hcvc::Predicate *predicate, std::size_t position) {
-    return predicate->parameters().at(position)->type()->is_int() &&
-           is_index_candidate(get_outputs().buckets.at(predicate).at(position));
-  }
+  namespace {
 
-  bool is_scalar(const std::vector<long> &vec) {
-    for(unsigned long i = 0; i < vec.size() - 1; i++) {
-      if(vec[i] != 0) {
-        return false;
-      }
-    }
-    return true;
-  }
+    using Variables = std::unordered_map<tf::Expr, std::size_t>;
+    using Predicates = std::unordered_map<const Predicate *, std::size_t>;
 
-  std::vector<long> term_to_vector(const hcvc::Expr &term, const std::vector<std::string> &int_dims) {
-    if(!term->type()->is_int()) {
-      return {};
+    bool tracked_parameter(const Predicate &predicate, std::size_t position) {
+      return predicate.parameters()[position]->sort()->is_int() &&
+             is_index_candidate(predicate.parameter_buckets()[position]);
     }
-    if(term->kind() == hcvc::TermKind::Constant) {
-      auto cnst = std::dynamic_pointer_cast<hcvc::Constant>(term);
-      auto position = std::find(int_dims.begin(), int_dims.end(), cnst->name());
-      if(position == int_dims.end()) {
+
+    bool is_scalar(const numeric::LinearForm &form) {
+      return std::all_of(form.begin(), form.end() - 1, [](const auto &coefficient) {
+        return coefficient == 0;
+      });
+    }
+
+    // An empty form denotes an unsupported term. Drop its entire comparison.
+    numeric::LinearForm linearize(const tf::Expr &term, const Variables &variables, std::size_t dimensions) {
+      if(!term->sort()->is_int()) {
         return {};
       }
-      std::vector<long> vec(int_dims.size() + 1, 0);
-      vec[position - int_dims.begin()] = 1;
-      return vec;
-    } else if(term->kind() == hcvc::TermKind::IntegerLiteral) {
-      const auto &value = std::dynamic_pointer_cast<hcvc::IntegerLiteral>(term)->value();
-      std::vector<long> vec(int_dims.size() + 1, 0);
-      auto end = value.data() + value.size();
-      auto parsed = std::from_chars(value.data(), end, vec.back());
-      if(parsed.ec != std::errc() || parsed.ptr != end) {
-        return {};
+      if(auto it = variables.find(term); it != variables.end()) {
+        numeric::LinearForm form(dimensions + 1);
+        form[it->second] = 1;
+        return form;
       }
-      return vec;
-    } else if(term->kind() == hcvc::TermKind::OpApp) {
-      auto app = std::dynamic_pointer_cast<hcvc::OperatorApplication>(term);
-      auto func = app->operat0r()->name();
-      if(app->arguments().empty() || (func != "+" && func != "-" && func != "*")) {
-        return {};
-      }
-      std::vector<std::vector<long>> args;
-      for(const auto &arg: app->arguments()) {
-        args.push_back(term_to_vector(arg, int_dims));
-        if(args.back().empty()) {
+      if(auto literal = std::dynamic_pointer_cast<tf::Literal>(term)) {
+        auto value = std::static_pointer_cast<tf::IntValue>(literal->value());
+        numeric::LinearForm form(dimensions + 1);
+        if(form.back().set_str(value->value(), 10) != 0) {
           return {};
         }
+        return form;
       }
-      std::vector<long> res(args[0]);
-      if(func == "+") {
-        for(unsigned long i = 1; i < args.size(); i++) {
-          for(unsigned long j = 0; j < res.size(); j++) {
-            res[j] += args[i][j];
-          }
+
+      auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(term);
+      if(!app || app->arguments().empty()) {
+        return {};
+      }
+      const auto &ops = term->context().Int.operators;
+      auto op = app->$operator();
+      if(op != ops.add.get() && op != ops.sub.get() && op != ops.neg.get() && op != ops.mul.get()) {
+        return {};
+      }
+
+      const auto &args = app->arguments();
+      auto form = linearize(args.front(), variables, dimensions);
+      if(form.empty()) {
+        return {};
+      }
+      if(op == ops.neg.get() || (op == ops.sub.get() && args.size() == 1)) {
+        for(auto &coefficient: form) {
+          coefficient = -coefficient;
         }
-      } else if(func == "-") {
-        if(args.size() == 1) {
-          for(long &re: res) {
-            re = -re;
-          }
-        } else {
-          for(unsigned long i = 1; i < args.size(); i++) {
-            for(unsigned long j = 0; j < res.size(); j++) {
-              res[j] -= args[i][j];
-            }
-          }
+      }
+      for(std::size_t i = 1; i < args.size(); ++i) {
+        auto other = linearize(args[i], variables, dimensions);
+        if(other.empty()) {
+          return {};
         }
-      } else if(func == "*") {
-        for(unsigned long i = 1; i < args.size(); i++) {
-          if(!is_scalar(args[i])) {
-            if(!is_scalar(res)) {
+        if(op == ops.mul.get()) {
+          if(!is_scalar(other)) {
+            if(!is_scalar(form)) {
               return {};
             }
-            res.swap(args[i]);
+            form.swap(other);
           }
-          for(auto &coefficient: res) {
-            coefficient *= args[i].back();
-          }
-        }
-      }
-      return res;
-    }
-    return {};
-  }
-
-  std::optional<apron::lincons1> abstract_formula(const hcvc::Expr &atom, apron::environment &environment) {
-    auto app = std::dynamic_pointer_cast<hcvc::OperatorApplication>(atom);
-    if(!app.get() || app->arguments().size() != 2) {
-      return std::nullopt;
-    }
-    const auto &name = app->operat0r()->name();
-    if(name != "=" && name != "<" && name != "<=" && name != ">" && name != ">=") {
-      return std::nullopt;
-    }
-    std::vector<std::string> vars;
-    for(const auto &var: environment.get_vars()) {
-      vars.push_back(var);
-    }
-    // create the abstract of the atom
-    auto res = term_to_vector(app->arguments()[0], vars);
-    auto res_r = term_to_vector(app->arguments()[1], vars);
-    if(res.empty() || res_r.empty()) {
-      return std::nullopt;
-    }
-    for(unsigned long j = 0; j < res.size(); j++) {
-      res[j] -= res_r[j];
-    }
-    // create apron_expr
-    ap_constyp_t cty = AP_CONS_EQ;
-    if(app->operat0r()->name() == "<") {
-      cty = AP_CONS_SUP;
-      for(long &re: res) {
-        re = -re;
-      }
-    } else if(app->operat0r()->name() == "<=") {
-      cty = AP_CONS_SUPEQ;
-      for(long &re: res) {
-        re = -re;
-      }
-    } else if(app->operat0r()->name() == ">") {
-      cty = AP_CONS_SUP;
-    } else if(app->operat0r()->name() == ">=") {
-      cty = AP_CONS_SUPEQ;
-    }
-    std::vector<apron::coeff> vec(environment.intdim(), 0);
-    for(unsigned long j = 0; j < environment.intdim(); j++) {
-      vec[j] = res[j];
-    }
-    apron::linexpr1 expr1(environment, apron::linexpr0(environment.intdim(), vec.data(), res.back(), AP_LINEXPR_SPARSE));
-    //std::cout << atom << "= " << apron::lincons1(cty, expr1) << "\n";
-    return apron::lincons1(cty, expr1);
-  }
-
-  std::shared_ptr<hcvc::IntegerLiteral>
-  ap_scalar_to_hcvc_int(const apron::scalar &scalar, const hcvc::Variable *variable, hcvc::Context &context) {
-    std::string raw;
-    if(scalar.get_discr() == AP_SCALAR_DOUBLE) {
-      raw = std::to_string((int) scalar.get_double());
-    } else if(scalar.get_discr() == AP_SCALAR_MPQ) {
-      raw = scalar.get_mpq().get_str();
-    } else if(scalar.get_discr() == AP_SCALAR_MPFR) {
-      std::cout << "IMPL-MISSING" << "\n";
-      exit(10);
-    }
-    return std::make_shared<hcvc::IntegerLiteral>(raw, variable->type(), context);
-  }
-
-  hcvc::Expr
-  ap_lincons_to_hcvc_term(const apron::lincons1 &lincons, const std::vector<hcvc::Variable *> &variables,
-                          hcvc::Context &context) {
-    auto linexpr = lincons.get_linexpr();
-    auto ap_variables = lincons.get_environment().get_vars();
-    std::vector<hcvc::Expr> args;
-    const hcvc::Variable *typing_var = nullptr;
-    for(auto &ap_variable: ap_variables) {
-      const hcvc::Variable *variable = nullptr;
-      for(auto var: variables) {
-        if(var->name() == ap_variable) {
-          variable = var;
-          if(typing_var == nullptr) {
-            typing_var = var;
-          }
-          break;
-        }
-      }
-      auto coeff = ap_scalar_to_hcvc_int(linexpr[variable->name()].get_scalar(), variable, context);
-      auto symbol = hcvc::VariableConstant::create(variable, 0, context);
-      if(!(coeff->value() == "0")) {
-        args.push_back(coeff * symbol);
-      }
-    }
-    args.push_back(ap_scalar_to_hcvc_int(lincons.get_cst().get_scalar(), typing_var, context));
-    auto expr = context.apply("+", args);
-    if(lincons.get_constyp() == AP_CONS_EQ) {
-      expr = (expr == hcvc::IntegerLiteral::get("0", typing_var->type(), context));
-    } else if(lincons.get_constyp() == AP_CONS_SUPEQ) {
-      expr = context.apply("<=", {hcvc::IntegerLiteral::get("0", typing_var->type(), context), expr});
-    } else {
-      std::cout << "IMPL-MISSING" << "\n";
-      exit(10);
-    }
-    return expr;
-  }
-
-  apron::environment get_environment(const std::vector<hcvc::Expr> &phi, const std::set<std::string> &ignored) {
-    std::vector<apron::var> int_dims;
-    for(const auto &variable: hcvc::get_constants(phi)) {
-      const auto &name = std::static_pointer_cast<hcvc::Constant>(variable)->name();
-      if(variable->type()->is_int() && !ignored.count(name) &&
-         std::find(int_dims.begin(), int_dims.end(), apron::var(name)) == int_dims.end()) {
-        int_dims.emplace_back(name);
-      }
-    }
-    return {int_dims, {}};
-  }
-
-  const hcvc::Clause *transform_clause(const hcvc::Clause *clause, std::set<std::string> &ignored) {
-    std::vector<hcvc::Expr> antecedent_preds;
-    std::vector<hcvc::Expr> phi = clause->phi();
-    std::optional<hcvc::Expr> consequent = std::nullopt;
-    std::set<std::string> tracked;
-    unsigned long fresh = 0;
-    auto transform = [&](const hcvc::Expr &expression) {
-      auto app = std::static_pointer_cast<hcvc::PredicateApplication>(expression);
-      std::vector<hcvc::Expr> new_args;
-      for(std::size_t i = 0; i < app->arguments().size(); ++i) {
-        const auto &arg = app->arguments()[i];
-        if(!tracked_parameter(app->predicate(), i)) {
-          // A data argument may be a compound expression over useful scalar temporaries.
-          if(arg->type()->is_int() && arg->kind() == hcvc::TermKind::Constant) {
-            ignored.insert(std::static_pointer_cast<hcvc::Constant>(arg)->name());
-          }
-          new_args.push_back(arg);
-          continue;
-        }
-        for(const auto &constant: hcvc::get_constants(arg)) {
-          tracked.insert(std::static_pointer_cast<hcvc::Constant>(constant)->name());
-        }
-        auto cnst = hcvc::Constant::create("..p" + std::to_string(fresh++), arg->type(), clause->context());
-        phi.push_back(cnst == arg);
-        new_args.push_back(cnst);
-      }
-      return std::make_shared<hcvc::PredicateApplication>(app->predicate(), new_args, clause->context());
-    };
-    for(const auto &antecedent: clause->antecedent_preds()) {
-      antecedent_preds.push_back(transform(antecedent));
-    }
-    if(clause->consequent()) {
-      consequent = transform(*clause->consequent());
-    }
-    // The same SSA constant can occur at tracked and untracked positions.
-    for(const auto &name: tracked) {
-      ignored.erase(name);
-    }
-    return new hcvc::Clause(antecedent_preds, phi, consequent, clause->context());
-  }
-
-  bool itere(unsigned long k,
-             std::map<const hcvc::Predicate *, apron::abstract1> **invariants,
-             const std::set<const hcvc::Clause *> &clauses,
-             std::map<const hcvc::Predicate *, apron::environment> &environments,
-             bool widen,
-             bool fixpoint,
-             apron::manager &manager) {
-    auto updated_invariants = new std::map<const hcvc::Predicate *, apron::abstract1>((*invariants)->begin(),
-                                                                                      (*invariants)->end());
-
-    //std::cout << "---" << "\n";
-    for(auto clause: clauses) {
-      std::set<std::string> ignored;
-      clause = transform_clause(clause, ignored);
-      auto consequent = std::dynamic_pointer_cast<hcvc::PredicateApplication>(*clause->consequent());
-      auto predicate = consequent->predicate();
-      auto environment = get_environment(clause->phi(), ignored);
-      // deal with the phi part
-      std::vector<apron::lincons1> ap_constraints_vect;
-      std::vector<hcvc::Expr> phi;
-      for(const auto &el: clause->phi()) {
-        if(el->kind() == hcvc::TermKind::OpApp &&
-           std::dynamic_pointer_cast<hcvc::OperatorApplication>(el)->operat0r()->name() == "and") {
-          auto a = std::dynamic_pointer_cast<hcvc::OperatorApplication>(el);
-          for(auto suba: a->arguments()) {
-            phi.push_back(suba);
+          for(auto &coefficient: form) {
+            coefficient *= other.back();
           }
         } else {
-          phi.push_back(el);
-        }
-      }
-      for(const auto &atom: phi) {
-        if(atom->kind() == hcvc::TermKind::QuantifiedFormula || atom->kind() == hcvc::TermKind::BooleanLiteral) {
-          continue;
-        }
-        auto constants = hcvc::get_constants(atom);
-        if(std::any_of(constants.begin(), constants.end(), [](const hcvc::Expr &term) {
-          return !term->type()->is_int();
-        })) {
-          continue;
-        }
-        hcvc::NotEliminator ne;
-        if(auto constraint = abstract_formula(ne.eliminate(atom), environment)) {
-          ap_constraints_vect.push_back(*constraint);
-        }
-      }
-      apron::lincons1_array ap_constraints(environment, ap_constraints_vect.size());
-      for(unsigned long i = 0, lengthi = ap_constraints_vect.size(); i < lengthi; i++) {
-        ap_constraints.set(i, ap_constraints_vect[i]);
-      }
-      apron::abstract1 result(manager, ap_constraints);
-      // deal with the antecedent predicates part
-      for(const auto &app: clause->antecedent_preds()) {
-        auto pred_app = std::dynamic_pointer_cast<hcvc::PredicateApplication>(app);
-        std::vector<apron::var> old_names;
-        std::vector<apron::var> new_names;
-        unsigned long i = 0;
-        for(const auto &arg: pred_app->arguments()) {
-          if(!tracked_parameter(pred_app->predicate(), i)) {
-            i++;
-            continue;
+          for(std::size_t j = 0; j < form.size(); ++j) {
+            if(op == ops.add.get()) {
+              form[j] += other[j];
+            } else {
+              form[j] -= other[j];
+            }
           }
-          old_names.emplace_back(pred_app->predicate()->parameters()[i]->name());
-          new_names.emplace_back(std::dynamic_pointer_cast<hcvc::Constant>(arg)->name());
-          //std::cout << pred_app->predicate()->parameters()[i]->name() << " - " << arg << "\n";
-          i++;
-        }
-        auto known = updated_invariants->at(pred_app->predicate());
-        if(!old_names.empty()) {
-          known.rename(manager, old_names, new_names);
-        }
-        known.change_environment(manager, environment, false);
-        apron::meet(manager, result, result, known);
-      }
-      std::vector<apron::var> old_names;
-      std::vector<apron::var> new_names;
-      unsigned long i = 0;
-      //std::cout << result << "\n";
-      for(const auto &arg: consequent->arguments()) {
-        if(!tracked_parameter(predicate, i)) {
-          i++;
-          continue;
-        }
-        //std::cout << "map: " << arg << " to " << predicate->parameters()[i]->name() << "\n";
-        old_names.emplace_back(std::dynamic_pointer_cast<hcvc::Constant>(arg)->name());
-        new_names.emplace_back(predicate->parameters()[i]->name());
-        i++;
-      }
-      apron::abstract1 joined(manager, environments[predicate], apron::top());
-      // Project out clause-local dimensions before restoring the formal parameter names.
-      result.change_environment(manager, apron::environment(old_names, {}), false);
-      if(!old_names.empty()) {
-        result.rename(manager, old_names, new_names);
-      }
-      apron::join(manager, joined, updated_invariants->at(predicate), result);
-      updated_invariants->insert_or_assign(predicate, joined);
-      delete clause;
-    }
-    if(widen) {
-      for(const auto &[predicate, abs]: *updated_invariants) {
-        apron::abstract1 widened(manager, environments[predicate], apron::top());
-        apron::widening(manager, widened, (*invariants)->at(predicate), abs);
-        updated_invariants->insert_or_assign(predicate, widened);
-      }
-    }
-    bool is_fixpoint = true;
-    if(fixpoint) {
-      for(const auto &[predicate, abs]: *updated_invariants) {
-        if(!abs.is_leq(manager, (*invariants)->at(predicate))) {
-          is_fixpoint = false;
-          break;
         }
       }
-    } else {
-      is_fixpoint = false;
+      return form;
     }
 
-    delete *invariants;
-    *invariants = updated_invariants;
-    return is_fixpoint;
+    void add_guard(numeric::Rule &rule, const Variables &variables, const tf::Expr &guard, bool negated = false) {
+      auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(guard);
+      if(!app) {
+        return;
+      }
+      const auto &boolean = guard->context().Bool.operators;
+      const auto &integer = guard->context().Int.operators;
+      const auto &args = app->arguments();
+      auto op = app->$operator();
+      if(op == boolean.Not.get()) {
+        add_guard(rule, variables, args.front(), !negated);
+        return;
+      }
+      if((!negated && op == boolean.And.get()) || (negated && op == boolean.Or.get())) {
+        for(const auto &arg: args) {
+          add_guard(rule, variables, arg, negated);
+        }
+        return;
+      }
+      if(args.size() != 2) {
+        return;
+      }
+
+      auto relation = numeric::Relation::equal;
+      bool reverse = false;
+      if(op == integer.lt.get() || op == integer.le.get() || op == integer.gt.get() || op == integer.ge.get()) {
+        bool strict = op == integer.lt.get() || op == integer.gt.get();
+        relation = strict != negated ? numeric::Relation::greater : numeric::Relation::greater_equal;
+        reverse = (op == integer.lt.get() || op == integer.le.get()) != negated;
+      } else if(op != boolean.eq.get() || negated) {
+        return;
+      }
+
+      auto left = linearize(args[reverse ? 1 : 0], variables, rule.dimensions);
+      auto right = linearize(args[reverse ? 0 : 1], variables, rule.dimensions);
+      if(left.empty() || right.empty()) {
+        return;
+      }
+      for(std::size_t i = 0; i < left.size(); ++i) {
+        left[i] -= right[i];
+      }
+      rule.guard.push_back({std::move(left), relation});
+    }
+
+    numeric::Rule encode_rule(const Problem &problem, const Predicates &predicates, const CHCClause &clause) {
+      numeric::Rule rule;
+      std::vector<tf::Expr> actuals;
+      std::unordered_set<tf::Expr> ignored;
+      auto encode_atom = [&](const tf::Expr &atom) {
+        const auto &predicate = problem.predicate_of(atom);
+        const auto &args = arguments_of(atom);
+        numeric::Application application{predicates.at(&predicate), actuals.size()};
+        for(std::size_t i = 0; i < args.size(); ++i) {
+          if(tracked_parameter(predicate, i)) {
+            actuals.push_back(args[i]);
+          } else if(args[i]->sort()->is_int() && args[i]->is_constant()) {
+            // A compound data argument may still contain useful scalar temporaries.
+            ignored.insert(args[i]);
+          }
+        }
+        return application;
+      };
+      for(const auto &atom: clause.body) {
+        rule.body.push_back(encode_atom(atom));
+      }
+      rule.head = encode_atom(clause.head);
+
+      // A scalar can occur at both tracked and untracked positions.
+      std::unordered_set<tf::Expr> used;
+      for(const auto &actual: actuals) {
+        for(const auto &variable: problem.context().free_variables(actual)) {
+          ignored.erase(variable);
+          used.insert(variable);
+        }
+      }
+      for(const auto &variable: problem.context().free_variables(clause.guard)) {
+        used.insert(variable);
+      }
+
+      Variables variables;
+      for(const auto &variable: clause.variables) {
+        if(variable->sort()->is_int() && used.contains(variable) && !ignored.contains(variable)) {
+          variables.emplace(variable, actuals.size() + variables.size());
+        }
+      }
+
+      // Each argument occurrence has a separate local dimension, even for P(x, x).
+      rule.dimensions = actuals.size() + variables.size();
+      add_guard(rule, variables, clause.guard);
+      for(std::size_t i = 0; i < actuals.size(); ++i) {
+        auto form = linearize(actuals[i], variables, rule.dimensions);
+        if(!form.empty()) {
+          for(auto &coefficient: form) {
+            coefficient = -coefficient;
+          }
+          form[i] = 1;
+          rule.guard.push_back({std::move(form), numeric::Relation::equal});
+        }
+      }
+      return rule;
+    }
+
+    tf::Expr decode_invariant(tf::Context &context, const std::vector<tf::Expr> &parameters,
+                              const numeric::Invariant &invariant) {
+      if(invariant.bottom) {
+        return context.Bool.False();
+      }
+      if(invariant.constraints.empty()) {
+        return context.Bool.True();
+      }
+      auto zero = context.Int.value("0")->expr();
+      std::vector<tf::Expr> conjuncts;
+      for(const auto &[form, relation]: invariant.constraints) {
+        std::vector<tf::Expr> terms;
+        for(std::size_t i = 0; i < parameters.size(); ++i) {
+          if(form[i] != 0) {
+            auto coefficient = context.Int.value(form[i].get_str())->expr();
+            terms.push_back(context.mul(coefficient, parameters[i]));
+          }
+        }
+        terms.push_back(context.Int.value(form.back().get_str())->expr());
+        auto sum = terms.size() == 1 ? terms.front() : context.add(std::move(terms));
+        if(relation == numeric::Relation::equal) {
+          conjuncts.push_back(context.eq(sum, zero));
+        } else if(relation == numeric::Relation::greater_equal) {
+          conjuncts.push_back(context.le(zero, sum));
+        } else {
+          conjuncts.push_back(context.lt(zero, sum));
+        }
+      }
+      return conjuncts.size() == 1 ? conjuncts.front() : context.And(std::move(conjuncts));
+    }
+
   }
 
-  std::map<const hcvc::Predicate *, hcvc::Expr> AbstractInterpreter::analyze(apron::manager &manager) {
-    std::map<const hcvc::Predicate *, apron::environment> environments;
-    for(const auto &predicate: _predicates) {
-      std::vector<apron::var> int_dims(0, "d");
-      std::vector<apron::var> real_dims(0, "d");
-      for(std::size_t i = 0; i < predicate->parameters().size(); ++i) {
+  //*-- AbstractInterpreter
+  AbstractInterpreter::AbstractInterpreter(AbsIntDomain domain)
+      : _domain(domain) {}
+
+  void AbstractInterpreter::run(Problem &problem) const {
+    Predicates predicates;
+    std::vector<std::vector<tf::Expr>> parameters;
+    numeric::Program program;
+    program.iterations = 2 * problem.assertions().size();
+    for(const auto &predicate: problem.predicates()) {
+      predicates.emplace(&predicate, parameters.size());
+      auto &tracked = parameters.emplace_back();
+      for(std::size_t i = 0; i < predicate.parameters().size(); ++i) {
         if(tracked_parameter(predicate, i)) {
-          int_dims.emplace_back(predicate->parameters()[i]->name());
+          tracked.push_back(predicate.parameters()[i]);
         }
       }
-      auto environment = apron::environment(int_dims, real_dims);
-      environments.emplace(predicate, environment);
+      program.arities.push_back(tracked.size());
     }
-    auto invariants = new std::map<const hcvc::Predicate *, apron::abstract1>();
-    for(const auto &predicate: _predicates) {
-      apron::abstract1 abstract(manager, environments[predicate], apron::bottom());
-      invariants->emplace(predicate, abstract);
-    }
-    itere(0, &invariants, _clauses.init_clauses(), environments, false, false, manager);
-    _converged = false;
-    unsigned long k = 1, max_k = _clauses.to_set().size() * 2;
-    while(k < max_k) {
-      if(itere(k, &invariants, _clauses.induction_clauses(), environments, k >= std::min(2 * max_k / 3, 2 * max_k / 3),
-               k >= std::min(2 * max_k / 3, 2 * max_k / 3), manager)) {
-        _converged = true;
-        break;
+
+    for(const auto &assertion: problem.assertions()) {
+      const auto &clause = assertion.chc();
+      if(!clause) {
+        throw std::invalid_argument("Abstract interpretation requires CHCs");
       }
-      k++;
-    }
-    std::map<const hcvc::Predicate *, hcvc::Expr> results;
-    for(auto &[predicate, abs]: *invariants) {
-      hcvc::Expr f = _module->context().get_true();
-      if(!abs.is_bottom(manager)) {
-        auto lincons_array = abs.to_lincons_array(manager);
-        for(unsigned long i = 0, length = lincons_array.size(); i < length; i++) {
-          f = f && ap_lincons_to_hcvc_term(lincons_array.get(i), predicate->parameters(), _module->context());
-        }
-      } else {
-        f = _module->context().get_false();
+      if(!clause->is_query()) {
+        program.rules.push_back(encode_rule(problem, predicates, *clause));
       }
-      results.emplace(predicate, f);
+    }
+
+    Preanalysis result;
+    auto invariants = numeric::analyze(program, _domain, result.converged);
+    for(std::size_t i = 0; i < invariants.size(); ++i) {
+      const auto &predicate = problem.predicates()[i];
+      auto invariant = decode_invariant(problem.context(), parameters[i], invariants[i]);
 #ifndef NDEBUG
-      std::cout << "ai " << predicate->name() << ": " << abs << "\n";
+      std::cout << "ai " << predicate.name() << ": " << problem.context().to_string(invariant) << "\n";
 #endif
+      result.invariants.emplace(predicate.symbol(), std::move(invariant));
     }
-    delete invariants;
-    return results;
+    problem.set_preanalysis(std::move(result));
   }
 
 }

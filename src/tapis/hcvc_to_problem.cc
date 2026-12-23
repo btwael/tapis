@@ -11,10 +11,6 @@
 #include "hcvc/clause/set.hh"
 #include "hcvc/logic/termface.hh"
 #include "hcvc/program/variable.hh"
-#include "tapis/analysis/buckets.hh"
-#include "tapis/engines/buckets.hh"
-#include "tapis/pass.hh"
-#include "tapis/problem_io.hh"
 
 namespace tapis {
 
@@ -62,9 +58,10 @@ namespace tapis {
 
   }
 
-  using PredicatePositions = std::unordered_map<const hcvc::Predicate *, std::size_t>;
-
-  static Problem translate(const hcvc::ClauseSet &clauses, tf::Context &context, PredicatePositions &positions) {
+  //*-- to_problem()
+  Problem to_problem(const hcvc::ClauseSet &clauses, tf::Context &context) {
+    std::unordered_map<const hcvc::Predicate *, std::size_t> positions;
+    Problem::ArgumentSignedness signedness;
     std::vector<Predicate> predicates;
     for(auto source: clauses.predicates()) {
       positions.emplace(source, predicates.size());
@@ -77,11 +74,22 @@ namespace tapis {
       hcvc::Termface encoder(context, hcvc::Termface::BinderNames::source);
       auto atom = [&](const hcvc::Expr &expression) {
         auto application = std::static_pointer_cast<hcvc::PredicateApplication>(expression);
+        const auto &predicate = predicates.at(positions.at(application->predicate()));
         std::vector<tf::Expr> arguments;
+        std::vector<bool> flags;
+        bool differs = false;
         for(const auto &argument: application->arguments()) {
+          auto type = dynamic_cast<const hcvc::IntType *>(argument->type());
+          bool is_unsigned = type && type->signedness() == hcvc::Signedness::Unsigned;
+          differs |= is_unsigned != predicate.parameter_info(arguments.size()).is_unsigned;
+          flags.push_back(is_unsigned);
           arguments.push_back(encoder.encode(argument));
         }
-        return predicates.at(positions.at(application->predicate())).apply(std::move(arguments));
+        auto result = predicate.apply(std::move(arguments));
+        if(differs) {
+          signedness.emplace(result, std::move(flags));
+        }
+        return result;
       };
 
       CHCClause clause;
@@ -93,39 +101,7 @@ namespace tapis {
       clause.variables = encoder.free_constants();
       assertions.emplace_back(std::move(clause));
     }
-    return Problem(context, std::move(predicates), std::move(assertions));
-  }
-
-  //*-- to_problem()
-  Problem to_problem(const hcvc::ClauseSet &clauses, tf::Context &context) {
-    PredicatePositions positions;
-    return translate(clauses, context, positions);
-  }
-
-  //*-- infer_buckets()
-  ParameterBuckets infer_buckets(const hcvc::ClauseSet &clauses) {
-    tf::Context context;
-    PredicatePositions positions;
-    auto problem = translate(clauses, context, positions);
-    analysis::BucketAnalysis().run(problem);
-    ParameterBuckets buckets;
-    for(const auto &[predicate, position]: positions) {
-      buckets.emplace(predicate, problem.predicates().at(position).parameter_buckets());
-    }
-    return buckets;
-  }
-
-  void write_smtlib(const hcvc::ClauseSet &clauses, std::ostream &out) {
-    tf::Context context;
-    write_smtlib(to_problem(clauses, context), out);
-  }
-
-  void print_problem_info(const hcvc::ClauseSet &clauses, std::ostream &out) {
-    tf::Context context;
-    ProblemPipeline pipeline(to_problem(clauses, context));
-    pipeline.analyze(ProblemAnalysis());
-    pipeline.analyze(analysis::BucketAnalysis());
-    print_problem_info(pipeline.problem(), out);
+    return Problem(context, std::move(predicates), std::move(assertions), std::move(signedness));
   }
 
 }

@@ -1,64 +1,120 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #include "tapis/engines/attributes/attribute.hh"
 
 #include <algorithm>
+#include <stdexcept>
 
 namespace tapis::HornICE::qdt {
 
+  namespace {
+
+    // Read only the dimensions occurring in this attribute. A diagram can have many more.
+    tf::Value evaluate(const tf::Expr &term, const Datapoint *diagram) {
+      if(term->is_constant()) {
+        return diagram->values().scalars.at(term);
+      }
+      if(term->is_literal()) {
+        return std::static_pointer_cast<tf::Literal>(term)->value();
+      }
+      if(auto operation = std::dynamic_pointer_cast<tf::OpAppExpr>(term)) {
+        std::vector<tf::Value> arguments;
+        arguments.reserve(operation->arguments().size());
+        for(const auto &argument: operation->arguments()) {
+          arguments.push_back(evaluate(argument, diagram));
+        }
+        if(auto value = operation->$operator()->evaluate(arguments)) {
+          return *value;
+        }
+      }
+      throw std::logic_error("Could not evaluate attribute term " + term->context().to_string(term));
+    }
+
+  }
+
   //*-- project_term()
-  std::optional<hcvc::Expr> project_term(const LearningView &view, const hcvc::Expr &term) {
-    std::map<hcvc::Expr, hcvc::Expr> replacements;
-    for(const auto &constant: hcvc::get_constants(term)) {
-      auto symbol = std::dynamic_pointer_cast<hcvc::VariableConstant>(constant);
-      if(!symbol.get() || symbol->index() != 0) {
-        return std::nullopt;
-      }
-      auto variable = symbol->variable();
-      if(auto alias = view.aliases.find(variable); alias != view.aliases.end()) {
-        variable = alias->second;
-        replacements.emplace(constant, hcvc::VariableConstant::create(variable, 0, term->context()));
-      }
+  std::optional<tf::Expr> project_term(const LearningView &view, const tf::Expr &term) {
+    if(term->is_literal()) {
+      return term;
+    }
+    if(term->is_constant()) {
+      auto alias = view.aliases.find(term);
+      const auto &variable = alias == view.aliases.end() ? term : alias->second;
       if(std::find(view.dimensions.begin(), view.dimensions.end(), variable) == view.dimensions.end()) {
         return std::nullopt;
       }
+      return variable;
     }
-    return replacements.empty() ? term : hcvc::substitute(term, replacements);
+
+    // A residual quantifier or uninterpreted function cannot be evaluated on a diagram.
+    auto application = std::dynamic_pointer_cast<tf::OpAppExpr>(term);
+    if(!application) {
+      return std::nullopt;
+    }
+    std::vector<tf::Expr> arguments;
+    bool changed = false;
+    for(const auto &argument: application->arguments()) {
+      auto projected = project_term(view, argument);
+      if(!projected) {
+        return std::nullopt;
+      }
+      changed |= *projected != argument;
+      arguments.push_back(*projected);
+    }
+    return changed ? term->context().apply(*application->$operator(), std::move(arguments)) : term;
   }
 
   //*-- Attribute
-  Attribute::Attribute(const hcvc::Predicate *predicate, hcvc::Expr constraint, std::size_t order)
+  Attribute::Attribute(const Predicate *predicate, tf::Expr constraint, std::size_t order)
       : _predicate(predicate),
         _constraint(std::move(constraint)),
         _order(order) {}
 
   bool Attribute::satisfied_by(const Datapoint *diagram) const {
-    if(_sat_cache.count(diagram) == 0) {
-      std::map<hcvc::Expr, hcvc::Expr> eval_map;
-      for(auto &[var, value]: diagram->values()) {
-        eval_map[hcvc::VariableConstant::create(var, 0, _constraint->context())] = value;
-      }
-      auto expr = hcvc::evaluate(_constraint, eval_map);
-      if(expr->kind() == hcvc::TermKind::BooleanLiteral) {
-        auto exprp = std::dynamic_pointer_cast<hcvc::BooleanLiteral>(expr);
-        _sat_cache[diagram] = exprp->value();
-        return exprp->value();
-      } else {
-        std::cout << _constraint << "\n";
-        std::cout << "IMPL-UNREACH" << "\n";
-        exit(10);
-      }
+    if(auto cached = _sat_cache.find(diagram); cached != _sat_cache.end()) {
+      return cached->second;
     }
-    return _sat_cache.at(diagram);
+    auto result = std::dynamic_pointer_cast<tf::BoolValue>(evaluate(_constraint, diagram));
+    if(!result) {
+      throw std::logic_error("Expected a Boolean attribute");
+    }
+    _sat_cache.emplace(diagram, result->value());
+    return result->value();
   }
 
   //*-- AttributeManager
-  const Attribute *AttributeManager::get_attribute(const hcvc::Predicate *predicate, const hcvc::Expr &constraint) {
-    auto hash = hcvc::to_string(constraint);
+  // Compare operator trees structurally, while keeping distinct constants with the same spelling separate.
+  bool AttributeManager::ConstraintLess::operator()(const tf::Expr &left, const tf::Expr &right) const {
+    if(left == right) {
+      return false;
+    }
+    if(left->is_constant() || right->is_constant()) {
+      return left->is_constant() != right->is_constant() ? left->is_constant() : left < right;
+    }
+    if(left->is_literal() || right->is_literal()) {
+      if(left->is_literal() != right->is_literal()) {
+        return left->is_literal();
+      }
+      return std::static_pointer_cast<tf::Literal>(left)->value()->to_string() <
+             std::static_pointer_cast<tf::Literal>(right)->value()->to_string();
+    }
+    auto lhs = std::dynamic_pointer_cast<tf::OpAppExpr>(left);
+    auto rhs = std::dynamic_pointer_cast<tf::OpAppExpr>(right);
+    if(!lhs || !rhs) {
+      throw std::logic_error("Expected an attribute over scalar operators");
+    }
+    if(lhs->$operator() != rhs->$operator()) {
+      return std::less<const tf::Operator *>()(lhs->$operator(), rhs->$operator());
+    }
+    return std::lexicographical_compare(lhs->arguments().begin(), lhs->arguments().end(),
+                                        rhs->arguments().begin(), rhs->arguments().end(), *this);
+  }
+
+  const Attribute *AttributeManager::get_attribute(const Predicate *predicate, const tf::Expr &constraint) {
     auto &attributes = _cache[predicate];
-    return &attributes.try_emplace(hash, predicate, constraint, attributes.size()).first->second;
+    return &attributes.try_emplace(constraint, predicate, constraint, attributes.size()).first->second;
   }
 
   //*-- AttributeSynthesizer

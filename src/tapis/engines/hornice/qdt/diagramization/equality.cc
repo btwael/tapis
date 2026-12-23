@@ -6,34 +6,28 @@
 
 #include <algorithm>
 #include <utility>
-#include "hcvc/logic/termface.hh"
-#include "hcvc/program/variable.hh"
 #include "tapis/analysis/parameter_equalities.hh"
 
 namespace tapis::HornICE::qdt {
 
   //*-- EqualityDiagramization
-  EqualityDiagramization::EqualityDiagramization(const std::map<const hcvc::Predicate *, hcvc::Expr> &invariants) {
-    termface::core::Context context;
-    for(const auto &[predicate, invariant]: invariants) {
+  EqualityDiagramization::EqualityDiagramization(const Problem &problem, const Solution &invariants) {
+    for(const auto &declaration: problem.predicates()) {
+      auto predicate = &declaration;
+      const auto &invariant = invariants.at(predicate->symbol());
       const auto &parameters = predicate->parameters();
-      if(hcvc::is_true(invariant) || hcvc::is_false(invariant) ||
-         std::count_if(parameters.begin(), parameters.end(), [](auto p) { return p->type()->is_int(); }) < 2) {
+      auto &context = invariant->context();
+      if(invariant->sy_equals(context.Bool.True()) || invariant->sy_equals(context.Bool.False())) {
         continue;
       }
 
-      hcvc::Termface encoder(context);
-      std::vector<termface::core::Expr> symbols;
-      for(auto parameter: parameters) {
-        symbols.push_back(encoder.encode(hcvc::VariableConstant::create(parameter, 0, invariant->context())));
-      }
-      auto classes = analysis::parameter_equalities(symbols, encoder.encode(invariant));
+      auto classes = analysis::parameter_equalities(parameters, invariant);
       // Prefer a source scalar to a synthetic array length. Break ties by
       // parameter order, independently of allocation addresses.
       auto representatives = classes;
       for(std::size_t i = 0; i < classes.size(); ++i) {
         auto &representative = representatives[classes[i]];
-        if(parameters[representative]->is_shadow() && !parameters[i]->is_shadow()) {
+        if(predicate->parameter_info(representative).is_shadow && !predicate->parameter_info(i).is_shadow) {
           representative = i;
         }
       }
@@ -46,7 +40,7 @@ namespace tapis::HornICE::qdt {
     }
   }
 
-  void EqualityDiagramization::project_view(const hcvc::Predicate *predicate, LearningView &view) const {
+  void EqualityDiagramization::project_view(const Predicate *predicate, LearningView &view) const {
     auto found = _aliases.find(predicate);
     if(found == _aliases.end()) {
       return;
@@ -54,7 +48,7 @@ namespace tapis::HornICE::qdt {
 
     LearningView reduced;
     reduced.aliases = found->second;
-    std::map<const hcvc::Variable *, std::size_t> positions;
+    std::map<termface::core::Expr, std::size_t> positions;
     for(auto variable: view.dimensions) {
       if(!reduced.aliases.count(variable)) {
         positions.emplace(variable, reduced.dimensions.size());
@@ -82,18 +76,16 @@ namespace tapis::HornICE::qdt {
     view = std::move(reduced);
   }
 
-  void EqualityDiagramization::project(const hcvc::Predicate *predicate, const DatapointValues &values,
+  void EqualityDiagramization::project(const Predicate *predicate, const DatapointValues &values,
                                        const Emit &emit) const {
     auto found = _aliases.find(predicate);
     if(found == _aliases.end()) {
       emit(values);
       return;
     }
-    DatapointValues reduced;
-    for(const auto &[variable, value]: values) {
-      if(!found->second.count(variable)) {
-        reduced.emplace_hint(reduced.end(), variable, value);
-      }
+    auto reduced = values;
+    for(const auto &[variable, representative]: found->second) {
+      reduced.scalars.erase(variable);
     }
     emit(reduced);
   }
@@ -112,11 +104,9 @@ namespace tapis::HornICE::qdt {
         if(found == _aliases.end()) {
           continue;
         }
-        const auto &values = point->values();
+        const auto &values = point->values().scalars;
         auto agrees = [&](const auto &alias) {
-          auto left = std::static_pointer_cast<hcvc::IntegerLiteral>(values.at(alias.first));
-          auto right = std::static_pointer_cast<hcvc::IntegerLiteral>(values.at(alias.second));
-          return left->value() == right->value();
+          return values.at(alias.first)->equals(values.at(alias.second));
         };
         if(!std::all_of(found->second.begin(), found->second.end(), agrees)) {
           _aliases.erase(found);

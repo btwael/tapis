@@ -24,9 +24,9 @@ namespace tapis::HornICE::qdt {
 
     //*- methods
 
-    virtual void project_view(const hcvc::Predicate *predicate, LearningView &view) const = 0;
+    virtual void project_view(const Predicate *predicate, LearningView &view) const = 0;
 
-    virtual void project(const hcvc::Predicate *predicate, const DatapointValues &values, const Emit &emit) const = 0;
+    virtual void project(const Predicate *predicate, const DatapointValues &values, const Emit &emit) const = 0;
 
     virtual LambdaDefinition lift(const LambdaDefinition &definition) const;
 
@@ -47,7 +47,7 @@ namespace tapis::HornICE::qdt {
     void add(std::unique_ptr<Diagramization> pass);
 
     /// Apply the same passes to the signature and the concrete tuples.
-    LearningViews project_views(const ParameterBuckets &buckets) const;
+    LearningViews project_views(const Problem &problem) const;
 
     bool observe(const DatapointConstraints &constraints);
 

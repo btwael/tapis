@@ -5,16 +5,15 @@
 #include <filesystem>
 #include <iostream>
 #include <string>
-#include "apronxx/apxx_box.hh"
-#include "apronxx/apxx_oct.hh"
-#include "apronxx/apxx_polka.hh"
 #include "hcvc/utils/source.hh"
 #include "tapis/engines/engine.hh"
 #include "tapis/engines/horn_ice_qdt.hh"
 #include "tapis/engines/options.hh"
-#include "tapis/engines/outputs.hh"
 #include "tapis/engines/ai/ai.hh"
 #include "hcvc/fe/c/cfrontend.hh"
+#include "tapis/analysis/buckets.hh"
+#include "tapis/hcvc_to_problem.hh"
+#include "tapis/pass.hh"
 #include "tapis/problem_io.hh"
 
 tapis::AttributeDomain string_to_enum_domain(const std::string &input) {
@@ -147,10 +146,8 @@ int main(int argc, char *argv[]) {
         std::string quantification(argv[i + 1]);
         i++;
         for(auto c: quantification) {
-          if(c == 'f') {
-            options.ice.qdt.quantification.push_back(hcvc::Quantifier::ForAll);
-          } else if(c == 'e') {
-            options.ice.qdt.quantification.push_back(hcvc::Quantifier::Exists);
+          if(c == 'f' || c == 'e') {
+            options.ice.qdt.quantification.push_back(c);
           } else {
             std::cout << "Unknown quantification type" << "\n";
             exit(12);
@@ -169,8 +166,6 @@ int main(int argc, char *argv[]) {
     options.path = argument;
   }
 
-  tapis::Outputs &outputs = tapis::get_outputs();
-
   //*- parse the input C file and compile it to hcvc's verification conditions
   if(!std::filesystem::exists(options.path)) {
     std::cout << "UNSAFE - File doesn't exists\n";
@@ -184,50 +179,36 @@ int main(int argc, char *argv[]) {
       hcvc::Weakness::specification_violation
   };
   auto clauses = module->hypergraph().get_clauses(weaknesses);
+
+  //*- translate once at the frontend boundary
+  termface::core::Context context;
+  tapis::ProblemPipeline pipeline(tapis::to_problem(clauses, context));
+  const auto &problem = pipeline.problem();
   if(options.engine == tapis::EngineKind::c_to_smtlib) {
-    tapis::write_smtlib(clauses, std::cout);
+    tapis::write_smtlib(problem, std::cout);
     return 0;
   }
+  pipeline.analyze(tapis::analysis::BucketAnalysis());
   if(options.engine == tapis::EngineKind::problem_info) {
-    tapis::print_problem_info(clauses, std::cout);
+    pipeline.analyze(tapis::ProblemAnalysis());
+    tapis::print_problem_info(problem, std::cout);
     if(!options.output.statistics) {
       return 0;
     }
   }
 
-  outputs.clauses = clauses;
-  outputs.buckets = tapis::infer_buckets(clauses);
 #ifndef NDEBUG
-  for(auto clause: clauses.to_set()) {
-    clause->dump();
+  for(const auto &assertion: problem.assertions()) {
+    std::cerr << context.to_string(assertion.formula()) << "\n";
   }
 #endif
 
-  //*- perform an abstract interpretation pre-analysis if demanded
-  for(auto predicate: module->hypergraph().get_clauses(weaknesses).predicates()) {
-    outputs.preanalysis_invariants[predicate] = module->context().get_true();
-  }
-
+  //*- perform abstract interpretation before learning
   if(options.absint.perform) {
-    tapis::ai::AbstractInterpreter abstract_interpreter(module, weaknesses);
-    apron::manager *apron_manager;
-    if(options.absint.domain == tapis::AbsIntDomain::Box) {
-      apron_manager = new apron::box_manager;
-    } else if(options.absint.domain == tapis::AbsIntDomain::Octagon) {
-      apron_manager = new apron::oct_manager;
-    } else if(options.absint.domain == tapis::AbsIntDomain::Polka) {
-      apron_manager = new apron::polka_manager;
-    } else {
-      // TODO: THIS is unreachable
-      return 10;
-    }
-    outputs.preanalysis_invariants = abstract_interpreter.analyze(*apron_manager);
-    outputs.preanalysis_converged = abstract_interpreter.converged();
-    delete apron_manager;
+    pipeline.analyze(tapis::ai::AbstractInterpreter(options.absint.domain));
   }
 
-  //*- verify the program
-  tapis::HornICEQDT engine(module, clauses);
+  tapis::HornICEQDT engine(problem);
   engine.solve();
   return 0;
 }

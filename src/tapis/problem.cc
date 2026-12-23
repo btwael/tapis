@@ -26,7 +26,12 @@ namespace tapis {
     auto function = std::dynamic_pointer_cast<tf::UFSort>(_symbol->sort());
     if(function && function->range()->is_bool()) {
       for(const auto &sort: function->domain()) {
-        _parameters.push_back(context.fresh_constant("!arg", sort));
+        auto i = _parameters.size();
+        if(i < _info.size() && !_info[i].name.empty()) {
+          _parameters.push_back(context.constant(_info[i].name + "@0", sort));
+        } else {
+          _parameters.push_back(context.fresh_constant("!arg", sort));
+        }
       }
     } else if(!_symbol->sort()->is_bool()) {
       throw std::invalid_argument("Expected a Boolean predicate");
@@ -98,6 +103,12 @@ namespace tapis {
     _view = std::move(view);
   }
 
+  const std::vector<tf::Expr> &arguments_of(const tf::Expr &atom) {
+    static const std::vector<tf::Expr> empty;
+    auto application = std::dynamic_pointer_cast<tf::UFAppExpr>(atom);
+    return application ? application->arguments() : empty;
+  }
+
   //*-- CHCClause
   bool CHCClause::is_query() const {
     return head->sy_equals(head->context().Bool.False());
@@ -150,10 +161,12 @@ namespace tapis {
         _chc(std::move(clause)) {}
 
   //*-- Problem
-  Problem::Problem(tf::Context &context, std::vector<Predicate> predicates, std::vector<Assertion> assertions)
+  Problem::Problem(tf::Context &context, std::vector<Predicate> predicates, std::vector<Assertion> assertions,
+                   ArgumentSignedness signedness)
       : _context(&context),
         _predicates(std::move(predicates)),
-        _assertions(std::move(assertions)) {
+        _assertions(std::move(assertions)),
+        _signedness(std::move(signedness)) {
     std::unordered_set<std::string> names;
     for(std::size_t i = 0; i < _predicates.size(); ++i) {
       const auto &predicate = _predicates[i];
@@ -163,12 +176,11 @@ namespace tapis {
       _positions.emplace(predicate.symbol(), i);
     }
 
-    auto check_atom = [&](const tf::Expr &atom) {
-      auto application = std::dynamic_pointer_cast<tf::UFAppExpr>(atom);
-      if(!find_predicate(application ? application->uf() : atom) || !atom->sort()->is_bool()) {
-        throw std::invalid_argument("Expected a declared predicate application");
+    for(const auto &[atom, flags]: _signedness) {
+      if(flags.size() != predicate_of(atom).parameters().size()) {
+        throw std::invalid_argument("Expected one signedness flag per argument");
       }
-    };
+    }
     for(const auto &assertion: _assertions) {
       if(&assertion.formula()->context() != _context) {
         throw std::invalid_argument("Assertion belongs to a different context");
@@ -181,13 +193,49 @@ namespace tapis {
           }
         }
         for(const auto &atom: clause->body) {
-          check_atom(atom);
+          predicate_of(atom);
         }
         if(!clause->is_query()) {
-          check_atom(clause->head);
+          predicate_of(clause->head);
         }
       }
     }
+  }
+
+  const Predicate &Problem::predicate_of(const tf::Expr &atom) const {
+    auto application = std::dynamic_pointer_cast<tf::UFAppExpr>(atom);
+    auto predicate = find_predicate(application ? application->uf() : atom);
+    if(!predicate || !atom->sort()->is_bool()) {
+      throw std::invalid_argument("Expected a declared predicate application");
+    }
+    return *predicate;
+  }
+
+  bool Problem::is_unsigned_argument(const tf::Expr &atom, std::size_t position) const {
+    auto it = _signedness.find(atom);
+    if(it != _signedness.end()) {
+      return it->second.at(position);
+    }
+    return predicate_of(atom).parameter_info(position).is_unsigned;
+  }
+
+  void Problem::set_preanalysis(Preanalysis result) {
+    if(result.invariants.size() != _predicates.size()) {
+      throw std::invalid_argument("Expected one invariant per predicate");
+    }
+    for(const auto &[symbol, invariant]: result.invariants) {
+      auto predicate = find_predicate(symbol);
+      if(!predicate || !invariant || &invariant->context() != _context || !invariant->sort()->is_bool()) {
+        throw std::invalid_argument("Invalid preanalysis invariant");
+      }
+      const auto &parameters = predicate->parameters();
+      for(const auto &variable: context().free_variables(invariant)) {
+        if(std::find(parameters.begin(), parameters.end(), variable) == parameters.end()) {
+          throw std::invalid_argument("Unexpected variable in invariant for " + predicate->name());
+        }
+      }
+    }
+    _preanalysis = std::move(result);
   }
 
   void Problem::set_parameter_buckets(const tf::Expr &symbol, std::vector<BucketId> buckets) {

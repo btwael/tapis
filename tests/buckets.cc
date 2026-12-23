@@ -2,15 +2,15 @@
 // Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
+#include <memory>
 #include <stdexcept>
 #include <vector>
+#include "termface/core/context.hh"
 #include "tapis/analysis/buckets.hh"
 #include "tapis/bucket.hh"
-#include "hcvc/program/variable.hh"
 #include "tapis/engines/attributes/enumerator.hh"
 #include "tapis/engines/hornice/qdt/diagramization/array_elimination.hh"
 #include "tapis/engines/hornice/qdt/diagramization/universal.hh"
-#include "tapis/engines/outputs.hh"
 
 namespace {
 
@@ -113,30 +113,30 @@ namespace {
     check(problem.predicates()[0].parameter_buckets() == expected, "Incorrect SizedArray roles");
   }
 
-  void check_diagramization() {
+  void check_diagramization(tf::Context &source) {
     namespace qdt = tapis::HornICE::qdt;
-    hcvc::Context source;
-    auto &types = source.type_manager();
-    hcvc::Variable n("n", types.uint_type(), source);
-    hcvc::Variable array("a", types.get_array_type(types.int_type()), source);
-    array.carry_size_variable(&n);
-    hcvc::Variable value("value", types.int_type(), source);
-    hcvc::InvariantPredicate p("arrays", {&array, &n, &value});
-    auto a = hcvc::VariableConstant::create(&array, 0, source);
-    auto size = hcvc::VariableConstant::create(&n, 0, source);
-    auto zero = hcvc::IntegerLiteral::get("0", types.int_type(), source);
-    auto read = source.apply("[]", {a, zero});
-    auto atom = std::make_shared<hcvc::PredicateApplication>(&p, std::vector<hcvc::Expr>{a, size, read}, source);
-    hcvc::Clause fact({}, {}, atom, source);
-    hcvc::ClauseSet clauses;
-    clauses.add(&fact);
-    auto &buckets = tapis::get_outputs().buckets;
-    buckets = tapis::infer_buckets(clauses);
-    qdt::QuantifierManager manager(1);
-    manager.set_context(source);
-    manager.set_predicates({&p});
-    manager.setup();
-    check(manager.injected_accesses(&p).size() == 1 && manager.injected_accesses(&p).front()->quantifier == &n,
+    auto integer = source.Int.sort();
+    auto array = source.Array.sort(integer, integer);
+    auto symbol = source.UF.constant("arrays", {array, integer, integer}, source.Bool.sort());
+    std::vector<tapis::ParameterInfo> info(3);
+    info[0].name = "a";
+    info[0].size_parameter = 1;
+    info[1].name = "n";
+    info[1].is_unsigned = true;
+    info[2].name = "value";
+    tapis::Predicate predicate(symbol, info, tapis::PredicateKind::invariant);
+    auto a = source.Array.constant("a", integer, integer);
+    auto size = source.Int.constant("n");
+    auto read = source.select(a, source.Int.value("0")->expr());
+    auto atom = predicate.apply({a, size, read});
+    tapis::Assertion fact(tapis::CHCClause{{a, size}, source.Bool.True(), {}, atom});
+    tapis::Problem problem(source, {predicate}, {fact});
+    tapis::analysis::BucketAnalysis().run(problem);
+    const auto &p = problem.predicates().front();
+    const auto &n = p.parameters()[1];
+    const auto &value = p.parameters()[2];
+    qdt::QuantifierManager manager(problem, 1);
+    check(manager.injected_accesses(&p).size() == 1 && manager.injected_accesses(&p).front()->quantifier == n,
           "Injected an access using an array value as an index");
     check(tapis::is_index_candidate(tapis::mixed_bucket(2)) && tapis::is_index_candidate(tapis::ordinary_bucket),
           "Lost potential index bounds");
@@ -144,32 +144,31 @@ namespace {
     qdt::DiagramPipeline pipeline(context);
     pipeline.add(std::make_unique<qdt::UniversalDiagramization>(manager, true));
     pipeline.add(std::make_unique<qdt::ArrayEliminationDiagramization>());
-    auto view = pipeline.project_views(buckets).at(&p);
+    auto view = pipeline.project_views(problem).at(&p);
     auto first = manager.quantifiers(&p).front();
-    check(view.dimensions == std::vector<const hcvc::Variable *>{&n, &value, first->quantifier, first->accessor},
+    check(view.dimensions == std::vector<tf::Expr>{n, value, first->quantifier, first->accessor},
           "Projected dimensions do not match sampled values");
     check(view.buckets == Buckets{tapis::index_bucket, tapis::data_bucket, tapis::index_quantifier_bucket,
                                   tapis::data_bucket}, "Incorrect roles after array elimination");
     manager.increase(1);
-    view = pipeline.project_views(buckets).at(&p);
+    view = pipeline.project_views(problem).at(&p);
     check(view.buckets == Buckets{tapis::index_bucket, tapis::data_bucket, tapis::index_quantifier_bucket,
                                   tapis::data_bucket, tapis::index_quantifier_bucket, tapis::data_bucket},
           "Stale quantifier roles");
-    check(buckets.at(&p) == Buckets{tapis::ordinary_bucket, tapis::index_bucket, tapis::data_bucket},
+    check(p.parameter_buckets() == Buckets{tapis::ordinary_bucket, tapis::index_bucket, tapis::data_bucket},
           "Changed source buckets");
-    buckets.clear();
   }
 
-  void check_enumeration() {
+  void check_enumeration(tf::Context &source) {
     namespace qdt = tapis::HornICE::qdt;
     using Domain = tapis::AttributeDomain;
-    hcvc::Context source;
-    auto integer = source.type_manager().int_type();
-    hcvc::Variable i("i", integer, source), k("k", integer, source), value("value", integer, source);
-    hcvc::Variable a("a", integer, source), b("b", integer, source);
-    hcvc::Variable flag("flag", source.type_manager().bool_type(), source);
-    hcvc::InvariantPredicate p("enumeration", {&i, &value, &a, &b, &flag});
-    tapis::LearningView view{{&i, &k, &value, &a, &b, &flag},
+    auto integer = source.Int.sort();
+    auto boolean = source.Bool.sort();
+    auto symbol = source.UF.constant("enumeration", {integer, integer, integer, integer, boolean}, boolean);
+    tapis::Predicate p(symbol, {}, tapis::PredicateKind::invariant);
+    const auto &parameters = p.parameters();
+    auto k = source.Int.constant("k");
+    tapis::LearningView view{{parameters[0], k, parameters[1], parameters[2], parameters[3], parameters[4]},
                              {tapis::index_bucket, tapis::index_quantifier_bucket, tapis::data_bucket,
                               tapis::mixed_bucket(2), tapis::mixed_bucket(3), tapis::ordinary_bucket}};
     auto &options = tapis::get_options().ice.learner;
@@ -187,8 +186,7 @@ namespace {
       for(const auto &enumerator: indices) {
         if(dynamic_cast<qdt::Kmod0Enumerator *>(enumerator.get())) {
           modulo = true;
-          check(enumerator->terms().size() == 1 && hcvc::get_variables(enumerator->terms()[0]).count(&k),
-                "Modulo domain used a non-quantifier");
+          check(enumerator->terms() == std::vector<tf::Expr>{k}, "Modulo domain used a non-quantifier");
         } else if(!enumerator->has_terminated()) {
           enumerator->enumerate();
           equalities += enumerator->attributes().size();
@@ -232,6 +230,6 @@ int main() {
   check_scopes(context);
   check_sized_arrays(context);
   check_projection(context);
-  check_diagramization();
-  check_enumeration();
+  check_diagramization(context);
+  check_enumeration(context);
 }

@@ -5,6 +5,7 @@
 #include "hcvc/utils/to_smtlib.hh"
 
 #include <iostream>
+#include "tapis/hcvc_to_problem.hh"
 #include "tapis/problem_io.hh"
 
 namespace hcvc {
@@ -14,7 +15,8 @@ namespace hcvc {
       : _clauses(clauses) {}
 
   void ToSMTLIB::transform() {
-    tapis::write_smtlib(_clauses, std::cout);
+    termface::core::Context context;
+    tapis::write_smtlib(tapis::to_problem(_clauses, context), std::cout);
   }
 
 }

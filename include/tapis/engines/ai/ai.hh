@@ -4,31 +4,22 @@
 
 #pragma once
 
-#include "apronxx/apronxx.hh"
-#include "hcvc/module.hh"
+#include "tapis/engines/options.hh"
+#include "tapis/pass.hh"
 
 namespace tapis::ai {
 
   //*-- AbstractInterpreter
-  class AbstractInterpreter {
+  class AbstractInterpreter final: public AnalysisPass {
   public:
-    AbstractInterpreter(hcvc::Module *module, const std::set<hcvc::Weakness> &weaknesses);
-
-    //*- properties
-
-    inline bool converged() const {
-      return _converged;
-    }
+    explicit AbstractInterpreter(AbsIntDomain domain);
 
     //*- methods
 
-    std::map<const hcvc::Predicate *, hcvc::Expr> analyze(apron::manager &manager);
+    void run(Problem &problem) const override;
 
   private:
-    hcvc::Module *_module;
-    std::set<const hcvc::Predicate *> _predicates;
-    hcvc::ClauseSet _clauses;
-    bool _converged = false;
+    AbsIntDomain _domain;
   };
 
 }

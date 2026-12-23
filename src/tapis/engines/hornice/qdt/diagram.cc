@@ -34,18 +34,13 @@ namespace tapis::HornICE::qdt {
     _passes.push_back(std::move(pass));
   }
 
-  LearningViews DiagramPipeline::project_views(const ParameterBuckets &buckets) const {
+  LearningViews DiagramPipeline::project_views(const Problem &problem) const {
     LearningViews views;
-    for(const auto &[predicate, roles]: buckets) {
-      const auto &parameters = predicate->parameters();
-      if(parameters.size() != roles.size()) {
-        throw std::invalid_argument("Expected one bucket per predicate parameter");
-      }
-      auto &view = views[predicate];
-      view.dimensions.assign(parameters.begin(), parameters.end());
-      view.buckets = roles;
+    for(const auto &predicate: problem.predicates()) {
+      const auto &source = predicate.view();
+      auto &view = views.try_emplace(&predicate, source.dimensions, source.buckets).first->second;
       for(const auto &pass: _passes) {
-        pass->project_view(predicate, view);
+        pass->project_view(&predicate, view);
       }
     }
     return views;

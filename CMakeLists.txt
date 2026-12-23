@@ -1,3 +1,7 @@
+#
+# Copyright (c) 2022-2026 Wael-Amine Boutglay
+#
+
 cmake_minimum_required(VERSION 3.31)
 
 project(tapis)
@@ -46,4 +50,4 @@ separate_arguments(llvm_compile_options NATIVE_COMMAND "${LLVM_DEFINITIONS}")
 add_subdirectory(src)
 
 add_executable(tapis src/tapis/bin/tapis.cc external/sexpresso/sexpresso/sexpresso.cpp)
-target_link_libraries(tapis PRIVATE tapislib)
+target_link_libraries(tapis PRIVATE tapislib hcvc)

@@ -8,21 +8,19 @@
 #include <iostream>
 #include <memory>
 #include <utility>
-#include "hcvc/program/variable.hh"
 #include "tapis/engines/hornice/qdt/diagramization/array_elimination.hh"
 #include "tapis/engines/hornice/qdt/diagramization/equality.hh"
 #include "tapis/engines/hornice/qdt/diagramization/universal.hh"
 #include "tapis/engines/options.hh"
-#include "tapis/engines/outputs.hh"
 
 namespace tapis::HornICE::qdt {
 
   static void configure(DiagramPipeline &pipeline, QuantifierManager &manager, bool quantify) {
     pipeline.add(std::make_unique<UniversalDiagramization>(manager, quantify));
     pipeline.add(std::make_unique<ArrayEliminationDiagramization>());
-    const auto &outputs = get_outputs();
-    if(get_options().ice.qdt.eliminate_equalities && outputs.preanalysis_converged) {
-      pipeline.add(std::make_unique<EqualityDiagramization>(outputs.preanalysis_invariants));
+    const auto &analysis = manager.problem().preanalysis();
+    if(get_options().ice.qdt.eliminate_equalities && analysis && analysis->converged) {
+      pipeline.add(std::make_unique<EqualityDiagramization>(manager.problem(), analysis->invariants));
     }
   }
 
@@ -31,8 +29,8 @@ namespace tapis::HornICE::qdt {
     z3::context context;
     DiagramPipeline pipeline(context);
     configure(pipeline, manager, true);
-    auto views = pipeline.project_views(get_outputs().buckets);
-    std::vector<const hcvc::Predicate *> predicates;
+    auto views = pipeline.project_views(manager.problem());
+    std::vector<const Predicate *> predicates;
     for(const auto &[predicate, view]: views) {
       predicates.push_back(predicate);
     }
@@ -41,9 +39,11 @@ namespace tapis::HornICE::qdt {
       const auto &view = views.at(predicate);
       auto dimensions = view.dimensions.size();
       out << "Dimensions " << predicate->name() << ": " << dimensions + view.aliases.size() << " -> " << dimensions;
-      for(auto parameter: predicate->parameters()) {
-        if(auto alias = view.aliases.find(parameter); alias != view.aliases.end()) {
-          out << " [" << parameter->name() << " = " << alias->second->name() << ']';
+      const auto &parameters = predicate->parameters();
+      for(std::size_t i = 0; i < parameters.size(); ++i) {
+        if(auto alias = view.aliases.find(parameters[i]); alias != view.aliases.end()) {
+          auto j = std::find(parameters.begin(), parameters.end(), alias->second) - parameters.begin();
+          out << " [" << predicate->parameter_info(i).name << " = " << predicate->parameter_info(j).name << ']';
         }
       }
       out << '\n';
@@ -52,7 +52,8 @@ namespace tapis::HornICE::qdt {
 
   //*-- Learner
   Learner::Learner(QuantifierManager &quantifier_manager, Classifier &classifier, bool quantify)
-      : _source_set(_context),
+      : _problem(quantifier_manager.problem()),
+        _source_set(_context),
         _diagramization(_context),
         _decision_tree(classifier, _context) {
     configure(_diagramization, quantifier_manager, quantify);
@@ -61,7 +62,7 @@ namespace tapis::HornICE::qdt {
 
   void Learner::reset_diagrams() {
     // Drop attribute evaluations before the diagrams they reference.
-    _decision_tree.reset(_diagramization.project_views(get_outputs().buckets));
+    _decision_tree.reset(_diagramization.project_views(_problem));
     _diagramization.clear();
   }
 
@@ -97,7 +98,7 @@ namespace tapis::HornICE::qdt {
     _diagramization.lift(*hypothesis);
 #ifndef NDEBUG
     for(const auto &[predicate, definition]: *hypothesis) {
-      std::cout << "    -" << predicate->name() << ": " << definition.body() << "\n";
+      std::cout << "    -" << predicate->name() << ": " << definition.body()->context().to_string(definition.body()) << "\n";
     }
 #endif
     return std::move(*hypothesis);

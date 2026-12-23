@@ -1,40 +1,40 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #include "tapis/engines/hornice/teacher.hh"
 
-#include <algorithm>
+#include <iostream>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
-#include "termface/core/context.hh"
+#include <vector>
 #include "termface/solvers/z3/solver.hh"
-#include "hcvc/logic/termface.hh"
 #include "tapis/engines/bounds.hh"
 #include "tapis/engines/options.hh"
-#include "tapis/engines/outputs.hh"
 #include "tapis/engines/statistics.hh"
 
 namespace tapis::HornICE {
 
+  namespace tf = termface::core;
+
   //*-- LambdaDefinition
-  LambdaDefinition::LambdaDefinition(const hcvc::Predicate *predicate, hcvc::Expr body, bool guarded_indices)
+  LambdaDefinition::LambdaDefinition(const Predicate *predicate, tf::Expr body, bool guarded_indices)
       : _predicate(predicate),
         _body(std::move(body)),
         _guarded_indices(guarded_indices) {}
 
-  hcvc::Expr LambdaDefinition::bounded_body(unsigned long max_size) const {
+  tf::Expr LambdaDefinition::bounded_body(unsigned long max_size) const {
     // QDT guards every quantified index by 0 <= k < length. Only the bounded
     // search enforces length <= max_size, so only it may expand the quantifiers.
-    auto quantified = std::dynamic_pointer_cast<hcvc::QuantifiedFormula>(_body);
-    if(!_guarded_indices || max_size == 0 || quantified.get() == nullptr ||
-       quantified->quantifier_kind() != hcvc::Quantifier::ForAll) {
+    auto quantified = std::dynamic_pointer_cast<tf::QuantifiedExpr>(_body);
+    if(!_guarded_indices || max_size == 0 || !quantified || quantified->quantifier() != tf::Quantifier::forall) {
       return _body;
     }
 
     // Keep the quantified form if the Cartesian product would be too large.
-    const auto &variables = quantified->quantifiers();
+    const auto &variables = quantified->variables();
     constexpr std::size_t max_instances = 256;
     std::size_t count = 1;
     for(std::size_t i = 0; i < variables.size(); ++i) {
@@ -44,22 +44,21 @@ namespace tapis::HornICE {
       count *= max_size;
     }
     auto &context = _body->context();
-    std::map<hcvc::Expr, hcvc::Expr> assignments;
-    std::vector<hcvc::Expr> instances;
+    std::unordered_map<tf::Expr, tf::Expr> assignments;
+    std::vector<tf::Expr> instances;
     instances.reserve(count);
     auto visit = [&](auto &self, std::size_t depth) -> void {
       if(depth == variables.size()) {
-        instances.push_back(hcvc::substitute(quantified->formula(), assignments));
+        instances.push_back(context.substitute_free_constants(quantified->formula(), assignments));
         return;
       }
-      auto variable = variables[depth];
       for(unsigned long i = 0; i < max_size; ++i) {
-        assignments[variable] = hcvc::IntegerLiteral::get(std::to_string(i), variable->type(), context);
+        assignments[variables[depth]] = context.Int.value(std::to_string(i))->expr();
         self(self, depth + 1);
       }
     };
     visit(visit, 0);
-    return context.apply("and", instances);
+    return context.And(std::move(instances));
   }
 
   namespace {
@@ -71,22 +70,67 @@ namespace tapis::HornICE {
       unbounded
     };
 
+    //*-- Clause instantiation
+    tf::Expr conjoin(const tf::Expr &lhs, const tf::Expr &rhs) {
+      auto &context = lhs->context();
+      if(lhs->sy_equals(context.Bool.False()) || rhs->sy_equals(context.Bool.True())) {
+        return lhs;
+      }
+      if(rhs->sy_equals(context.Bool.False()) || lhs->sy_equals(context.Bool.True())) {
+        return rhs;
+      }
+      return context.And(lhs, rhs);
+    }
+
+    std::pair<tf::Expr, tf::Expr> instantiate(const Problem &problem, const CHCClause &clause,
+                                              const Hypothesis &hypothesis, QueryMode mode) {
+      auto &context = problem.context();
+      auto instance = [&](const tf::Expr &atom, bool antecedent) {
+        const auto &predicate = problem.predicate_of(atom);
+        const auto &parameters = predicate.parameters();
+        const auto &arguments = arguments_of(atom);
+        std::unordered_map<tf::Expr, tf::Expr> substitutions;
+        for(std::size_t i = 0; i < parameters.size(); ++i) {
+          substitutions.emplace(parameters[i], arguments[i]);
+        }
+
+        // Bounded search expands guarded indices and assumes the preanalysis
+        // invariant only in the body. Inductiveness checks it on both sides.
+        const auto &definition = hypothesis.at(&predicate);
+        auto body = antecedent && mode != QueryMode::unbounded
+                        ? definition.bounded_body(get_bounds()._max_array_size)
+                        : definition.body();
+        if((antecedent || mode == QueryMode::unbounded) && problem.preanalysis()) {
+          body = conjoin(body, problem.preanalysis()->invariants.at(predicate.symbol()));
+        }
+        return context.substitute_free_constants(body, std::move(substitutions));
+      };
+
+      auto lhs = clause.guard;
+      for(const auto &antecedent: clause.body) {
+        lhs = conjoin(lhs, instance(antecedent, true));
+      }
+      auto rhs = clause.is_query() ? context.Bool.False() : instance(clause.head, false);
+      return {lhs, rhs};
+    }
+
     //*-- ClauseQuery
     struct ClauseQuery {
-      explicit ClauseQuery(QueryMode mode)
-          : mode(mode) {}
+      ClauseQuery(const Problem &problem, QueryMode mode)
+          : problem(problem),
+            mode(mode),
+            context(problem.context()) {}
 
+      const Problem &problem;
       const QueryMode mode;
-      termface::core::Context context;
-      hcvc::Termface translator{context};
+      tf::Context &context;
       termface::solvers::z3::Solver solver{context};
-      std::set<std::pair<termface::core::Expr, termface::core::Expr>> bounded_arrays;
-      std::vector<termface::core::Expr> elements;
+      std::set<std::pair<tf::Expr, tf::Expr>> bounded_arrays;
+      std::vector<tf::Expr> elements;
 
       //*- methods
 
-      void constrain_array(const termface::core::Expr &array, const termface::core::Expr &length,
-                           const hcvc::Type *element_type) {
+      void constrain_array(const tf::Expr &array, const tf::Expr &length, const tf::Sort &element_type) {
         // The same SSA array can occur in multiple predicate applications.
         if(!bounded_arrays.emplace(array, length).second) {
           return;
@@ -115,36 +159,33 @@ namespace tapis::HornICE {
         solver.add(context.eq(array, contents));
       }
 
-      void constrain(const hcvc::Expr &expr) {
-        auto application = std::static_pointer_cast<hcvc::PredicateApplication>(expr);
-        const auto &parameters = application->predicate()->parameters();
-        const auto &arguments = application->arguments();
+      void constrain(const tf::Expr &atom) {
+        const auto &predicate = problem.predicate_of(atom);
+        const auto &arguments = arguments_of(atom);
         auto zero = context.Int.value("0")->expr();
-        for(std::size_t i = 0; i < parameters.size(); ++i) {
-          auto type = arguments[i]->type();
-          if(auto array = dynamic_cast<const hcvc::ArrayType *>(type)) {
-            auto it = std::find(parameters.begin(), parameters.end(), parameters[i]->size_variable());
-            if(it == parameters.end()) {
+        for(std::size_t i = 0; i < arguments.size(); ++i) {
+          auto sort = arguments[i]->sort();
+          if(auto array = std::dynamic_pointer_cast<tf::ArraySort>(sort)) {
+            auto position = predicate.parameter_info(i).size_parameter;
+            if(!position) {
               throw std::logic_error("Missing array length parameter");
             }
-            auto length = translator.encode(arguments[it - parameters.begin()]);
+            const auto &length = arguments.at(*position);
             solver.add(context.gt(length, zero));
             if(mode != QueryMode::unbounded) {
-              constrain_array(translator.encode(arguments[i]), length, array->element_type());
+              constrain_array(arguments[i], length, array->element());
             }
-          } else if(auto integer = dynamic_cast<const hcvc::IntType *>(type)) {
-            if(integer->signedness() == hcvc::Signedness::Unsigned) {
-              solver.add(context.ge(translator.encode(arguments[i]), zero));
-            }
+          } else if(sort->is_int() && problem.is_unsigned_argument(atom, i)) {
+            solver.add(context.ge(arguments[i], zero));
           }
         }
       }
 
-      termface::core::Model counterexample() {
+      tf::Model counterexample() {
         // Prefer zero for unconstrained cells so successive counterexamples can
         // share concrete datapoints. Keep the last satisfying model on failure.
         auto model = solver.model();
-        std::vector<termface::core::Expr> preferred;
+        std::vector<tf::Expr> preferred;
         auto zero = context.Int.value("0");
         for(const auto &element: elements) {
           preferred.push_back(context.eq(element, zero->expr()));
@@ -152,7 +193,7 @@ namespace tapis::HornICE {
             continue;
           }
           get_statistics().smt.queries++;
-          if(solver.check(preferred) == termface::core::CheckResult::sat) {
+          if(solver.check(preferred) == tf::CheckResult::sat) {
             model = solver.model();
           } else {
             preferred.pop_back();
@@ -161,84 +202,82 @@ namespace tapis::HornICE {
         return model;
       }
 
-      bool has_counterexample(const hcvc::Clause *clause, const hcvc::Expr &lhs, const hcvc::Expr &rhs) {
-        for(const auto &antecedent: clause->antecedent_preds()) {
+      bool has_counterexample(const CHCClause &clause, const tf::Expr &lhs, const tf::Expr &rhs) {
+#ifndef NDEBUG
+        std::cout << "Teacher.check " << (mode == QueryMode::unbounded ? "[Forall N]" : "[Fixed N]") << "? "
+                  << context.to_string(lhs) << " => " << context.to_string(rhs) << "\n";
+#endif
+        for(const auto &antecedent: clause.body) {
           constrain(antecedent);
         }
-        if(clause->consequent()) {
-          constrain(*clause->consequent());
+        if(!clause.is_query()) {
+          constrain(clause.head);
         }
-        auto implication = context.implies(translator.encode(lhs), translator.encode(rhs));
-        solver.add(context.Not(implication));
+        solver.add(context.Not(context.implies(lhs, rhs)));
         auto result = solver.check();
         get_statistics().smt.queries++;
-        if(result == termface::core::CheckResult::unknown) {
+        if(result == tf::CheckResult::unknown) {
           throw SolverUnknown(mode == QueryMode::unbounded ? "unbounded Horn clause" : "bounded Horn clause");
         }
-        return result == termface::core::CheckResult::sat;
+        return result == tf::CheckResult::sat;
       }
     };
 
     //*-- Model extraction
-    hcvc::Expr scalar_literal(const termface::core::Value &value, const hcvc::Type *type) {
-      auto &context = type->context();
-      if(type->is_bool() && value->is_bool()) {
-        auto boolean = std::static_pointer_cast<termface::core::BoolValue>(value);
-        return boolean->value() ? context.get_true() : context.get_false();
+    tf::Value scalar_value(const tf::Model &model, const tf::Expr &expr) {
+      auto value = model->eval(expr);
+      if((expr->sort()->is_bool() && value->is_bool()) || (expr->sort()->is_int() && value->is_int())) {
+        return value;
       }
-      if(type->is_int() && value->is_int()) {
-        auto integer = std::static_pointer_cast<termface::core::IntValue>(value);
-        return hcvc::IntegerLiteral::get(integer->value(), type, context);
-      }
-      throw termface::core::ModelEvaluationError("Unexpected scalar value in a counterexample");
+      throw tf::ModelEvaluationError("Unexpected scalar value in a counterexample");
     }
 
-    const Datapoint *extract(const std::shared_ptr<hcvc::PredicateApplication> &application,
-                             const termface::core::Model &model, hcvc::Termface &translator,
+    const Datapoint *extract(const Problem &problem, const tf::Expr &atom, const tf::Model &model,
                              DatapointManager &datapoints) try {
-      const auto &parameters = application->predicate()->parameters();
-      const auto &arguments = application->arguments();
+      const auto &predicate = problem.predicate_of(atom);
+      const auto &parameters = predicate.parameters();
+      const auto &arguments = arguments_of(atom);
       DatapointValues values;
 
       // Resolve all lengths before reading arrays, regardless of parameter order.
       for(std::size_t i = 0; i < parameters.size(); ++i) {
-        auto parameter = parameters[i];
-        if(!parameter->type()->is_array()) {
-          auto value = model->eval(translator.encode(arguments[i]));
-          values[parameter] = scalar_literal(value, parameter->type());
+        if(!parameters[i]->sort()->is_array()) {
+          values.scalars.emplace(parameters[i], scalar_value(model, arguments[i]));
         }
       }
 
+      auto &context = problem.context();
       for(std::size_t i = 0; i < parameters.size(); ++i) {
-        auto parameter = parameters[i];
-        auto type = dynamic_cast<const hcvc::ArrayType *>(parameter->type());
-        if(!type) {
+        if(!parameters[i]->sort()->is_array()) {
           continue;
         }
-        auto length = std::static_pointer_cast<hcvc::IntegerLiteral>(values.at(parameter->size_variable()));
+        auto position = predicate.parameter_info(i).size_parameter.value();
+        auto length = std::static_pointer_cast<tf::IntValue>(values.scalars.at(parameters.at(position)));
         auto size = std::stoul(length->value());
-        auto array = translator.encode(arguments[i]);
-        auto &context = model->context();
-        std::vector<hcvc::Expr> elements;
+        auto &elements = values.arrays[parameters[i]];
         elements.reserve(size);
         for(unsigned long j = 0; j < size; ++j) {
           auto index = context.Int.value(std::to_string(j))->expr();
-          auto element = model->eval(context.select(array, index));
-          elements.push_back(scalar_literal(element, type->element_type()));
+          elements.push_back(scalar_value(model, context.select(arguments[i], index)));
         }
-        values[parameter] = hcvc::ArrayLiteral::get(std::move(elements), type, application->context());
       }
-      return datapoints.get_datapoint(application->predicate(), values);
-    } catch(const termface::core::ModelEvaluationError &error) {
+      return datapoints.get_datapoint(&predicate, values);
+    } catch(const tf::ModelEvaluationError &error) {
       throw SolverUnknown(error.what());
     }
 
   }
 
   //*-- Teacher
-  Teacher::Teacher(const hcvc::ClauseSet &clauses, DatapointManager &datapoints)
-      : _clauses(clauses.to_set()),
-        _datapoints(datapoints) {}
+  Teacher::Teacher(const Problem &problem, DatapointManager &datapoints)
+      : _problem(problem),
+        _datapoints(datapoints) {
+    for(const auto &assertion: _problem.assertions()) {
+      if(!assertion.chc()) {
+        throw std::invalid_argument("HornICE requires constrained Horn clauses");
+      }
+    }
+  }
 
   DatapointConstraints Teacher::check(const Hypothesis &hypothesis) {
     while(true) {
@@ -258,11 +297,7 @@ namespace tapis::HornICE {
         return res;
       }
 
-      auto hp = hypothesis;
-      for(auto &[p, h]: hp) {
-        h._body = h._body && get_outputs().preanalysis_invariants.at(p);
-      }
-      if(_is_inductive(hp)) {
+      if(_is_inductive(hypothesis)) {
         return res;
       }
 #ifndef NDEBUG
@@ -272,39 +307,14 @@ namespace tapis::HornICE {
     }
   }
 
-  const DatapointConstraint *Teacher::_check(const hcvc::Clause *clause, const Hypothesis &hypothesis,
-                                             bool bound_values) {
-    auto lhs = clause->phi_expr();
-    auto rhs = clause->context().get_false();
-    for(const auto &antecedent: clause->antecedent_preds()) {
-      auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(antecedent);
-      std::map<hcvc::Expr, hcvc::Expr> sub_map;
-      for(unsigned long i = 0, size = casted->predicate()->parameters().size(); i < size; i++) {
-        auto param = casted->predicate()->parameters()[i];
-        sub_map[hcvc::VariableConstant::create(param, 0, casted->context())] = casted->arguments()[i];
-      }
-      auto body = hypothesis.at(casted->predicate()).bounded_body(get_bounds()._max_array_size);
-      lhs = lhs && hcvc::substitute(body, sub_map);
-      if(get_options().absint.perform) {
-        lhs = lhs && hcvc::substitute(get_outputs().preanalysis_invariants.at(casted->predicate()), sub_map);
-      }
-    }
-    if(clause->consequent()) {
-      auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(*clause->consequent());
-      std::map<hcvc::Expr, hcvc::Expr> sub_map;
-      for(unsigned long i = 0, size = casted->predicate()->parameters().size(); i < size; i++) {
-        auto param = casted->predicate()->parameters()[i];
-        sub_map[hcvc::VariableConstant::create(param, 0, casted->context())] = casted->arguments()[i];
-      }
-      rhs = hcvc::substitute(hypothesis.at(casted->predicate()).body(), sub_map);
-    }
-    if(hcvc::is_true(rhs) || hcvc::is_false(lhs)) {
+  const DatapointConstraint *Teacher::_check(const CHCClause &clause, const Hypothesis &hypothesis, bool bound_values) {
+    auto mode = bound_values ? QueryMode::bounded_values : QueryMode::bounded_size;
+    auto [lhs, rhs] = instantiate(_problem, clause, hypothesis, mode);
+    auto &context = _problem.context();
+    if(rhs->sy_equals(context.Bool.True()) || lhs->sy_equals(context.Bool.False())) {
       return nullptr;
     }
-#ifndef NDEBUG
-    std::cout << "Teacher.check [Fixed N]? " << lhs << " => " << rhs << "\n";
-#endif
-    ClauseQuery query(bound_values ? QueryMode::bounded_values : QueryMode::bounded_size);
+    ClauseQuery query(_problem, mode);
     if(!query.has_counterexample(clause, lhs, rhs)) {
       return nullptr;
     }
@@ -312,13 +322,11 @@ namespace tapis::HornICE {
     auto model = query.counterexample();
     Datapoints antecedents;
     const Datapoint *consequent = nullptr;
-    for(const auto &antecedent: clause->antecedent_preds()) {
-      auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(antecedent);
-      antecedents.push_back(extract(casted, model, query.translator, _datapoints));
+    for(const auto &antecedent: clause.body) {
+      antecedents.push_back(extract(_problem, antecedent, model, _datapoints));
     }
-    if(clause->consequent()) {
-      auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(*clause->consequent());
-      consequent = extract(casted, model, query.translator, _datapoints);
+    if(!clause.is_query()) {
+      consequent = extract(_problem, clause.head, model, _datapoints);
     }
 #ifndef NDEBUG
     std::cout << "    - ";
@@ -344,8 +352,8 @@ namespace tapis::HornICE {
 
   DatapointConstraints Teacher::_check(const Hypothesis &hypothesis, bool bound_values) {
     DatapointConstraints counterexamples;
-    for(const auto clause: _clauses) {
-      auto cex = _check(clause, hypothesis, bound_values);
+    for(const auto &assertion: _problem.assertions()) {
+      auto cex = _check(*assertion.chc(), hypothesis, bound_values);
       if(cex != nullptr) {
         counterexamples.push_back(cex);
         if(!get_options().ice.teacher.multiple_counterexamples) {
@@ -357,31 +365,10 @@ namespace tapis::HornICE {
   }
 
   bool Teacher::_is_inductive(const Hypothesis &hypothesis) {
-    for(const auto clause: _clauses) {
-      auto lhs = clause->phi_expr();
-      auto rhs = clause->context().get_false();
-      for(const auto &antecedent: clause->antecedent_preds()) {
-        auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(antecedent);
-        std::map<hcvc::Expr, hcvc::Expr> sub_map;
-        for(unsigned long i = 0, size = casted->predicate()->parameters().size(); i < size; i++) {
-          auto param = casted->predicate()->parameters()[i];
-          sub_map[hcvc::VariableConstant::create(param, 0, casted->context())] = casted->arguments()[i];
-        }
-        lhs = lhs && hcvc::substitute(hypothesis.at(casted->predicate()).body(), sub_map);
-      }
-      if(clause->consequent()) {
-        auto casted = std::dynamic_pointer_cast<hcvc::PredicateApplication>(*clause->consequent());
-        std::map<hcvc::Expr, hcvc::Expr> sub_map;
-        for(unsigned long i = 0, size = casted->predicate()->parameters().size(); i < size; i++) {
-          auto param = casted->predicate()->parameters()[i];
-          sub_map[hcvc::VariableConstant::create(param, 0, casted->context())] = casted->arguments()[i];
-        }
-        rhs = hcvc::substitute(hypothesis.at(casted->predicate()).body(), sub_map);
-      }
-#ifndef NDEBUG
-      std::cout << "Teacher.check [Forall N]? " << lhs << " => " << rhs << "\n";
-#endif
-      ClauseQuery query(QueryMode::unbounded);
+    for(const auto &assertion: _problem.assertions()) {
+      const auto &clause = *assertion.chc();
+      auto [lhs, rhs] = instantiate(_problem, clause, hypothesis, QueryMode::unbounded);
+      ClauseQuery query(_problem, QueryMode::unbounded);
       if(query.has_counterexample(clause, lhs, rhs)) {
         return false;
       }

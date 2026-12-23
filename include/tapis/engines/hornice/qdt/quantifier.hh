@@ -1,75 +1,65 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
 
-#include <set>
-#include "hcvc/clause/predicate.hh"
+#include <map>
+#include <memory>
+#include "tapis/problem.hh"
 
 namespace tapis::HornICE::qdt {
 
   //*-- QuantifierInfo
   class QuantifierInfo {
   public:
-    const hcvc::Variable *quantifier;
-    const hcvc::Variable *accessor;
-    const hcvc::Predicate *predicate;
-    const hcvc::Variable *array;
-    const hcvc::Variable *size_variable;
+    termface::core::Expr quantifier;
+    termface::core::Expr accessor;
+    const Predicate *predicate;
+    termface::core::Expr array;
+    termface::core::Expr size_variable;
   };
 
   //*-- QuantifierManager
   class QuantifierManager {
   public:
-    QuantifierManager(unsigned long quantifier_per_array);
-
-    ~QuantifierManager();
+    QuantifierManager(const Problem &problem, unsigned long quantifier_per_array);
 
     //*- properties
 
-    inline hcvc::Context &context() const {
-      return *_context;
+    inline const Problem &problem() const {
+      return _problem;
     }
 
-    inline const std::vector<QuantifierInfo *> &quantifiers(const hcvc::Predicate *predicate) const {
+    inline termface::core::Context &context() const {
+      return _problem.context();
+    }
+
+    inline const std::vector<QuantifierInfo *> &quantifiers(const Predicate *predicate) const {
       return _quantifiers.at(predicate);
     }
 
-    inline const std::vector<QuantifierInfo *> &injected_accesses(const hcvc::Predicate *predicate) const {
+    inline const std::vector<QuantifierInfo *> &injected_accesses(const Predicate *predicate) const {
       return _injected_access_variables.at(predicate);
     }
 
     //*- methods
 
-    inline void set_context(hcvc::Context &context) {
-      _context = &context;
-    }
+    void increase(unsigned long count);
 
-    void set_predicates(const std::set<const hcvc::Predicate *> &predicates);
-
-    void setup();
-
-    void increase(unsigned long N);
-
-    /// Quantify the given formula for the predicate if quantifier are used.
-    hcvc::Expr quantify(const hcvc::Predicate *predicate, hcvc::Expr body, bool only_substitute = false);
+    /// Bind the array indices used in the learned formula.
+    termface::core::Expr quantify(const Predicate *predicate, termface::core::Expr body, bool only_substitute = false);
 
   private:
-    unsigned long _quantifier_per_array;
-    std::set<const hcvc::Predicate *> _predicates;
-    std::map<const hcvc::Predicate *, std::vector<QuantifierInfo *>> _quantifiers;
-    std::map<const hcvc::Predicate *, hcvc::Expr> _restrictions;
-    std::map<const hcvc::Predicate *, std::vector<hcvc::Expr>> _quantifier_exprs;
-    std::map<const hcvc::Predicate *, std::map<hcvc::Expr, hcvc::Expr>> _sub_maps;
-    std::map<const hcvc::Predicate *, std::set<const hcvc::Variable *>> _quantifier_variables;
-    std::map<const hcvc::Predicate *, std::set<const hcvc::Variable *>> _accessor_variables;
-    std::map<const hcvc::Predicate *, std::map<const hcvc::Variable *, std::vector<QuantifierInfo *>>> _array_quantifiers;
-    std::map<const hcvc::Predicate *, std::vector<QuantifierInfo *>> _injected_access_variables;
-
+    const Problem &_problem;
+    std::map<const Predicate *, std::vector<QuantifierInfo *>> _quantifiers;
+    std::map<const Predicate *, std::vector<QuantifierInfo *>> _injected_access_variables;
+    std::vector<std::unique_ptr<QuantifierInfo>> _storage;
     unsigned long _qc = 0;
 
-    hcvc::Context *_context;
+    //*- methods
+
+    void add_indices(unsigned long count, bool inject);
   };
 
 }

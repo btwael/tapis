@@ -7,9 +7,6 @@
 #include <map>
 #include <optional>
 #include <set>
-#include "hcvc/clause/clause.hh"
-#include "hcvc/clause/predicate.hh"
-#include "hcvc/clause/set.hh"
 #include "tapis/engines/buckets.hh"
 #include "tapis/engines/hornice/datapoint.hh"
 #include "tapis/engines/hornice/qdt/quantifier.hh"
@@ -19,18 +16,14 @@ namespace tapis::HornICE::qdt {
   //*-- Classifier
   class Classifier {
   public:
-    Classifier(const hcvc::ClauseSet &clause_set, std::set<const hcvc::Predicate *> predicates,
+    Classifier(std::set<const Predicate *> predicates,
                QuantifierManager &quantifier_manager);
 
     virtual ~Classifier();
 
     //*- properties
 
-    inline hcvc::ClauseSet clause_set() const {
-      return _clause_set;
-    }
-
-    inline std::set<const hcvc::Predicate *> predicates() const {
+    inline std::set<const Predicate *> predicates() const {
       return _predicates;
     }
 
@@ -42,12 +35,11 @@ namespace tapis::HornICE::qdt {
 
     virtual void resetup_attributes(const LearningViews &views) = 0;
 
-    virtual std::optional<std::unordered_map<const hcvc::Predicate *, hcvc::Expr>>
+    virtual std::optional<std::unordered_map<const Predicate *, termface::core::Expr>>
     classify(DatapointSet &sample) = 0;
 
   private:
-    hcvc::ClauseSet _clause_set;
-    std::set<const hcvc::Predicate *> _predicates;
+    std::set<const Predicate *> _predicates;
     QuantifierManager &_quantifier_manager;
   };
 

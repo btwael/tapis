@@ -88,6 +88,9 @@ namespace tapis {
     View _view;
   };
 
+  /// A nullary predicate is represented by its Boolean symbol.
+  const std::vector<termface::core::Expr> &arguments_of(const termface::core::Expr &atom);
+
   //*-- CHCClause
   /// Universally close (guard and body) => head. A query has a false head.
   struct CHCClause {
@@ -153,11 +156,25 @@ namespace tapis {
     bool is_linear = true;
   };
 
+  //*-- Solution
+  /// Each predicate symbol maps to a Boolean formula over its canonical parameters.
+  using Solution = std::unordered_map<termface::core::Expr, termface::core::Expr>;
+
+  //*-- Preanalysis
+  struct Preanalysis {
+    Solution invariants;
+    bool converged = false;
+  };
+
   //*-- Problem
   /// The caller's Termface context must outlive the problem and its solutions.
   class Problem {
   public:
-    Problem(termface::core::Context &context, std::vector<Predicate> predicates, std::vector<Assertion> assertions);
+    /// Record actual argument signedness when it differs from the declaration.
+    using ArgumentSignedness = std::unordered_map<termface::core::Expr, std::vector<bool>>;
+
+    Problem(termface::core::Context &context, std::vector<Predicate> predicates, std::vector<Assertion> assertions,
+            ArgumentSignedness signedness = {});
 
     //*- properties
 
@@ -178,10 +195,20 @@ namespace tapis {
       return _info;
     }
 
+    inline const std::optional<Preanalysis> &preanalysis() const {
+      return _preanalysis;
+    }
+
     /// Look up a declaration by symbol identity, independently of local variable names.
     const Predicate *find_predicate(const termface::core::Expr &symbol) const;
 
     //*- methods
+
+    const Predicate &predicate_of(const termface::core::Expr &atom) const;
+
+    bool is_unsigned_argument(const termface::core::Expr &atom, std::size_t position) const;
+
+    void set_preanalysis(Preanalysis result);
 
     void set_parameter_buckets(const termface::core::Expr &symbol, std::vector<BucketId> buckets);
 
@@ -194,6 +221,8 @@ namespace tapis {
     std::vector<Predicate> _predicates;
     std::vector<Assertion> _assertions;
     std::optional<ProblemInfo> _info;
+    ArgumentSignedness _signedness;
+    std::optional<Preanalysis> _preanalysis;
     std::unordered_map<termface::core::Expr, std::size_t> _positions;
   };
 

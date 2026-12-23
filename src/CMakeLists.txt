@@ -3,7 +3,7 @@
 #
 
 # APRON's C++ headers require C++17. Termface raises its consumers to C++23.
-add_library(tapis_ai OBJECT tapis/engines/ai/ai.cc)
+add_library(tapis_ai OBJECT tapis/engines/ai/apron.cc)
 target_link_libraries(tapis_ai PRIVATE tapis_apron)
 
 add_library(tapis_problem STATIC
@@ -15,7 +15,7 @@ add_library(tapis_problem STATIC
 target_link_libraries(tapis_problem PUBLIC termface::core)
 
 add_executable(tapis_problem_tests EXCLUDE_FROM_ALL ../tests/problem.cc)
-target_link_libraries(tapis_problem_tests PRIVATE tapis_problem tapislib)
+target_link_libraries(tapis_problem_tests PRIVATE tapis_problem tapislib hcvc)
 
 add_executable(tapis_bucket_tests EXCLUDE_FROM_ALL ../tests/buckets.cc)
 target_link_libraries(tapis_bucket_tests PRIVATE tapis_problem tapislib termface::solver::z3)
@@ -23,11 +23,14 @@ target_link_libraries(tapis_bucket_tests PRIVATE tapis_problem tapislib termface
 add_executable(tapis_equality_tests EXCLUDE_FROM_ALL ../tests/equalities.cc)
 target_link_libraries(tapis_equality_tests PRIVATE tapis_problem tapislib termface::solver::z3)
 
+add_executable(tapis_engine_tests EXCLUDE_FROM_ALL ../tests/engine.cc)
+target_link_libraries(tapis_engine_tests PRIVATE tapislib)
+
 add_library(tapislib STATIC
+        tapis/engines/ai/ai.cc
         tapis/engines/bounds.cc
         tapis/engines/engine.cc
         tapis/engines/options.cc
-        tapis/engines/outputs.cc
         tapis/engines/statistics.cc
 
         tapis/engines/hornice/datapoint.cc
@@ -48,7 +51,7 @@ add_library(tapislib STATIC
         tapis/engines/hornice/qdt/quantifier.cc
         tapis/engines/horn_ice_qdt.cc
         tapis/engines/hornice/qdt/general_qdt/classifier.cc)
-target_link_libraries(tapislib PUBLIC tapis_apron hcvc PRIVATE tapis_ai tapis_problem termface::solver::z3)
+target_link_libraries(tapislib PUBLIC tapis_problem termface::solver::z3 PRIVATE tapis_ai tapis_apron)
 
 add_library(hcvc STATIC
         tapis/hcvc_to_problem.cc

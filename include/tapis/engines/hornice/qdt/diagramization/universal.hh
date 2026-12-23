@@ -16,9 +16,9 @@ namespace tapis::HornICE::qdt {
 
     //*- methods
 
-    void project_view(const hcvc::Predicate *predicate, LearningView &view) const override;
+    void project_view(const Predicate *predicate, LearningView &view) const override;
 
-    void project(const hcvc::Predicate *predicate, const DatapointValues &values, const Emit &emit) const override;
+    void project(const Predicate *predicate, const DatapointValues &values, const Emit &emit) const override;
 
     LambdaDefinition lift(const LambdaDefinition &definition) const override;
 

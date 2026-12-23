@@ -1,3 +1,7 @@
+//
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
+//
+
 #pragma once
 
 #include <map>
@@ -9,12 +13,15 @@
 #include <utility>
 #include <vector>
 #include <z3++.h>
-#include "hcvc/clause/predicate.hh"
+#include "tapis/problem.hh"
 
 namespace tapis::HornICE {
 
   //*-- DatapointValues
-  using DatapointValues = std::map<const hcvc::Variable *, hcvc::Expr>;
+  struct DatapointValues {
+    std::unordered_map<termface::core::Expr, termface::core::Value> scalars;
+    std::unordered_map<termface::core::Expr, std::vector<termface::core::Value>> arrays;
+  };
 
   //*-- Datapoint
   /// A concrete sample or a projection. The Boolean represents membership in
@@ -23,7 +30,7 @@ namespace tapis::HornICE {
   public:
     //*- properties
 
-    inline const hcvc::Predicate *predicate() const {
+    inline const Predicate *predicate() const {
       return _predicate;
     }
 
@@ -40,13 +47,13 @@ namespace tapis::HornICE {
     }
 
   private:
-    Datapoint(const hcvc::Predicate *predicate, DatapointValues values, std::string hash, z3::expr constant)
+    Datapoint(const Predicate *predicate, DatapointValues values, std::string hash, z3::expr constant)
         : _predicate(predicate),
           _values(std::move(values)),
           _hash(std::move(hash)),
           _constant(std::move(constant)) {}
 
-    const hcvc::Predicate *_predicate;
+    const Predicate *_predicate;
     DatapointValues _values;
     std::string _hash;
     z3::expr _constant;
@@ -102,7 +109,7 @@ namespace tapis::HornICE {
 
     //*- methods
 
-    const Datapoint *get_datapoint(const hcvc::Predicate *predicate, const DatapointValues &values);
+    const Datapoint *get_datapoint(const Predicate *predicate, const DatapointValues &values);
 
     const DatapointConstraint *get_constraint(Datapoints points, z3::expr formula);
 
@@ -113,7 +120,8 @@ namespace tapis::HornICE {
   private:
     z3::context &_context;
 
-    std::unordered_map<const hcvc::Predicate *, std::unordered_map<std::string, Datapoint>> _points;
+    std::unordered_map<termface::core::Expr, std::size_t> _dimensions;
+    std::unordered_map<const Predicate *, std::unordered_map<std::string, Datapoint>> _points;
     std::unordered_map<unsigned, DatapointConstraint> _constraints;
   };
 

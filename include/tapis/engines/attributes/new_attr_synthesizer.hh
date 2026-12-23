@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "attribute.hh"
+#include "tapis/engines/hornice/qdt/quantifier.hh"
 #include "enumerator.hh"
 
 namespace tapis::HornICE::qdt {
@@ -19,21 +19,20 @@ namespace tapis::HornICE::qdt {
 
     //*- methods
 
-    void set_predicate(const std::set<const hcvc::Predicate *> &predicates) override;
+    void set_predicate(const std::set<const Predicate *> &predicates) override;
 
     void setup(const LearningViews &views) override;
 
     std::pair<std::set<const Attribute *>, std::set<const Attribute *>>
-    attributes(const hcvc::Predicate *predicate) const override;
+    attributes(const Predicate *predicate) const override;
 
     bool generate_attributes() override;
 
   private:
-    std::set<const hcvc::Predicate *> _predicates;
-    std::map<const hcvc::Predicate *, std::set<const Attribute *>> _init_index_attributes;
-    std::map<const hcvc::Predicate *, std::set<const Attribute *>> _init_data_attributes;
-    std::map<const hcvc::Predicate *, std::vector<std::unique_ptr<Enumerator>>> _index_enumerators;
-    std::map<const hcvc::Predicate *, std::vector<std::unique_ptr<Enumerator>>> _data_enumerators;
+    std::set<const Predicate *> _predicates;
+    std::map<const Predicate *, std::set<const Attribute *>> _init_index_attributes;
+    std::map<const Predicate *, std::vector<std::unique_ptr<Enumerator>>> _index_enumerators;
+    std::map<const Predicate *, std::vector<std::unique_ptr<Enumerator>>> _data_enumerators;
     QuantifierManager &_quantifier_manager;
   };
 

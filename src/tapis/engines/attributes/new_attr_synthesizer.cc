@@ -2,464 +2,430 @@
 // Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
-#include <algorithm>
-#include <utility>
-
 #include "tapis/engines/attributes/new_attr_synthesizer.hh"
 
+#include <algorithm>
+#include <charconv>
+#include <iostream>
+#include <limits>
+#include <utility>
 #include "tapis/engines/bounds.hh"
-#include "tapis/engines/outputs.hh"
+#include "termface/solvers/z3/solver.hh"
 
 namespace tapis::HornICE::qdt {
 
-  unsigned long counterforpattern = 0;
+  namespace {
 
-  //*-- TermPattern
-  class TermPattern {
-  public:
-    inline TermPattern(std::vector<hcvc::Expr> index_parameters, std::vector<hcvc::Expr> data_parameters,
-                       std::vector<hcvc::Expr> integer_parameters, hcvc::Expr formula)
-        : _index_parameters(std::move(index_parameters)),
-          _data_parameters(std::move(data_parameters)),
-          _integer_parameters(std::move(integer_parameters)),
-          _formula(std::move(formula)) {}
+    using Substitutions = std::unordered_map<tf::Expr, tf::Expr>;
+    using Terms = std::vector<tf::Expr>;
 
-    std::vector<hcvc::Expr> _index_parameters;
-    std::vector<hcvc::Expr> _data_parameters;
-    std::vector<hcvc::Expr> _integer_parameters;
-    hcvc::Expr _formula;
-  };
+    //*-- TermPattern
+    /// Each occurrence gets its own placeholder, including repeated reads of the same array.
+    struct TermPattern {
+      Terms indices;
+      Terms data;
+      tf::Expr formula;
 
-  bool is_var_cnst(const hcvc::Expr &term) {
-    return term->kind() == hcvc::TermKind::Constant &&
-           std::dynamic_pointer_cast<hcvc::Constant>(term)->is_variable_constant();
-  }
+      tf::Expr parameter(tf::Context &context, bool is_data) {
+        auto variable = context.fresh_constant(is_data ? "!pd" : "!pi", context.Int.sort());
+        (is_data ? data : indices).push_back(variable);
+        return variable;
+      }
+    };
 
-  bool is_integer_literal(const hcvc::Expr &term) {
-    return term->kind() == hcvc::TermKind::IntegerLiteral;
-  }
+    //*-- PropertyAccess
+    struct PropertyAccess {
+      Terms variables;
+      tf::Expr array1, index1;
+      tf::Expr array2, index2;
+    };
 
-  bool is_var_plus_cnst(const hcvc::Expr &term) {
-    if(term->kind() != hcvc::TermKind::OpApp) {
-      return false;
+    bool is_comparison(const std::string &name) {
+      return name == "=" || name == "<" || name == "<=" || name == ">" || name == ">=";
     }
-    auto op_app_term = std::dynamic_pointer_cast<hcvc::OperatorApplication>(term);
-    if(op_app_term->arguments().size() != 2) {
-      return false;
-    }
-    auto arg0 = op_app_term->arguments().at(0);
-    auto arg1 = op_app_term->arguments().at(1);
-    if(op_app_term->operat0r()->name() != "+") {
-      return false;
-    }
-    if((is_integer_literal(arg0) && is_var_cnst(arg1)) || (is_integer_literal(arg1) && is_var_cnst(arg0))) {
-      return true;
-    }
-    return false;
-  }
 
-  bool is_var_incrementation(const hcvc::Expr &term) {
-    if(term->kind() != hcvc::TermKind::OpApp) {
-      return false;
-    }
-    auto op_app_term = std::dynamic_pointer_cast<hcvc::OperatorApplication>(term);
-    if(op_app_term->operat0r()->name() != "=") {
-      return false;
-    }
-    if(op_app_term->arguments().size() != 2) {
-      return false;
-    }
-    auto arg0 = op_app_term->arguments().at(0);
-    auto arg1 = op_app_term->arguments().at(1);
-    if((is_var_plus_cnst(arg0) && is_var_cnst(arg1)) || (is_var_plus_cnst(arg1) && is_var_cnst(arg0))) {
-      auto arg0_vars = hcvc::get_variables(arg0);
-      auto arg1_vars = hcvc::get_variables(arg1);
-      if(arg0_vars.size() == arg1_vars.size() && arg0_vars.size() == 1) {
-        if(*arg0_vars.begin() == *arg1_vars.begin()) {
-          return true;
+    //*-- ProgramTermAnalyzer
+    class ProgramTermAnalyzer {
+    public:
+      //*- methods
+
+      void analyze(const Problem &problem) {
+        for(const auto &assertion: problem.assertions()) {
+          if(!assertion.chc()) {
+            continue;
+          }
+          const auto &clause = *assertion.chc();
+          _bindings.clear();
+          _data_variables.clear();
+          for(const auto &atom: clause.body) {
+            _bind(problem, atom);
+          }
+          if(!clause.is_query()) {
+            _bind(problem, clause.head);
+          }
+          _visit(clause.guard);
+        }
+        if(_max_literal > get_bounds()._max_array_value) {
+          get_bounds()._max_array_value = _max_literal + 1;
         }
       }
-    }
-    return false;
-  }
 
-  //*-- Term2Pattern
-  class Term2Pattern: public hcvc::Visitor {
-  public:
-    Term2Pattern(hcvc::Context &context, const std::set<const hcvc::Variable *> &data_variables)
-        : _context(context),
-          _data_variables(data_variables) {}
-
-    TermPattern analyze(const hcvc::Expr &term) {
-      term->accept(*this);
-      auto r = result();
-#ifndef NDEBUG
-      std::cout << "Extracted pattern: " << r.second << "\n";
-#endif
-      return {_index_parameters, _data_parameters, _integer_parameters, r.second};
-    }
-
-    void visit(std::shared_ptr<hcvc::OperatorApplication> term) override {
-      auto op_name = term->operat0r()->name();
-      if(op_name == "[]" && term->arguments().size() == 3) { // a[i] = v
-        auto new_ai = _new_data_parameter(((const hcvc::ArrayType *) term->type())->element_type());
-        term->arguments()[2]->accept(*this);
-        auto new_v_result = result();
-        _return(true, new_ai == new_v_result.second);
-      } else if(op_name == "[]" && term->arguments().size() == 2) { // a[i]
-        auto new_ai = _new_data_parameter(term->type());
-        _return(true, new_ai);
-      } else {
-        bool changed = false;
-        std::vector<hcvc::Expr> args;
-        const hcvc::Operator *func = term->operat0r();
-        for(const auto &arg: term->arguments()) {
-          arg->accept(*this);
-          auto r = result();
-          args.push_back(std::get<1>(r));
-          if(std::get<0>(r)) {
-            changed = true;
+      Terms indices(const Predicate *predicate, const LearningView &view) const {
+        Terms result;
+        for(const auto &[owner, term]: _indices) {
+          if(owner && owner != predicate) {
+            continue;
+          }
+          if(auto projected = project_term(view, term)) {
+            result.push_back(*projected);
           }
         }
-        if(changed) {
-          return _return(true, term->context().apply(func->name(), args));
-        } else {
-          return _return(false, term);
-        }
+        return result;
       }
-    }
 
-    void visit(std::shared_ptr<hcvc::Constant> term) override {
-      if(term->is_variable_constant()) {
-        auto variable = std::dynamic_pointer_cast<hcvc::VariableConstant>(term)->variable();
-        if(_data_variables.count(variable)) {
-          return _return(true, _new_data_parameter(term->type()));
-        } else {
-          return _return(true, _new_index_parameter());
+      void add_properties(const Predicate *predicate, const LearningView &view, QuantifierManager &quantifiers,
+                          AttributeManager &manager, std::set<const Attribute *> &attributes) const {
+        auto properties = _properties.find(predicate);
+        if(properties == _properties.end()) {
+          return;
         }
-      }
-      return _return(true, hcvc::IntegerLiteral::get("0", term->type(), term->context()));
-    }
-
-    void visit(std::shared_ptr<hcvc::BooleanLiteral> term) override {
-      return _return(false, term);
-    }
-
-    void visit(std::shared_ptr<hcvc::IntegerLiteral> term) override {
-      return _return(false, term);
-    }
-
-    void visit(std::shared_ptr<hcvc::ArrayLiteral> term) override {
-      return _return(false, term);
-    }
-
-    void visit(std::shared_ptr<hcvc::QuantifiedFormula> term) override {}
-
-    void visit(std::shared_ptr<hcvc::PredicateApplication> term) override {}
-
-  private:
-    hcvc::Expr _new_data_parameter(const hcvc::Type *type) {
-      auto c = hcvc::Constant::create("!pd!" + std::to_string(counterforpattern++), type, _context);
-      _data_parameters.push_back(c);
-      return c;
-    }
-
-    hcvc::Expr _new_index_parameter() {
-      auto c = hcvc::Constant::create("!pi!" + std::to_string(counterforpattern++), _context.type_manager().int_type(),
-                                      _context);
-      _index_parameters.push_back(c);
-      return c;
-    }
-
-    inline std::pair<bool, hcvc::Expr> result() {
-      auto r = _stack.top();
-      _stack.pop();
-      return r;
-    }
-
-    inline void _return(bool modified, const hcvc::Expr &term) {
-      _stack.emplace(modified, term);
-    }
-
-    std::stack<std::pair<bool, hcvc::Expr>> _stack;
-
-    std::vector<hcvc::Expr> _index_parameters;
-    std::vector<hcvc::Expr> _data_parameters;
-    std::vector<hcvc::Expr> _integer_parameters;
-    hcvc::Context &_context;
-    const std::set<const hcvc::Variable *> &_data_variables;
-  };
-
-  //*-- ProgramTermAnalyzer
-  class ProgramTermAnalyzer: public hcvc::Visitor {
-  public:
-    void analyze(const hcvc::ClauseSet &clauses, const ParameterBuckets &buckets) {
-      for(auto clause: clauses.to_set()) {
-        // Match actual arguments by variable identity within this clause.
-        _data_variables.clear();
-        auto collect = [&](const hcvc::Expr &atom) {
-          auto application = std::static_pointer_cast<hcvc::PredicateApplication>(atom);
-          const auto &roles = buckets.at(application->predicate());
-          for(std::size_t i = 0; i < roles.size(); ++i) {
-            if(roles[i] == data_bucket) {
-              auto argument = std::dynamic_pointer_cast<hcvc::VariableConstant>(application->arguments()[i]);
-              if(argument) {
-                _data_variables.insert(argument->variable());
+        auto &context = quantifiers.context();
+        termface::solvers::z3::Solver solver(context);
+        for(const auto &property: properties->second) {
+          for(const auto *first: quantifiers.quantifiers(predicate)) {
+            if(first->array != property.array1) {
+              continue;
+            }
+            for(const auto *second: quantifiers.quantifiers(predicate)) {
+              if(second->array != property.array2) {
+                continue;
+              }
+              auto relation = context.And(context.eq(first->quantifier, property.index1),
+                                          context.eq(second->quantifier, property.index2));
+              tf::Expr constraint;
+              try {
+                constraint = solver.qe(context.exists(property.variables, relation));
+              } catch(const std::logic_error &error) {
+                std::cerr << "Skipping unsupported attribute projection (" << error.what() << ")\n";
+                continue;
+              } catch(const std::runtime_error &error) {
+                std::cerr << "Skipping failed attribute projection (" << error.what() << ")\n";
+                continue;
+              }
+              if(auto projected = project_term(view, constraint)) {
+                auto attribute = manager.get_attribute(predicate, *projected);
+                attribute->_level = 5;
+                attributes.insert(attribute);
               }
             }
           }
-        };
-        for(const auto &atom: clause->antecedent_preds()) {
-          collect(atom);
-        }
-        if(clause->consequent()) {
-          collect(*clause->consequent());
-        }
-        clause->phi_expr()->accept(*this);
-      }
-    }
-
-    void visit(std::shared_ptr<hcvc::OperatorApplication> term) override {
-      // ignore any term coming from "i = i + c" where c in a literal integer
-      if(is_var_incrementation(term)) {
-        return;
-      }
-      for(auto &argument: term->arguments()) {
-        argument->accept(*this);
-      }
-      auto op_name = term->operat0r()->name();
-      if(op_name == "[]") { // a[i] or a[i] = v
-        auto i = term->arguments()[1];
-        if(i->kind() != hcvc::TermKind::Constant) {
-          _potential_index_terms.push_back(i);
         }
       }
-      if(op_name == "[]" && term->arguments().size() == 3) { // a[i] = v
-        if(!term->arguments()[2]->type()->is_bool()) {
-          _attribute_pattern.push_back(Term2Pattern(term->context(), _data_variables).analyze(term));
-        }
-      }
-      if(op_name == "<=" || op_name == "<" || op_name == ">" || op_name == ">=" || op_name == "=") {
-        auto left_ops = hcvc::get_operations(term->arguments()[0]);
-        auto right_ops = hcvc::get_operations(term->arguments()[1]);
-        auto left_contains_const = std::count_if(left_ops.begin(), left_ops.end(), [](const hcvc::Operator *op) {
-          return op->name() == "<=" || op->name() == "<" || op->name() == ">" || op->name() == ">=" ||
-                 op->name() == "=";
-        });
-        auto right_contains_const = std::count_if(left_ops.begin(), left_ops.end(), [](const hcvc::Operator *op) {
-          return op->name() == "<=" || op->name() == "<" || op->name() == ">" || op->name() == ">=" ||
-                 op->name() == "=";
-        });
-        auto args_are_bool_or_array = std::all_of(term->arguments().begin(), term->arguments().end(),
-                                                  [](const hcvc::Expr &t) {
-                                                    return !t->type()->is_bool() && !t->type()->is_array();
-                                                  });
-        if(!left_contains_const && !right_contains_const && args_are_bool_or_array) {
-          _attribute_pattern.push_back(Term2Pattern(term->context(), _data_variables).analyze(term));
-        }
-      }
-    }
 
-    void visit(std::shared_ptr<hcvc::Constant> term) override {}
+      std::vector<TermPattern> patterns;
 
-    void visit(std::shared_ptr<hcvc::BooleanLiteral> term) override {}
-
-    void visit(std::shared_ptr<hcvc::IntegerLiteral> term) override {
-      _integer_values.insert(std::stol(term->value()));
-    }
-
-    void visit(std::shared_ptr<hcvc::ArrayLiteral> term) override {}
-
-    void visit(std::shared_ptr<hcvc::QuantifiedFormula> term) override {
-      term->formula()->accept(*this);
-    }
-
-    void visit(std::shared_ptr<hcvc::PredicateApplication> term) override {}
-
-    std::vector<TermPattern> _attribute_pattern;
-    std::set<long> _integer_values;
-    std::vector<hcvc::Expr> _potential_index_terms;
-
-  private:
-    std::set<const hcvc::Variable *> _data_variables;
-  };
-
-  //*-- PatternEnumerator
-  class PatternEnumerator: public Enumerator {
-  public:
-    PatternEnumerator(TermPattern pattern, const hcvc::Predicate *predicate, std::vector<hcvc::Expr> index_terms,
-                      std::vector<hcvc::Expr> data_terms,
-                      std::set<long> values, AttributeManager &attribute_manager, hcvc::Context &context)
-        : Enumerator(predicate, {}, attribute_manager, context),
-          _pattern(std::move(pattern)),
-          _index_terms(std::move(index_terms)),
-          _data_terms(std::move(data_terms)),
-          _values(std::move(values)),
-          _bound(0) {}
-
-    ~PatternEnumerator() override = default;
-
-    bool has_terminated() const override {
-      return is_finite() && _bound != 0;
-    }
-
-    bool is_finite() const override {
-      return _pattern._integer_parameters.empty();
-    }
-
-    bool is_incremental() const override {
-      return this->is_finite();
-    }
-
-    void enumerate() override {
-      std::list<std::tuple<std::vector<hcvc::Expr>, std::vector<hcvc::Expr>, std::vector<hcvc::Expr>>> assignments = {
-          {}};
-      for(unsigned long i = 0, lengthi = _pattern._index_parameters.size()
-                                         + _pattern._data_parameters.size()
-                                         + _pattern._integer_parameters.size(); i < lengthi; i++) {
-        std::list<std::tuple<std::vector<hcvc::Expr>, std::vector<hcvc::Expr>, std::vector<hcvc::Expr>>> new_assignments;
-        if(i < _pattern._index_parameters.size()) {
-          for(auto &term: _index_terms) {
-            for(auto assignment: assignments) {
-              std::get<0>(assignment).push_back(term);
-              new_assignments.push_back(assignment);
-            }
-          }
-        } else if(i < _pattern._index_parameters.size() + _pattern._data_parameters.size()) {
-          for(auto &term: _data_terms) {
-            for(auto assignment: assignments) {
-              std::get<1>(assignment).push_back(term);
-              new_assignments.push_back(assignment);
-            }
-          }
-        } else {
-          for(auto value: _values) {
-            auto term = hcvc::IntegerLiteral::get(std::to_string(value), context().type_manager().int_type(),
-                                                  context());
-            for(auto assignment: assignments) {
-              std::get<2>(assignment).push_back(term);
-              new_assignments.push_back(assignment);
-            }
-          }
-          for(unsigned long j = 0; j < _bound; j++) {
-            auto term = hcvc::IntegerLiteral::get(std::to_string((long) j), context().type_manager().int_type(),
-                                                  context());
-            for(auto assignment: assignments) {
-              std::get<2>(assignment).push_back(term);
-              new_assignments.push_back(assignment);
-            }
-            term = hcvc::IntegerLiteral::get(std::to_string(-((long) j)), context().type_manager().int_type(),
-                                             context());
-            for(auto assignment: assignments) {
-              std::get<2>(assignment).push_back(term);
-              new_assignments.push_back(assignment);
+    private:
+      // Keep a separate renaming for every occurrence, even in a recursive rule.
+      void _bind(const Problem &problem, const tf::Expr &atom) {
+        const auto &predicate = problem.predicate_of(atom);
+        const auto &arguments = arguments_of(atom);
+        auto &binding = _bindings.emplace_back(&predicate, Substitutions{}).second;
+        for(std::size_t i = 0; i < arguments.size(); ++i) {
+          if(arguments[i]->is_constant()) {
+            binding.emplace(arguments[i], predicate.parameters()[i]);
+            if(predicate.parameter_buckets()[i] == data_bucket) {
+              _data_variables.insert(arguments[i]);
             }
           }
         }
-        assignments = new_assignments;
       }
 
-      for(auto &assignment: assignments) {
-        std::map<hcvc::Expr, hcvc::Expr> substitue_map;
-        for(unsigned long i = 0, lengthi = _pattern._index_parameters.size()
-                                           + _pattern._data_parameters.size()
-                                           + _pattern._integer_parameters.size(); i < lengthi; i++) {
-          if(i < _pattern._index_parameters.size()) {
-            substitue_map[_pattern._index_parameters[i]] = std::get<0>(assignment)[i];
-          } else if(i < _pattern._index_parameters.size() + _pattern._data_parameters.size()) {
-            auto j = i - _pattern._index_parameters.size();
-            substitue_map[_pattern._data_parameters[j]] = std::get<1>(assignment)[j];
-          } else {
-            auto j = i - _pattern._index_parameters.size() - _pattern._data_parameters.size();
-            substitue_map[_pattern._integer_parameters[j]] = std::get<2>(assignment)[j];
+      // Suppress i' = i + c when both variables occupy the same predicate position.
+      bool _is_increment(const tf::Expr &target, const tf::Expr &expression) const {
+        auto sum = std::dynamic_pointer_cast<tf::OpAppExpr>(expression);
+        if(!target->is_constant() || !sum || sum->$operator() != target->context().Int.operators.add.get() ||
+           sum->arguments().size() != 2) {
+          return false;
+        }
+        auto left = sum->arguments()[0], right = sum->arguments()[1];
+        if(left->is_literal()) {
+          std::swap(left, right);
+        }
+        if(!left->is_constant() || !right->is_literal()) {
+          return false;
+        }
+        if(left == target) {
+          return true;
+        }
+        for(const auto &[predicate, binding]: _bindings) {
+          auto next = binding.find(target);
+          if(next == binding.end()) {
+            continue;
+          }
+          for(const auto &[other, previous]: _bindings) {
+            auto current = previous.find(left);
+            if(other == predicate && current != previous.end() && current->second == next->second) {
+              return true;
+            }
           }
         }
-        auto f = hcvc::substitute(_pattern._formula, substitue_map);
-        auto attribute = attribute_manager().get_attribute(predicate(), f);
-        _attributes.insert(attribute);
+        return false;
       }
 
-      _bound++;
-    }
+      bool _is_bound(const tf::Expr &term) const {
+        return std::find(_bound.begin(), _bound.end(), term) != _bound.end();
+      }
 
-  private:
-    TermPattern _pattern;
-    std::vector<hcvc::Expr> _index_terms;
-    std::vector<hcvc::Expr> _data_terms;
-    std::set<long> _values;
+      tf::Expr _pattern(const tf::Expr &term, TermPattern &pattern) const {
+        auto &context = term->context();
+        if(term->is_literal()) {
+          return term;
+        }
+        if(!term->sort()->is_int()) {
+          return nullptr;
+        }
+        if(term->is_constant()) {
+          // A bound loop index is a placeholder too. Substituting zero here
+          // would turn comparisons involving the index into constant tests.
+          return pattern.parameter(context, _data_variables.count(term));
+        }
+        auto operation = std::dynamic_pointer_cast<tf::OpAppExpr>(term);
+        if(!operation) {
+          return nullptr;
+        }
+        if(operation->$operator() == context.Array.operators.select.get()) {
+          return pattern.parameter(context, true);
+        }
+        Terms arguments;
+        for(const auto &argument: operation->arguments()) {
+          auto translated = _pattern(argument, pattern);
+          if(!translated) {
+            return nullptr;
+          }
+          arguments.push_back(translated);
+        }
+        return context.apply(*operation->$operator(), std::move(arguments));
+      }
 
-    long _bound;
-  };
+      void _add_pattern(const tf::OpAppExpr &operation) {
+        auto &context = operation.context();
+        const auto &args = operation.arguments();
+        TermPattern pattern;
+        if(operation.$operator() == context.Array.operators.store.get()) {
+          if(!args[2]->sort()->is_int()) {
+            return;
+          }
+          auto data = pattern.parameter(context, true);
+          if(auto value = _pattern(args[2], pattern)) {
+            pattern.formula = context.eq(data, value);
+          }
+        } else if(is_comparison(operation.$operator()->name()) && args.front()->sort()->is_int()) {
+          Terms arguments;
+          for(const auto &argument: args) {
+            auto translated = _pattern(argument, pattern);
+            if(!translated) {
+              return;
+            }
+            arguments.push_back(translated);
+          }
+          pattern.formula = context.apply(*operation.$operator(), std::move(arguments));
+        }
+        if(pattern.formula) {
+          patterns.push_back(std::move(pattern));
+        }
+      }
+
+      void _add_index(const tf::Expr &index) {
+        if(index->is_constant() || !index->sort()->is_int()) {
+          return;
+        }
+        auto &context = index->context();
+        if(context.free_variables(index).empty()) {
+          _indices.emplace_back(nullptr, index);
+          return;
+        }
+        for(const auto &[predicate, binding]: _bindings) {
+          auto term = context.substitute_free_constants(index, binding);
+          if(term != index) {
+            _indices.emplace_back(predicate, term);
+          }
+        }
+      }
+
+      void _add_property(const tf::OpAppExpr &first, const tf::OpAppExpr &second) {
+        const auto &a = first.arguments(), &b = second.arguments();
+        if(_is_bound(a[1]) && _is_bound(b[1])) {
+          return;
+        }
+        auto &context = first.context();
+        for(const auto &[predicate, binding]: _bindings) {
+          if(!binding.count(a[0]) || !binding.count(b[0])) {
+            continue;
+          }
+          _properties[predicate].push_back({_bound, binding.at(a[0]), context.substitute_free_constants(a[1], binding),
+                                           binding.at(b[0]), context.substitute_free_constants(b[1], binding)});
+        }
+      }
+
+      void _visit(const tf::Expr &term) {
+        if(auto literal = std::dynamic_pointer_cast<tf::Literal>(term)) {
+          if(literal->is_int()) {
+            auto text = std::static_pointer_cast<tf::IntValue>(literal->value())->value();
+            long value;
+            auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
+            if(parsed.ec == std::errc{} && value < std::numeric_limits<long>::max()) {
+              _max_literal = std::max(_max_literal, value);
+            }
+          }
+          return;
+        }
+        if(auto quantified = std::dynamic_pointer_cast<tf::QuantifiedExpr>(term)) {
+          auto scope = _bound.size();
+          auto accesses = _accesses.size();
+          Substitutions fresh;
+          for(const auto &variable: quantified->variables()) {
+            _bound.push_back(term->context().fresh_constant("!bound", variable->sort()));
+            fresh.emplace(variable, _bound.back());
+          }
+          _visit(term->context().substitute_free_constants(quantified->formula(), std::move(fresh)));
+          _accesses.resize(accesses);
+          _bound.resize(scope);
+          return;
+        }
+        auto operation = std::dynamic_pointer_cast<tf::OpAppExpr>(term);
+        if(!operation) {
+          return;
+        }
+        const auto &args = operation->arguments();
+        const auto &name = operation->$operator()->name();
+        if(name == "=" && args.size() == 2 && (_is_increment(args[0], args[1]) || _is_increment(args[1], args[0]))) {
+          return;
+        }
+
+        auto start = _accesses.size();
+        for(const auto &argument: args) {
+          _visit(argument);
+        }
+        if(name == "select" || name == "store") {
+          _add_index(args[1]);
+        }
+        if(!_bound.empty() && get_options().ice.learner.attr_from_spec) {
+          if(name == "select") {
+            _accesses.push_back(operation);
+          } else if(is_comparison(name) && _accesses.size() >= start + 2) {
+            _add_property(*_accesses[start], *_accesses[start + 1]);
+            _accesses.resize(start);
+          }
+        }
+        if(get_options().ice.learner.attr_from_program) {
+          _add_pattern(*operation);
+        }
+      }
+
+      std::vector<std::pair<const Predicate *, Substitutions>> _bindings;
+      std::set<tf::Expr> _data_variables;
+      long _max_literal = 0;
+      Terms _bound;
+      std::vector<std::shared_ptr<tf::OpAppExpr>> _accesses;
+      std::vector<std::pair<const Predicate *, tf::Expr>> _indices;
+      std::map<const Predicate *, std::vector<PropertyAccess>> _properties;
+    };
+
+    //*-- PatternEnumerator
+    class PatternEnumerator: public Enumerator {
+    public:
+      PatternEnumerator(TermPattern pattern, const Predicate *predicate, const EnumerationTerms &terms,
+                        AttributeManager &attribute_manager, tf::Context &context)
+          : Enumerator(predicate, {}, attribute_manager, context),
+            _pattern(std::move(pattern)),
+            _indices(terms.indices()),
+            _data(terms.data()) {}
+
+      //*- properties
+
+      bool has_terminated() const override {
+        return _has_terminated;
+      }
+
+      bool is_finite() const override {
+        return true;
+      }
+
+      bool is_incremental() const override {
+        return false;
+      }
+
+      //*- methods
+
+      void enumerate() override {
+        Substitutions assignment;
+        _instantiate(_pattern.indices.size() + _pattern.data.size(), assignment);
+        _has_terminated = true;
+      }
+
+    private:
+      // Traverse the product in the original order, without materializing every assignment.
+      void _instantiate(std::size_t count, Substitutions &assignment) {
+        if(count == 0) {
+          auto formula = context().substitute_free_constants(_pattern.formula, assignment);
+          _attributes.insert(attribute_manager().get_attribute(predicate(), formula));
+          return;
+        }
+        auto i = count - 1;
+        bool data = i >= _pattern.indices.size();
+        const auto &variable = data ? _pattern.data[i - _pattern.indices.size()] : _pattern.indices[i];
+        for(const auto &term: data ? _data : _indices) {
+          assignment[variable] = term;
+          _instantiate(i, assignment);
+        }
+      }
+
+      TermPattern _pattern;
+      Terms _indices, _data;
+      bool _has_terminated = false;
+    };
+
+  }
 
   //*-- NewAttributeSynthesizer
   NewAttributeSynthesizer::~NewAttributeSynthesizer() = default;
 
-  void NewAttributeSynthesizer::set_predicate(const std::set<const hcvc::Predicate *> &predicates) {
+  void NewAttributeSynthesizer::set_predicate(const std::set<const Predicate *> &predicates) {
     _predicates = predicates;
   }
 
   void NewAttributeSynthesizer::setup(const LearningViews &views) {
-    ProgramTermAnalyzer pta;
-    // This has to be performed anyway at least to obtain constants in the program
-    pta.analyze(get_outputs().clauses, get_outputs().buckets);
-
-    // set the array size bound to the max integer constant in the program + 1
-    if(!pta._integer_values.empty()) {
-      auto max = *pta._integer_values.rbegin();
-      if(max > get_bounds()._max_array_value) {
-        get_bounds()._max_array_value = max + 1;
-      }
-    }
-
+    ProgramTermAnalyzer analyzer;
+    analyzer.analyze(_quantifier_manager.problem());
     for(auto predicate: _predicates) {
       const auto &view = views.at(predicate);
-      if(get_options().ice.learner.attr_from_spec) {
-        PropertyAttributeAnalyzer analyzer(_quantifier_manager, attribute_manager());
-        auto attrs = analyzer.analyze(get_outputs().clauses, predicate, view);
-        _init_index_attributes[predicate].insert(attrs.begin(), attrs.end());
-      }
-
-      std::vector<hcvc::Expr> indexes;
-      for(const auto &term: pta._potential_index_terms) {
-        if(auto projected = project_term(view, term)) {
-          indexes.push_back(*projected);
-        }
-      }
-
-      EnumerationTerms terms(view, context(), std::move(indexes));
+      analyzer.add_properties(predicate, view, _quantifier_manager, attribute_manager(),
+                              _init_index_attributes[predicate]);
+      EnumerationTerms terms(view, context(), analyzer.indices(predicate, view));
       terms.create_enumerators(predicate, attribute_manager(), context(), _index_enumerators[predicate],
                                _data_enumerators[predicate]);
-      if(get_options().ice.learner.attr_from_program) {
-        for(auto &pattern: pta._attribute_pattern) {
-          if((!pattern._index_parameters.empty() && terms.indices().empty()) ||
-             (!pattern._data_parameters.empty() && terms.data().empty())) {
-            continue;
-          }
-          _index_enumerators[predicate].emplace_back(
-              new PatternEnumerator(pattern, predicate, terms.indices(), terms.data(), pta._integer_values,
-                                    attribute_manager(), context()));
+      for(const auto &pattern: analyzer.patterns) {
+        if((!pattern.indices.empty() && terms.indices().empty()) || (!pattern.data.empty() && terms.data().empty())) {
+          continue;
         }
+        _index_enumerators[predicate].emplace_back(
+            new PatternEnumerator(pattern, predicate, terms, attribute_manager(), context()));
       }
     }
     generate_attributes();
   }
 
   std::pair<std::set<const Attribute *>, std::set<const Attribute *>>
-  NewAttributeSynthesizer::attributes(const hcvc::Predicate *predicate) const {
-    std::pair<std::set<const Attribute *>, std::set<const Attribute *>> res;
-    if(_init_index_attributes.count(predicate) > 0) {
-      res.first.insert(_init_index_attributes.at(predicate).begin(), _init_index_attributes.at(predicate).end());
-    }
-    if(_init_data_attributes.count(predicate) > 0) {
-      res.second.insert(_init_data_attributes.at(predicate).begin(), _init_data_attributes.at(predicate).end());
-    }
+  NewAttributeSynthesizer::attributes(const Predicate *predicate) const {
+    std::pair<std::set<const Attribute *>, std::set<const Attribute *>> result;
+    result.first = _init_index_attributes.at(predicate);
     for(const auto &enumerator: _index_enumerators.at(predicate)) {
-      res.first.insert(enumerator->attributes().begin(), enumerator->attributes().end());
+      result.first.insert(enumerator->attributes().begin(), enumerator->attributes().end());
     }
     for(const auto &enumerator: _data_enumerators.at(predicate)) {
-      res.second.insert(enumerator->attributes().begin(), enumerator->attributes().end());
+      result.second.insert(enumerator->attributes().begin(), enumerator->attributes().end());
     }
-    return res;
+    return result;
   }
 
   bool NewAttributeSynthesizer::generate_attributes() {

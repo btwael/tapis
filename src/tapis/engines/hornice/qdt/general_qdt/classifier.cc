@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <deque>
+#include <iostream>
 #include <list>
 #include <utility>
 #include "rope.hh"
@@ -27,22 +28,22 @@ namespace tapis::HornICE::qdt::GeneralQDT {
 
     //*- methods
 
-    hcvc::Expr to_formula(hcvc::Context &context) const {
+    termface::core::Expr to_formula(termface::core::Context &context) const {
       if(label == Classification::positive) {
-        return context.get_true();
+        return context.Bool.True();
       } else if(label == Classification::negative) {
-        return context.get_false();
+        return context.Bool.False();
       }
-      return (attribute->constraint() && left->to_formula(context)) ||
-             (!attribute->constraint() && right->to_formula(context));
+      auto test = attribute->constraint();
+      return context.Or(context.And(test, left->to_formula(context)),
+                        context.And(context.Not(test), right->to_formula(context)));
     }
   };
 
   //*-- Classifier
-  Classifier::Classifier(const hcvc::ClauseSet &clause_set,
-                         std::set<const hcvc::Predicate *> predicates,
+  Classifier::Classifier(std::set<const Predicate *> predicates,
                          QuantifierManager &quantifier_manager)
-      : qdt::Classifier(clause_set, std::move(predicates), quantifier_manager) {}
+      : qdt::Classifier(std::move(predicates), quantifier_manager) {}
 
   Classifier::~Classifier() = default;
 
@@ -54,7 +55,7 @@ namespace tapis::HornICE::qdt::GeneralQDT {
     _attr_synthesizer->setup(views);
   }
 
-  std::optional<std::unordered_map<const hcvc::Predicate *, hcvc::Expr>>
+  std::optional<std::unordered_map<const Predicate *, termface::core::Expr>>
   Classifier::classify(DatapointSet &sample) {
     do {
       // Roll back both the attribute equalities and any tree decisions on exit.
@@ -91,9 +92,9 @@ namespace tapis::HornICE::qdt::GeneralQDT {
     return equalities.empty() || working_set.add_equalities(equalities);
   }
 
-  std::optional<std::unordered_map<const hcvc::Predicate *, hcvc::Expr>>
+  std::optional<std::unordered_map<const Predicate *, termface::core::Expr>>
   Classifier::learn(DatapointSet &working_set) {
-    std::map<const hcvc::Predicate *, DTNode> roots;
+    std::map<const Predicate *, DTNode> roots;
     std::deque<DTNode *> leaves;
     for(auto predicate: predicates()) {
       auto &root = roots[predicate];
@@ -172,14 +173,19 @@ namespace tapis::HornICE::qdt::GeneralQDT {
       leaves.push_back(leaf->right.get());
     }
 
-    std::unordered_map<const hcvc::Predicate *, hcvc::Expr> solution;
+    std::unordered_map<const Predicate *, termface::core::Expr> solution;
 #ifndef NDEBUG
     std::cout << "Classifier.learn!" << "\n";
 #endif
+    auto &context = quantifier_manager().context();
+    using Rule = termface::core::Simplification;
     for(const auto &[predicate, root]: roots) {
-      solution.emplace(predicate, root.to_formula(quantifier_manager().context()));
+      // Remove true and false leaves before lifting and instantiating the tree.
+      auto formula = context.simplify(root.to_formula(context), {Rule::neutral_elements, Rule::absorbing_elements,
+                                                               Rule::associative_flatten});
+      solution.emplace(predicate, formula);
 #ifndef NDEBUG
-      std::cout << "    -" << predicate->name() << ": " << solution.at(predicate) << "\n";
+      std::cout << "    -" << predicate->name() << ": " << context.to_string(formula) << "\n";
 #endif
     }
     return solution;

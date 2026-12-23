@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2023 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
@@ -11,7 +11,7 @@ namespace tapis {
   //*-- HornICEQDT
   class HornICEQDT: public Engine {
   public:
-    HornICEQDT(hcvc::Module *module, hcvc::ClauseSet &clauses);
+    explicit HornICEQDT(const Problem &problem);
 
     ~HornICEQDT() override;
 

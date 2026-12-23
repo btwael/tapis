@@ -4,30 +4,35 @@
 
 #include "tapis/engines/attributes/enumerator.hh"
 
-#include <iostream>
-#include <stack>
-#include <stdexcept>
 #include <utility>
-#include "termface/solvers/z3/solver.hh"
-#include "hcvc/logic/termface.hh"
-#include "tapis/engines/outputs.hh"
 
 namespace tapis::HornICE::qdt {
 
   //*-- Enumerator
-  Enumerator::Enumerator(const hcvc::Predicate *predicate, const std::vector<hcvc::Expr> &terms,
-                         AttributeManager &attribute_manager, hcvc::Context &context)
-      : _predicate(predicate),
-        _terms(terms),
+  Enumerator::Enumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
+                         AttributeManager &attribute_manager, tf::Context &context)
+      : _context(context),
+        _predicate(predicate),
         _attribute_manager(attribute_manager),
-        _context(context) {}
+        _terms(terms) {}
 
   Enumerator::~Enumerator() = default;
 
+  void Enumerator::enumerate_bounds(const std::list<tf::Expr> &bases, long bound) {
+    auto upper = context().Int.value(std::to_string(bound))->expr();
+    auto lower = context().Int.value(std::to_string(-bound))->expr();
+    for(const auto &base: bases) {
+      if(bound != 0) {
+        _attributes.insert(attribute_manager().get_attribute(predicate(), context().le(base, lower)));
+      }
+      _attributes.insert(attribute_manager().get_attribute(predicate(), context().le(base, upper)));
+    }
+  }
+
   //*-- EmptyEnumerator
-  EmptyEnumerator::EmptyEnumerator(const hcvc::Predicate *predicate,
-                                   const std::vector<hcvc::Expr> &terms,
-                                   AttributeManager &attribute_manager, hcvc::Context &context)
+  EmptyEnumerator::EmptyEnumerator(const Predicate *predicate,
+                                   const std::vector<tf::Expr> &terms,
+                                   AttributeManager &attribute_manager, tf::Context &context)
       : Enumerator(predicate, terms, attribute_manager, context) {}
 
   EmptyEnumerator::~EmptyEnumerator() = default;
@@ -47,9 +52,9 @@ namespace tapis::HornICE::qdt {
   void EmptyEnumerator::enumerate() {}
 
   //*-- BooleanEnumerator
-  BooleanEnumerator::BooleanEnumerator(const hcvc::Predicate *predicate,
-                                       const std::vector<hcvc::Expr> &terms,
-                                       AttributeManager &attribute_manager, hcvc::Context &context)
+  BooleanEnumerator::BooleanEnumerator(const Predicate *predicate,
+                                       const std::vector<tf::Expr> &terms,
+                                       AttributeManager &attribute_manager, tf::Context &context)
       : Enumerator(predicate, terms, attribute_manager, context),
         _has_terminated(false) {
     // assumes that all variables are of boolean sort.
@@ -71,17 +76,17 @@ namespace tapis::HornICE::qdt {
 
   void BooleanEnumerator::enumerate() {
     _has_terminated = true;
-    for(const auto &symbol: this->terms()) {
-      auto attribute = this->attribute_manager().get_attribute(this->predicate(), symbol);
+    for(const auto &symbol: terms()) {
+      auto attribute = attribute_manager().get_attribute(predicate(), symbol);
       _attributes.insert(attribute);
     }
   }
 
   //*-- EqualityEnumerator
-  EqualityEnumerator::EqualityEnumerator(const hcvc::Predicate *predicate,
-                                         const std::vector<hcvc::Expr> &terms,
-                                         tapis::HornICE::qdt::AttributeManager &attribute_manager,
-                                         hcvc::Context &context)
+  EqualityEnumerator::EqualityEnumerator(const Predicate *predicate,
+                                         const std::vector<tf::Expr> &terms,
+                                         AttributeManager &attribute_manager,
+                                         tf::Context &context)
       : Enumerator(predicate, terms, attribute_manager, context),
         _has_terminated(false) {}
 
@@ -101,21 +106,21 @@ namespace tapis::HornICE::qdt {
 
   void EqualityEnumerator::enumerate() {
     _has_terminated = true;
-    for(unsigned long i = 0, lengthi = this->terms().size() - 1; i < lengthi; i++) {
-      auto symboli = this->terms()[i];
-      for(unsigned long j = i + 1, lengthj = this->terms().size(); j < lengthj; j++) {
-        auto symbolj = this->terms()[j];
-        auto attribute = this->attribute_manager().get_attribute(this->predicate(), symboli == symbolj);
+    for(std::size_t i = 0; i + 1 < terms().size(); ++i) {
+      const auto &symboli = terms()[i];
+      for(std::size_t j = i + 1; j < terms().size(); ++j) {
+        const auto &symbolj = terms()[j];
+        auto attribute = attribute_manager().get_attribute(predicate(), context().eq(symboli, symbolj));
         _attributes.insert(attribute);
       }
     }
   }
 
   //*-- UpperBoundEnumerator
-  UpperBoundEnumerator::UpperBoundEnumerator(const hcvc::Predicate *predicate,
-                                             const std::vector<hcvc::Expr> &terms,
-                                             tapis::HornICE::qdt::AttributeManager &attribute_manager,
-                                             hcvc::Context &context)
+  UpperBoundEnumerator::UpperBoundEnumerator(const Predicate *predicate,
+                                             const std::vector<tf::Expr> &terms,
+                                             AttributeManager &attribute_manager,
+                                             tf::Context &context)
       : Enumerator(predicate, terms, attribute_manager, context),
         _has_terminated(false) {}
 
@@ -135,25 +140,23 @@ namespace tapis::HornICE::qdt {
 
   void UpperBoundEnumerator::enumerate() {
     _has_terminated = true;
-    if(this->terms().size() > 0) {
-      for(unsigned long i = 0, lengthi = this->terms().size() - 1; i < lengthi; i++) {
-        auto symboli = this->terms()[i];
-        for(unsigned long j = i + 1, lengthj = this->terms().size(); j < lengthj; j++) {
-          auto symbolj = this->terms()[j];
-          auto attribute1 = this->attribute_manager().get_attribute(this->predicate(), symboli <= symbolj);
-          auto attribute2 = this->attribute_manager().get_attribute(this->predicate(), symbolj <= symboli);
-          _attributes.insert(attribute1);
-          _attributes.insert(attribute2);
-        }
+    for(std::size_t i = 0; i + 1 < terms().size(); ++i) {
+      const auto &symboli = terms()[i];
+      for(std::size_t j = i + 1; j < terms().size(); ++j) {
+        const auto &symbolj = terms()[j];
+        auto attribute1 = attribute_manager().get_attribute(predicate(), context().le(symboli, symbolj));
+        auto attribute2 = attribute_manager().get_attribute(predicate(), context().le(symbolj, symboli));
+        _attributes.insert(attribute1);
+        _attributes.insert(attribute2);
       }
     }
   }
 
   //*-- StrictUpperBoundEnumerator
-  StrictUpperBoundEnumerator::StrictUpperBoundEnumerator(const hcvc::Predicate *predicate,
-                                                         const std::vector<hcvc::Expr> &terms,
-                                                         tapis::HornICE::qdt::AttributeManager &attribute_manager,
-                                                         hcvc::Context &context)
+  StrictUpperBoundEnumerator::StrictUpperBoundEnumerator(const Predicate *predicate,
+                                                         const std::vector<tf::Expr> &terms,
+                                                         AttributeManager &attribute_manager,
+                                                         tf::Context &context)
       : Enumerator(predicate, terms, attribute_manager, context),
         _has_terminated(false) {}
 
@@ -173,14 +176,12 @@ namespace tapis::HornICE::qdt {
 
   void StrictUpperBoundEnumerator::enumerate() {
     _has_terminated = true;
-    for(unsigned long i = 0, lengthi = this->terms().size() - 1; i < lengthi; i++) {
-      auto symboli = this->terms()[i];
-      for(unsigned long j = i + 1, lengthj = this->terms().size(); j < lengthj; j++) {
-        auto symbolj = this->terms()[j];
-        auto attribute1 = this->attribute_manager().get_attribute(this->predicate(),
-                                                                  this->context().apply("<", {symboli, symbolj}));
-        auto attribute2 = this->attribute_manager().get_attribute(this->predicate(),
-                                                                  this->context().apply("<", {symbolj, symboli}));
+    for(std::size_t i = 0; i + 1 < terms().size(); ++i) {
+      const auto &symboli = terms()[i];
+      for(std::size_t j = i + 1; j < terms().size(); ++j) {
+        const auto &symbolj = terms()[j];
+        auto attribute1 = attribute_manager().get_attribute(predicate(), context().lt(symboli, symbolj));
+        auto attribute2 = attribute_manager().get_attribute(predicate(), context().lt(symbolj, symboli));
         _attributes.insert(attribute1);
         _attributes.insert(attribute2);
       }
@@ -188,10 +189,10 @@ namespace tapis::HornICE::qdt {
   }
 
   //*-- IntervalEnumerator
-  IntervalEnumerator::IntervalEnumerator(const hcvc::Predicate *predicate,
-                                         const std::vector<hcvc::Expr> &terms,
-                                         tapis::HornICE::qdt::AttributeManager &attribute_manager,
-                                         hcvc::Context &context)
+  IntervalEnumerator::IntervalEnumerator(const Predicate *predicate,
+                                         const std::vector<tf::Expr> &terms,
+                                         AttributeManager &attribute_manager,
+                                         tf::Context &context)
       : Enumerator(predicate, terms, attribute_manager, context),
         _has_started(false),
         _bound(0) {}
@@ -213,31 +214,19 @@ namespace tapis::HornICE::qdt {
   void IntervalEnumerator::enumerate() {
     if(!_has_started) {
       _has_started = true;
-      for(const auto &symbol: this->terms()) {
+      for(const auto &symbol: terms()) {
         _bases.push_back(symbol);
-        _bases.push_back(-symbol);
+        _bases.push_back(context().neg(symbol));
       }
     }
-    auto k = _bound++;
-    for(auto &base: _bases) {
-      if(k != 0) {
-        auto attribute = attribute_manager().get_attribute(this->predicate(), base <= hcvc::IntegerLiteral::get(
-            std::to_string(-k), base->type(), this->context()));
-        _attributes.insert(attribute);
-      }
-      auto attribute = attribute_manager().get_attribute(this->predicate(), base <=
-                                                                            hcvc::IntegerLiteral::get(std::to_string(k),
-                                                                                                      base->type(),
-                                                                                                      this->context()));
-      _attributes.insert(attribute);
-    }
+    enumerate_bounds(_bases, _bound++);
   }
 
   //*-- DifferenceBoundEnumerator
-  DifferenceBoundEnumerator::DifferenceBoundEnumerator(const hcvc::Predicate *predicate,
-                                                       const std::vector<hcvc::Expr> &terms,
-                                                       tapis::HornICE::qdt::AttributeManager &attribute_manager,
-                                                       hcvc::Context &context)
+  DifferenceBoundEnumerator::DifferenceBoundEnumerator(const Predicate *predicate,
+                                                       const std::vector<tf::Expr> &terms,
+                                                       AttributeManager &attribute_manager,
+                                                       tf::Context &context)
       : Enumerator(predicate, terms, attribute_manager, context),
         _has_started(false),
         _bound(0) {}
@@ -259,35 +248,23 @@ namespace tapis::HornICE::qdt {
   void DifferenceBoundEnumerator::enumerate() {
     if(!_has_started) {
       _has_started = true;
-      for(unsigned long i = 0, lengthi = this->terms().size() - 1; i < lengthi; i++) {
-        auto symboli = this->terms()[i];
-        for(unsigned long j = i + 1, lengthj = this->terms().size(); j < lengthj; j++) {
-          auto symbolj = this->terms()[j];
-          _bases.push_back(symboli - symbolj);
-          _bases.push_back(symbolj - symboli);
+      for(std::size_t i = 0; i + 1 < terms().size(); ++i) {
+        const auto &symboli = terms()[i];
+        for(std::size_t j = i + 1; j < terms().size(); ++j) {
+          const auto &symbolj = terms()[j];
+          _bases.push_back(context().sub(symboli, symbolj));
+          _bases.push_back(context().sub(symbolj, symboli));
         }
       }
     }
-    auto k = _bound++;
-    for(auto &base: _bases) {
-      if(k != 0) {
-        auto attribute = attribute_manager().get_attribute(this->predicate(), base <= hcvc::IntegerLiteral::get(
-            std::to_string(-k), base->type(), this->context()));
-        _attributes.insert(attribute);
-      }
-      auto attribute = attribute_manager().get_attribute(this->predicate(), base <=
-                                                                            hcvc::IntegerLiteral::get(std::to_string(k),
-                                                                                                      base->type(),
-                                                                                                      this->context()));
-      _attributes.insert(attribute);
-    }
+    enumerate_bounds(_bases, _bound++);
   }
 
   //*-- OctagonEnumerator
-  OctagonEnumerator::OctagonEnumerator(const hcvc::Predicate *predicate,
-                                       const std::vector<hcvc::Expr> &terms,
-                                       tapis::HornICE::qdt::AttributeManager &attribute_manager,
-                                       hcvc::Context &context)
+  OctagonEnumerator::OctagonEnumerator(const Predicate *predicate,
+                                       const std::vector<tf::Expr> &terms,
+                                       AttributeManager &attribute_manager,
+                                       tf::Context &context)
       : Enumerator(predicate, terms, attribute_manager, context),
         _has_started(false),
         _bound(0) {}
@@ -309,43 +286,29 @@ namespace tapis::HornICE::qdt {
   void OctagonEnumerator::enumerate() {
     if(!_has_started) {
       _has_started = true;
-      if(this->terms().size() >= 1) {
-        for(unsigned long i = 0, lengthi = this->terms().size() - 1; i < lengthi; i++) {
-          auto symboli = this->terms()[i];
-          for(unsigned long j = i + 1, lengthj = this->terms().size(); j < lengthj; j++) {
-            auto symbolj = this->terms()[j];
-            _bases.push_back(symboli + symbolj);
-            _bases.push_back(symboli + (-symbolj));
-            _bases.push_back((-symboli) + symbolj);
-            _bases.push_back((-symboli) + (-symbolj));
+      for(std::size_t i = 0; i + 1 < terms().size(); ++i) {
+        const auto &symboli = terms()[i];
+        for(std::size_t j = i + 1; j < terms().size(); ++j) {
+          const auto &symbolj = terms()[j];
+          for(const auto &x: {symboli, context().neg(symboli)}) {
+            for(const auto &y: {symbolj, context().neg(symbolj)}) {
+              _bases.push_back(context().add(x, y));
+            }
           }
         }
       }
     }
-    auto k = _bound++;
-    for(auto &base: _bases) {
-      if(k != 0) {
-        auto attribute = attribute_manager().get_attribute(this->predicate(), base <= hcvc::IntegerLiteral::get(
-            std::to_string(-k), base->type(), this->context()));
-        _attributes.insert(attribute);
-      }
-      auto attribute = attribute_manager().get_attribute(this->predicate(), base <=
-                                                                            hcvc::IntegerLiteral::get(std::to_string(k),
-                                                                                                      base->type(),
-                                                                                                      this->context()));
-      _attributes.insert(attribute);
-    }
+    enumerate_bounds(_bases, _bound++);
   }
 
   //*-- OctahedronEnumerator
-  OctahedronEnumerator::OctahedronEnumerator(const hcvc::Predicate *predicate,
-                                             const std::vector<hcvc::Expr> &terms,
-                                             unsigned long n,
-                                             tapis::HornICE::qdt::AttributeManager &attribute_manager,
-                                             hcvc::Context &context)
+  OctahedronEnumerator::OctahedronEnumerator(const Predicate *predicate,
+                                             const std::vector<tf::Expr> &terms,
+                                             AttributeManager &attribute_manager,
+                                             tf::Context &context)
       : Enumerator(predicate, terms, attribute_manager, context),
         _has_started(false),
-        _bound(0), _n(n) {}
+        _bound(0) {}
 
   OctahedronEnumerator::~OctahedronEnumerator() = default;
 
@@ -364,61 +327,40 @@ namespace tapis::HornICE::qdt {
   void OctahedronEnumerator::enumerate() {
     if(!_has_started) {
       _has_started = true;
-      for(unsigned long i = 0, lengthi = this->terms().size() - 2; i < lengthi; i++) {
-        auto symboli = this->terms()[i];
-        for(unsigned long j = i + 1, lengthj = this->terms().size() - 1; j < lengthj; j++) {
-          auto symbolj = this->terms()[j];
-          for(unsigned long k = j + 1, lengthk = this->terms().size(); k < lengthk; k++) {
-            auto symbolk = this->terms()[k];
-            _bases.push_back(symboli + symbolj);
-            _bases.push_back(symboli + (-symbolj));
-            _bases.push_back((-symboli) + symbolj);
-            _bases.push_back((-symboli) + (-symbolj));
-
-            _bases.push_back(symboli + symbolk);
-            _bases.push_back(symboli + (-symbolk));
-            _bases.push_back((-symboli) + symbolk);
-            _bases.push_back((-symboli) + (-symbolk));
-
-            _bases.push_back(symbolj + symbolk);
-            _bases.push_back(symbolj + (-symbolk));
-            _bases.push_back((-symbolj) + symbolk);
-            _bases.push_back((-symbolj) + (-symbolk));
-
-            _bases.push_back(symboli + symbolj + symbolk);
-            _bases.push_back(symboli + symbolj + (-symbolk));
-            _bases.push_back(symboli + (-symbolj) + symbolk);
-            _bases.push_back(symboli + (-symbolj) + (-symbolk));
-            _bases.push_back((-symboli) + symbolj + symbolk);
-            _bases.push_back((-symboli) + symbolj + (-symbolk));
-            _bases.push_back((-symboli) + (-symbolj) + symbolk);
-            _bases.push_back((-symboli) + (-symbolj) + (-symbolk));
+      for(std::size_t i = 0; i + 2 < terms().size(); ++i) {
+        const auto &symboli = terms()[i];
+        for(std::size_t j = i + 1; j + 1 < terms().size(); ++j) {
+          const auto &symbolj = terms()[j];
+          for(std::size_t k = j + 1; k < terms().size(); ++k) {
+            const auto &symbolk = terms()[k];
+            for(const auto &[first, second]: {std::pair{symboli, symbolj}, std::pair{symboli, symbolk},
+                                              std::pair{symbolj, symbolk}}) {
+              for(const auto &x: {first, context().neg(first)}) {
+                for(const auto &y: {second, context().neg(second)}) {
+                  _bases.push_back(context().add(x, y));
+                }
+              }
+            }
+            for(const auto &x: {symboli, context().neg(symboli)}) {
+              for(const auto &y: {symbolj, context().neg(symbolj)}) {
+                for(const auto &z: {symbolk, context().neg(symbolk)}) {
+                  _bases.push_back(context().add({x, y, z}));
+                }
+              }
+            }
           }
         }
       }
     }
-    auto k = _bound++;
-    for(auto &base: _bases) {
-      if(k != 0) {
-        auto attribute = attribute_manager().get_attribute(this->predicate(), base <= hcvc::IntegerLiteral::get(
-            std::to_string(-k), base->type(), this->context()));
-        _attributes.insert(attribute);
-      }
-      auto attribute = attribute_manager().get_attribute(this->predicate(), base <=
-                                                                            hcvc::IntegerLiteral::get(std::to_string(k),
-                                                                                                      base->type(),
-                                                                                                      this->context()));
-      _attributes.insert(attribute);
-    }
+    enumerate_bounds(_bases, _bound++);
   }
 
   //*-- PolyhedraEnumerator
-  PolyhedraEnumerator::PolyhedraEnumerator(const hcvc::Predicate *predicate,
-                                           const std::vector<hcvc::Expr> &terms,
-                                           tapis::HornICE::qdt::AttributeManager &attribute_manager,
-                                           hcvc::Context &context)
+  PolyhedraEnumerator::PolyhedraEnumerator(const Predicate *predicate,
+                                           const std::vector<tf::Expr> &terms,
+                                           AttributeManager &attribute_manager,
+                                           tf::Context &context)
       : Enumerator(predicate, terms, attribute_manager, context),
-        _has_started(false),
         _bound(0) {}
 
   PolyhedraEnumerator::~PolyhedraEnumerator() = default;
@@ -436,60 +378,43 @@ namespace tapis::HornICE::qdt {
   }
 
   void PolyhedraEnumerator::enumerate() {
-    if(!_has_started) {
-      _has_started = true;
-    }
-    auto _k = _bound++;
+    auto bound = _bound++;
     _attributes.clear();
-    // make all possible combinations
-    std::list<std::vector<long>> combinations;
-    for(unsigned int i = 0; i <= this->terms().size(); i++) {
-      if(i == 0) {
-        for(long k = -_k; k <= _k; k++) {
-          combinations.emplace_back(std::vector<long>({(long) k}));
-          combinations.emplace_back(std::vector<long>({-((long) k)}));
-        }
-      } else {
-        std::list<std::vector<long>> new_combinations;
-        for(auto &combination: combinations) {
-          for(long k = -_k; k <= _k; k++) {
-            auto new_comb1 = combination;
-            new_comb1.push_back((long) k);
-            auto new_comb2 = combination;
-            new_comb2.push_back(-((long) k));
-            new_combinations.push_back(new_comb1);
-            new_combinations.push_back(new_comb2);
+    std::vector<std::pair<long, tf::Expr>> coefficients;
+    for(long k = bound; k > 0; --k) {
+      coefficients.emplace_back(-k, context().Int.value(std::to_string(-k))->expr());
+      coefficients.emplace_back(k, context().Int.value(std::to_string(k))->expr());
+    }
+    coefficients.emplace_back(0, context().Int.value("0")->expr());
+
+    // Enumerate the coefficient vectors in order, sharing each left side across all bounds.
+    std::vector<tf::Expr> products;
+    auto enumerate = [&](auto &self, long sum) -> void {
+      if(products.size() == terms().size()) {
+        if(sum != 0) {
+          auto left = context().add(products);
+          for(const auto &coefficient: coefficients) {
+            auto formula = context().le(left, coefficient.second);
+            _attributes.insert(attribute_manager().get_attribute(predicate(), formula));
           }
         }
-        combinations = new_combinations;
+        return;
       }
-    }
-
-    for(auto &combination: combinations) {
-      auto sum = combination[0];
-      auto term =
-          hcvc::IntegerLiteral::get(std::to_string(combination[0]), this->terms()[0]->type(), this->context()) *
-          this->terms()[0];
-      for(unsigned long i = 1; i < this->terms().size(); i++) {
-        sum += combination[i];
-        term = term +
-               hcvc::IntegerLiteral::get(std::to_string(combination[i]), this->terms()[i]->type(), this->context()) *
-               this->terms()[i];
+      const auto &term = terms()[products.size()];
+      for(const auto &[value, coefficient]: coefficients) {
+        products.push_back(context().mul(coefficient, term));
+        self(self, sum + value);
+        products.pop_back();
       }
-      if(sum == 0) {
-        continue;
-      }
-      auto attribute = attribute_manager().get_attribute(this->predicate(), term <= hcvc::IntegerLiteral::get(
-          std::to_string(combination[combination.size() - 1]), term->type(), this->context()));
-      _attributes.insert(attribute);
-    }
+    };
+    enumerate(enumerate, 0);
   }
 
   //*-- Kmod0Enumerator
-  Kmod0Enumerator::Kmod0Enumerator(const hcvc::Predicate *predicate,
-                                   const std::vector<hcvc::Expr> &terms,
-                                   tapis::HornICE::qdt::AttributeManager &attribute_manager,
-                                   hcvc::Context &context)
+  Kmod0Enumerator::Kmod0Enumerator(const Predicate *predicate,
+                                   const std::vector<tf::Expr> &terms,
+                                   AttributeManager &attribute_manager,
+                                   tf::Context &context)
       : Enumerator(predicate, terms, attribute_manager, context),
         _bound(1) {}
 
@@ -509,201 +434,17 @@ namespace tapis::HornICE::qdt {
 
   void Kmod0Enumerator::enumerate() {
     auto k = ++_bound;
-    auto zero = hcvc::IntegerLiteral::get("0", context().type_manager().int_type(), this->context());
-    for(auto &term: this->terms()) {
-      auto kv = hcvc::IntegerLiteral::get(std::to_string(k), term->type(), this->context());
-      auto f = context().apply("mod", {term, kv}) == zero;
-      auto attribute = attribute_manager().get_attribute(this->predicate(), f);
-      _attributes.insert(attribute);
-      /*
-      for(unsigned long c = 0; c < k; c++) {
-        auto cc = hcvc::IntegerLiteral::get(std::to_string(c), context().type_manager().int_type(), this->context());
-        auto f = context().apply("mod", {term, kv}) == cc;
-        auto attribute = attribute_manager().get_attribute(this->predicate(), f);
-        _attributes.insert(attribute);
-      }
-       */
+    auto zero = context().Int.value("0")->expr();
+    auto divisor = context().Int.value(std::to_string(k))->expr();
+    for(const auto &term: terms()) {
+      auto f = context().eq(context().mod(term, divisor), zero);
+      _attributes.insert(attribute_manager().get_attribute(predicate(), f));
     }
   }
 
-  //*-- PropertyAccessAnalyzer
-  PropertyAccessAnalyzer::PropertyAccessAnalyzer() : _look_accesses(false) {
-    _stack.emplace(std::vector<hcvc::Expr>());
-  }
-
-  std::vector<std::pair<std::vector<hcvc::Expr>, std::vector<std::pair<hcvc::Expr, hcvc::Expr>>>>
-  PropertyAccessAnalyzer::analyze(const hcvc::Expr &f) {
-    f->accept(*this);
-    return _results;
-  }
-
-  void PropertyAccessAnalyzer::visit(std::shared_ptr<hcvc::OperatorApplication> term) {
-    auto op_name = term->operat0r()->name();
-    if(_look_accesses && op_name == "[]" && term->arguments().size() == 2) {
-      _accesses.push_back(std::make_pair(term->arguments()[0], term->arguments()[1]));
-      return;
-    }
-    if(_stack.size() > 1) {
-      std::vector<std::string> ops = {"<=", "<", ">", ">=", "="};
-      _look_accesses = true;
-      for(auto &arg: term->arguments()) {
-        arg->accept(*this);
-      }
-      _results.emplace_back(_stack.top(), _accesses);
-      _accesses.clear();
-      _look_accesses = false;
-    }
-    for(auto &arg: term->arguments()) {
-      arg->accept(*this);
-    }
-  }
-
-  void PropertyAccessAnalyzer::visit(std::shared_ptr<hcvc::BooleanLiteral> term) {}
-
-  void PropertyAccessAnalyzer::visit(std::shared_ptr<hcvc::Constant> term) {}
-
-  void PropertyAccessAnalyzer::visit(std::shared_ptr<hcvc::ArrayLiteral> term) {}
-
-  void PropertyAccessAnalyzer::visit(std::shared_ptr<hcvc::IntegerLiteral> term) {}
-
-  void PropertyAccessAnalyzer::visit(std::shared_ptr<hcvc::QuantifiedFormula> term) {
-    auto qvars = _stack.top();
-    qvars.insert(qvars.end(), term->quantifiers().begin(), term->quantifiers().end());
-    _stack.push(qvars);
-    term->formula()->accept(*this);
-    _stack.pop();
-  }
-
-  void PropertyAccessAnalyzer::visit(std::shared_ptr<hcvc::PredicateApplication> term) {}
-
-  //*-- PropertyAttributeAnalyzer
-  PropertyAttributeAnalyzer::PropertyAttributeAnalyzer(QuantifierManager &quantifier_manager,
-                                                       AttributeManager &attribute_manager)
-      : _quantifier_manager(quantifier_manager),
-        _attribute_manager(attribute_manager) {}
-
-  bool appears(hcvc::Expr &ex, std::vector<hcvc::Expr> &q) {
-    if(ex->kind() != hcvc::TermKind::Constant) {
-      return false;
-    }
-    auto exc = std::dynamic_pointer_cast<hcvc::Constant>(ex);
-    for(auto &k: q) {
-      auto c = std::dynamic_pointer_cast<hcvc::Constant>(k);
-      if(exc->name() == c->name()) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  std::vector<const Attribute *>
-  PropertyAttributeAnalyzer::analyze(const hcvc::ClauseSet &clauses, const hcvc::Predicate *predicate,
-                                     const LearningView &view) {
-    std::vector<const Attribute *> attributes;
-    for(auto clause: clauses.to_set()) {
-      auto results = PropertyAccessAnalyzer().analyze(clause->phi_expr());
-      for(auto r: results) {
-        auto q = r.first;
-        if(!r.second.empty()) {
-          auto array1 = std::dynamic_pointer_cast<hcvc::VariableConstant>(r.second[0].first)->variable();
-          auto access1 = r.second[0].second;
-          if(r.second.size() > 1) {
-            auto array2 = std::dynamic_pointer_cast<hcvc::VariableConstant>(r.second[1].first)->variable();
-            auto access2 = r.second[1].second;
-            if(!appears(access1, q) || !appears(access2, q)) {
-              for(auto &qi1: _quantifier_manager.quantifiers(predicate)) {
-                if(qi1->array != array1) continue;
-                auto k1 = hcvc::VariableConstant::create(qi1->quantifier, 0, _quantifier_manager.context());
-                for(auto &qi2: _quantifier_manager.quantifiers(predicate)) {
-                  if(qi2->array != array2) continue;
-                  auto k2 = hcvc::VariableConstant::create(qi2->quantifier, 0, _quantifier_manager.context());
-                  auto qf = _quantifier_manager.context().apply("=", {k1, access1}) &&
-                            _quantifier_manager.context().apply("=", {k2, access2});
-                  auto qff = hcvc::QuantifiedFormula::create(hcvc::Quantifier::Exists, q, qf,
-                                                             _quantifier_manager.context());
-
-                  termface::core::Context context;
-                  hcvc::Termface translator(context);
-                  termface::solvers::z3::Solver solver(context);
-                  auto formula = translator.encode(qff);
-                  hcvc::Expr constraint;
-                  try {
-                    constraint = translator.decode(solver.qe(formula), _quantifier_manager.context());
-                  } catch(const std::logic_error &error) {
-                    // A residual quantifier cannot be used as a decision-tree attribute.
-                    std::cerr << "Skipping unsupported attribute projection (" << error.what() << ")\n";
-                    continue;
-                  } catch(const std::runtime_error &error) {
-                    std::cerr << "Skipping failed attribute projection (" << error.what() << ")\n";
-                    continue;
-                  }
-                  if(auto projected = project_term(view, constraint)) {
-                    auto attr = _attribute_manager.get_attribute(predicate, *projected);
-                    attr->_level = 5;
-                    attributes.push_back(attr);
-                  }
-                }
-              }
-            }
-          } else {
-
-          }
-        }
-      }
-    }
-    return attributes;
-  }
-
-  //*-- PatternExtractor
-  std::pair<std::vector<hcvc::Expr>, std::vector<hcvc::Expr>>
-  PatternExtractor::extract(const hcvc::ClauseSet &clauses) {
-    for(auto &clause: clauses.to_set()) {
-      clause->phi_expr()->accept(*this);
-    }
-    return _results;
-  }
-
-  void PatternExtractor::visit(std::shared_ptr<hcvc::OperatorApplication> term) {
-    auto op_name = term->operat0r()->name();
-    if(op_name == "[]") { // a[i] or a[i] = v
-      auto i = term->arguments()[1];
-      if(i->kind() != hcvc::TermKind::Constant) {
-        _results.first.push_back(i);
-      }
-      return;
-    }
-    for(auto &arg: term->arguments()) {
-      arg->accept(*this);
-    }
-  }
-
-  void PatternExtractor::visit(std::shared_ptr<hcvc::BooleanLiteral> term) {}
-
-  void PatternExtractor::visit(std::shared_ptr<hcvc::Constant> term) {}
-
-  void PatternExtractor::visit(std::shared_ptr<hcvc::ArrayLiteral> term) {}
-
-  void PatternExtractor::visit(std::shared_ptr<hcvc::IntegerLiteral> term) {}
-
-  void PatternExtractor::visit(std::shared_ptr<hcvc::QuantifiedFormula> term) {
-  }
-
-  void PatternExtractor::visit(std::shared_ptr<hcvc::PredicateApplication> term) {}
-
-  //*-- EnumerationAttributeSynthesizer
-  EnumerationAttributeSynthesizer::EnumerationAttributeSynthesizer(QuantifierManager &quantifier_manager)
-      : _quantifier_manager(quantifier_manager) {}
-
-  EnumerationAttributeSynthesizer::~EnumerationAttributeSynthesizer() {
-  }
-
-  void EnumerationAttributeSynthesizer::set_predicate(const std::set<const hcvc::Predicate *> &predicates) {
-    _predicates = predicates;
-  }
-
-  Enumerator *create_enumerator(AttributeDomain domain, const hcvc::Predicate *predicate,
-                                const std::vector<hcvc::Expr> &terms,
-                                AttributeManager &attribute_manager, hcvc::Context &context) {
+  Enumerator *create_enumerator(AttributeDomain domain, const Predicate *predicate,
+                                const std::vector<tf::Expr> &terms,
+                                AttributeManager &attribute_manager, tf::Context &context) {
     // A small bucket may have no tuples for a domain, even in an infinite enumeration.
     bool binary = domain == AttributeDomain::Equality || domain == AttributeDomain::UpperBound ||
                   domain == AttributeDomain::StrictUpperBound || domain == AttributeDomain::DifferenceBound ||
@@ -724,7 +465,7 @@ namespace tapis::HornICE::qdt {
     } else if(domain == AttributeDomain::Octagon) {
       return new OctagonEnumerator(predicate, terms, attribute_manager, context);
     } else if(domain == AttributeDomain::Octahedron) {
-      return new OctahedronEnumerator(predicate, terms, 3, attribute_manager, context);
+      return new OctahedronEnumerator(predicate, terms, attribute_manager, context);
     } else if(domain == AttributeDomain::Polyhedra) {
       return new PolyhedraEnumerator(predicate, terms, attribute_manager, context);
     } else if(domain == AttributeDomain::Kmod0) {
@@ -734,18 +475,17 @@ namespace tapis::HornICE::qdt {
   }
 
   //*-- EnumerationTerms
-  EnumerationTerms::EnumerationTerms(const LearningView &view, hcvc::Context &context, Terms indices)
+  EnumerationTerms::EnumerationTerms(const LearningView &view, tf::Context &, Terms indices)
       : _indices(std::move(indices)) {
     if(!_indices.empty()) {
       _buckets[index_bucket] = _indices;
     }
     for(std::size_t i = 0; i < view.dimensions.size(); ++i) {
-      auto variable = view.dimensions[i];
-      auto term = hcvc::VariableConstant::create(variable, 0, context);
+      const auto &term = view.dimensions[i];
       const auto &bucket = view.buckets.at(i);
-      if(variable->type()->is_bool()) {
+      if(term->sort()->is_bool()) {
         _booleans.push_back(term);
-      } else if(variable->type()->is_int()) {
+      } else if(term->sort()->is_int()) {
         if(bucket == index_quantifier_bucket) {
           _quantifiers.push_back(term);
           _buckets[index_bucket].push_back(term);
@@ -762,8 +502,8 @@ namespace tapis::HornICE::qdt {
     }
   }
 
-  void EnumerationTerms::create_enumerators(const hcvc::Predicate *predicate, AttributeManager &manager,
-                                            hcvc::Context &context, Enumerators &index_enumerators,
+  void EnumerationTerms::create_enumerators(const Predicate *predicate, AttributeManager &manager,
+                                            tf::Context &context, Enumerators &index_enumerators,
                                             Enumerators &data_enumerators) const {
     const auto &options = get_options().ice.learner;
     if(!_booleans.empty()) {
@@ -783,52 +523,6 @@ namespace tapis::HornICE::qdt {
       index_enumerators.emplace_back(create_enumerator(AttributeDomain::Kmod0, predicate, _quantifiers,
                                                        manager, context));
     }
-  }
-
-  void EnumerationAttributeSynthesizer::setup(const LearningViews &views) {
-    for(auto predicate: _predicates) {
-      const auto &view = views.at(predicate);
-      if(get_options().ice.learner.attr_from_spec) {
-        PropertyAttributeAnalyzer analyzer(_quantifier_manager, attribute_manager());
-        auto attrs = analyzer.analyze(get_outputs().clauses, predicate, view);
-        _init_idx_attributes[predicate].insert(attrs.begin(), attrs.end());
-      }
-
-      EnumerationTerms terms(view, context());
-      terms.create_enumerators(predicate, attribute_manager(), context(), _index_enumerators[predicate],
-                               _data_enumerators[predicate]);
-    }
-    generate_attributes();
-  }
-
-  bool EnumerationAttributeSynthesizer::generate_attributes() {
-    bool active = false;
-    for(auto predicate: _predicates) {
-      for(auto *enumerators: {&_index_enumerators[predicate], &_data_enumerators[predicate]}) {
-        for(const auto &enumerator: *enumerators) {
-          if(!enumerator->has_terminated()) {
-            enumerator->enumerate();
-            active = true;
-          }
-        }
-      }
-    }
-    return active;
-  }
-
-  std::pair<std::set<const Attribute *>, std::set<const Attribute *>>
-  EnumerationAttributeSynthesizer::attributes(const hcvc::Predicate *predicate) const {
-    std::pair<std::set<const Attribute *>, std::set<const Attribute *>> res;
-    if(auto attrs = _init_idx_attributes.find(predicate); attrs != _init_idx_attributes.end()) {
-      res.first.insert(attrs->second.begin(), attrs->second.end());
-    }
-    for(const auto &enumerator: _index_enumerators.at(predicate)) {
-      res.first.insert(enumerator->attributes().begin(), enumerator->attributes().end());
-    }
-    for(const auto &enumerator: _data_enumerators.at(predicate)) {
-      res.second.insert(enumerator->attributes().begin(), enumerator->attributes().end());
-    }
-    return res;
   }
 
 }

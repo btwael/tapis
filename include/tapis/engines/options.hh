@@ -7,7 +7,6 @@
 #include <list>
 #include <set>
 #include <string>
-#include "hcvc/logic/term.hh"
 
 namespace tapis {
 
@@ -69,7 +68,7 @@ namespace tapis {
 
       class QDTOptions {
       public:
-        std::list<hcvc::Quantifier> quantification;
+        std::list<char> quantification;
         unsigned long quantifier_numbers = 1;
         bool bounded_data_values = true;
         bool eliminate_equalities = true;

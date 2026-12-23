@@ -2,10 +2,11 @@
 // Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
+#include <map>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 #include "termface/core/context.hh"
-#include "hcvc/program/variable.hh"
 #include "tapis/analysis/parameter_equalities.hh"
 #include "tapis/engines/attributes/attribute.hh"
 #include "tapis/engines/hornice/qdt/diagramization/equality.hh"
@@ -54,61 +55,73 @@ namespace {
   void check_projection() {
     namespace ice = tapis::HornICE;
     namespace qdt = ice::qdt;
-    hcvc::Context source;
-    auto integer = source.type_manager().int_type();
-    hcvc::Variable x("x", integer, source), y("y", integer, source), z("z", integer, source);
-    hcvc::InvariantPredicate p("P", {&x, &y, &z}), q("Q", {&x, &y, &z});
-    auto a = hcvc::VariableConstant::create(&x, 0, source);
-    auto b = hcvc::VariableConstant::create(&y, 0, source);
-    auto invariant = source.apply("and", {source.apply("<=", {a, b}), source.apply("<=", {b, a})});
-    std::map<const hcvc::Predicate *, hcvc::Expr> invariants{{&p, invariant}, {&q, source.get_true()}};
-    tapis::ParameterBuckets buckets{{&p, {tapis::index_bucket, tapis::data_bucket, tapis::mixed_bucket(2)}},
-                                   {&q, {tapis::index_bucket, tapis::index_bucket, tapis::ordinary_bucket}}};
+    tf::Context source;
+    auto integer = source.Int.sort();
+    auto symbol = [&](const char *name) {
+      return source.UF.constant(name, {integer, integer, integer}, source.Bool.sort());
+    };
+    tapis::Predicate first_predicate(symbol("P"), {}, tapis::PredicateKind::invariant);
+    tapis::Predicate second_predicate(symbol("Q"), {}, tapis::PredicateKind::invariant);
+    first_predicate.set_parameter_buckets({tapis::index_bucket, tapis::data_bucket, tapis::mixed_bucket(2)});
+    second_predicate.set_parameter_buckets({tapis::index_bucket, tapis::index_bucket, tapis::ordinary_bucket});
+    tapis::Problem problem(source, {first_predicate, second_predicate}, {});
+    const auto &p = problem.predicates()[0];
+    const auto &q = problem.predicates()[1];
+    const auto &x = p.parameters()[0];
+    const auto &y = p.parameters()[1];
+    const auto &z = p.parameters()[2];
+    auto invariant = source.And(source.le(x, y), source.le(y, x));
+    tapis::Solution invariants{{p.symbol(), invariant}, {q.symbol(), source.Bool.True()}};
     z3::context context;
     qdt::DiagramPipeline pipeline(context);
-    pipeline.add(std::make_unique<qdt::EqualityDiagramization>(invariants));
-    auto views = pipeline.project_views(buckets);
+    pipeline.add(std::make_unique<qdt::EqualityDiagramization>(problem, invariants));
+    auto views = pipeline.project_views(problem);
     const auto &view = views.at(&p);
-    check(view.dimensions == std::vector<const hcvc::Variable *>{&x, &z} && view.aliases.at(&y) == &x,
+    check(view.dimensions == std::vector<tf::Expr>{x, z} && view.aliases.at(y) == x,
           "Did not keep the first representative");
     check(view.buckets == std::vector<tapis::BucketId>{tapis::mixed_bucket(0), tapis::mixed_bucket(1)},
           "Lost a mixed role or merged private buckets");
     check(views.at(&q).aliases.empty() && p.parameters().size() == 3, "Changed another predicate or the signature");
 
     ice::DatapointManager manager(context);
-    auto zero = hcvc::IntegerLiteral::get("0", integer, source);
-    auto one = hcvc::IntegerLiteral::get("1", integer, source);
-    auto first = manager.get_datapoint(&p, {{&x, zero}, {&y, zero}, {&z, one}});
-    auto second = manager.get_datapoint(&p, {{&x, one}, {&y, one}, {&z, one}});
+    auto zero = source.Int.value("0");
+    auto one = source.Int.value("1");
+    auto sample = [&](const tf::Value &a, const tf::Value &b) {
+      ice::DatapointValues values;
+      values.scalars = {{x, a}, {y, b}, {z, one}};
+      return manager.get_datapoint(&p, values);
+    };
+    auto first = sample(zero, zero);
+    auto second = sample(one, one);
     auto implication = manager.get_implication({first}, second);
     check(!pipeline.observe({implication}), "Rejected agreeing samples");
     auto reduced = pipeline.reduce(ice::DatapointConstraints{implication});
     const auto &points = reduced.front()->datapoints();
-    check(points.size() == 2 && points[0]->values().size() == 2 && !points[0]->values().count(&y),
+    check(points.size() == 2 && points[0]->values().scalars.size() == 2 && !points[0]->values().scalars.count(y),
           "Concrete projection disagrees with the learning view");
     check(z3::eq(reduced.front()->formula(), z3::implies(points[0]->constant(), points[1]->constant())),
           "Projection changed an implication into independent labels");
 
-    auto term = source.apply("+", {b, one});
+    auto term = source.add(y, one->expr());
     auto projected = qdt::project_term(view, term);
-    check(projected && hcvc::get_variables(*projected) == std::set<const hcvc::Variable *>{&x},
+    check(projected && source.free_variables(*projected) == std::vector<tf::Expr>{x},
           "An attribute still mentions an omitted parameter");
-    auto constraint = qdt::project_term(view, source.apply("<=", {term, one}));
+    auto constraint = qdt::project_term(view, source.le(term, one->expr()));
     qdt::Attribute attribute(&p, constraint.value(), 0);
     check(attribute.satisfied_by(points[0]) && !attribute.satisfied_by(points[1]),
           "Projected attribute did not evaluate on representative values");
-    hcvc::Variable local("y", integer, source);
-    check(!qdt::project_term(view, hcvc::VariableConstant::create(&local, 0, source)),
+    const auto &name = std::static_pointer_cast<tf::Constant>(y)->name();
+    check(!qdt::project_term(view, source.Int.constant(name)),
           "Matched an unrelated program variable by name");
-    check(!qdt::project_term(view, hcvc::VariableConstant::create(&y, 1, source)),
+    check(!qdt::project_term(view, source.Int.constant(name + "!1")),
           "Captured a different SSA version");
 
-    auto outside = manager.get_datapoint(&p, {{&x, zero}, {&y, one}, {&z, one}});
+    auto outside = sample(zero, one);
     auto negative = manager.get_implication({outside}, nullptr);
     check(pipeline.observe({negative}), "Did not restore a distinction required by a counterexample");
     pipeline.clear();
-    auto restored = pipeline.project_views(buckets);
-    check(restored.at(&p).aliases.empty() && restored.at(&p).buckets == buckets.at(&p),
+    auto restored = pipeline.project_views(problem);
+    check(restored.at(&p).aliases.empty() && restored.at(&p).buckets == p.parameter_buckets(),
           "Kept stale aliases or bucket IDs");
     ice::DatapointSet replay(context);
     check(replay.add_constraints(pipeline.reduce({manager.get_implication({}, first), negative})),

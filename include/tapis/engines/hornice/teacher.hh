@@ -1,61 +1,59 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
 
-#include <set>
 #include <unordered_map>
-#include "hcvc/module.hh"
 #include "tapis/engines/hornice/datapoint.hh"
+#include "tapis/problem.hh"
 
 namespace tapis::HornICE {
 
   //*-- LambdaDefinition
   class LambdaDefinition {
   public:
-    LambdaDefinition(const hcvc::Predicate *predicate, hcvc::Expr body, bool guarded_indices = false);
+    LambdaDefinition(const Predicate *predicate, termface::core::Expr body, bool guarded_indices = false);
 
     //*- properties
 
-    inline const hcvc::Predicate *predicate() const {
+    inline const Predicate *predicate() const {
       return _predicate;
     }
 
-    inline const hcvc::Expr &body() const {
+    inline const termface::core::Expr &body() const {
       return _body;
     }
 
-    const hcvc::Predicate *_predicate;
-    hcvc::Expr _body;
-
     //*- methods
 
-    hcvc::Expr bounded_body(unsigned long max_size) const;
+    termface::core::Expr bounded_body(unsigned long max_size) const;
 
   private:
+    const Predicate *_predicate;
+    termface::core::Expr _body;
     bool _guarded_indices;
   };
 
   //*-- Hypothesis
-  using Hypothesis = std::unordered_map<const hcvc::Predicate *, LambdaDefinition>;
+  using Hypothesis = std::unordered_map<const Predicate *, LambdaDefinition>;
 
   //*-- Teacher
   class Teacher {
   public:
-    Teacher(const hcvc::ClauseSet &clauses, DatapointManager &datapoints);
+    Teacher(const Problem &problem, DatapointManager &datapoints);
 
     //*- methods
 
     DatapointConstraints check(const Hypothesis &hypothesis);
 
   private:
-    std::set<const hcvc::Clause *> _clauses;
+    const Problem &_problem;
     DatapointManager &_datapoints;
 
     //*- methods
 
-    const DatapointConstraint *_check(const hcvc::Clause *clause, const Hypothesis &hypothesis, bool bound_values);
+    const DatapointConstraint *_check(const CHCClause &clause, const Hypothesis &hypothesis, bool bound_values);
 
     DatapointConstraints _check(const Hypothesis &hypothesis, bool bound_values);
 

@@ -24,6 +24,7 @@ namespace tapis::HornICE::qdt {
     LearningResult synthesize(const DatapointConstraints &counterexamples) override;
 
   private:
+    const Problem &_problem;
     DatapointSet _source_set;
     DiagramPipeline _diagramization;
     DecisionTreeLearner _decision_tree;

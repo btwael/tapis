@@ -1,30 +1,24 @@
 //
-// Copyright (c) 2023 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
 
-#include "hcvc/module.hh"
+#include "tapis/problem.hh"
 
 namespace tapis {
 
   //*-- Engine
   class Engine {
   public:
-    Engine(hcvc::Module *module, hcvc::ClauseSet &clauses);
+    explicit Engine(const Problem &problem);
 
     virtual ~Engine();
 
     //*- properties
 
-    /// Get the module to be verified.
-    inline hcvc::Module *module() const {
-      return _module;
-    }
-
-    /// Get the clauses to be satisfied by the searched invariants/summaries.
-    inline const hcvc::ClauseSet &clauses() const {
-      return _clauses;
+    inline const Problem &problem() const {
+      return _problem;
     }
 
     //*- methods
@@ -32,8 +26,7 @@ namespace tapis {
     virtual void solve() = 0;
 
   private:
-    hcvc::Module *_module;
-    hcvc::ClauseSet _clauses;
+    const Problem &_problem;
   };
 
 }

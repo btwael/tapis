@@ -1,16 +1,37 @@
+//
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
+//
+
 #include "tapis/engines/hornice/datapoint.hh"
 
 #include <algorithm>
-#include "hcvc/program/variable.hh"
 
 namespace tapis::HornICE {
 
   //*-- DatapointManager
-  const Datapoint *DatapointManager::get_datapoint(const hcvc::Predicate *predicate, const DatapointValues &values) {
+  const Datapoint *DatapointManager::get_datapoint(const Predicate *predicate, const DatapointValues &values) {
     auto &points = _points[predicate];
+    // Distinct constants may have identical source names. Intern dimensions
+    // by identity and serialize their concrete values in a stable order.
+    std::map<std::size_t, std::string> entries;
+    auto entry = [&](const termface::core::Expr &dimension) -> std::string & {
+      auto id = _dimensions.try_emplace(dimension, _dimensions.size()).first->second;
+      return entries[id];
+    };
+    for(const auto &[variable, value]: values.scalars) {
+      entry(variable) = value->to_string();
+    }
+    for(const auto &[variable, elements]: values.arrays) {
+      auto &array = entry(variable);
+      array += "[";
+      for(const auto &element: elements) {
+        array += element->to_string() + ",";
+      }
+      array += "]";
+    }
     std::string hash = "(" + predicate->name();
-    for(const auto &[var, value]: values) {
-      hash += ", " + var->name() + "=" + hcvc::to_string(value);
+    for(const auto &[id, value]: entries) {
+      hash += ", " + std::to_string(id) + "=" + value;
     }
     hash += ")";
     if(auto it = points.find(hash); it != points.end()) {
@@ -53,6 +74,7 @@ namespace tapis::HornICE {
   void DatapointManager::clear() {
     _constraints.clear();
     _points.clear();
+    _dimensions.clear();
   }
 
   //*-- DatapointSet

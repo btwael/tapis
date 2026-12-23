@@ -11,10 +11,6 @@
 
 namespace tapis {
 
-  //*-- Solution
-  /// Each predicate symbol maps to a Boolean formula over its canonical parameters.
-  using Solution = std::unordered_map<termface::core::Expr, termface::core::Expr>;
-
   //*-- AnalysisPass
   class AnalysisPass {
   public:
