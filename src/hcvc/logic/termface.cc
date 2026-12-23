@@ -1,3 +1,7 @@
+//
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
+//
+
 #include "hcvc/logic/termface.hh"
 
 #include <stdexcept>
@@ -9,10 +13,11 @@ namespace hcvc {
   namespace tf = termface::core;
 
   //*-- Termface
-  Termface::Termface(tf::Context &context)
-      : _context(context) {}
+  Termface::Termface(tf::Context &context, BinderNames names)
+      : _context(context),
+        _names(names) {}
 
-  tf::Sort Termface::_sort(const Type *type) const {
+  tf::Sort Termface::sort(const Type *type) const {
     if(type->is_bool()) {
       return _context.Bool.sort();
     }
@@ -20,7 +25,7 @@ namespace hcvc {
       return _context.Int.sort();
     }
     if(auto array = dynamic_cast<const ArrayType *>(type)) {
-      return _context.Array.sort(_context.Int.sort(), _sort(array->element_type()));
+      return _context.Array.sort(_context.Int.sort(), sort(array->element_type()));
     }
     throw std::invalid_argument("Unsupported HCVC type");
   }
@@ -53,6 +58,15 @@ namespace hcvc {
     throw std::invalid_argument("Unsupported HCVC operator: " + name);
   }
 
+  std::vector<tf::Expr> Termface::free_constants() const {
+    std::vector<tf::Expr> result;
+    result.reserve(_symbols.size());
+    for(const auto &[name, binding]: _symbols) {
+      result.push_back(binding.symbol);
+    }
+    return result;
+  }
+
   tf::Expr Termface::encode(const Expr &expr) {
     return _encode(expr, {});
   }
@@ -73,12 +87,12 @@ namespace hcvc {
       auto existing = _symbols.find(constant->name());
       if(existing != _symbols.end()) {
         const auto &binding = existing->second;
-        if(binding.variable->type() != constant->type() && !binding.symbol->sort()->equals(_sort(constant->type()))) {
+        if(binding.variable->type() != constant->type() && !binding.symbol->sort()->equals(sort(constant->type()))) {
           throw std::invalid_argument("Conflicting HCVC types for " + constant->name());
         }
         return binding.symbol;
       }
-      auto value = _context.constant(constant->name(), _sort(constant->type()));
+      auto value = _context.constant(constant->name(), sort(constant->type()));
       _symbols.emplace(constant->name(), Binding{constant, value});
       return value;
     }
@@ -117,7 +131,9 @@ namespace hcvc {
         if(constant.get() == nullptr) {
           throw std::invalid_argument("Expected an HCVC constant as a quantifier variable");
         }
-        auto bound = _context.fresh_constant(constant->name(), _sort(constant->type()));
+        auto type = sort(constant->type());
+        auto bound = _names == BinderNames::source ? _context.constant(constant->name(), type)
+                                                   : _context.fresh_constant(constant->name(), type);
         nested.push_back({constant, bound});
         variables.push_back(bound);
       }

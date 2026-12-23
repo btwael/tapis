@@ -1,0 +1,192 @@
+//
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
+//
+
+#pragma once
+
+#include <optional>
+#include <set>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+#include "termface/core/context.hh"
+
+namespace tapis {
+
+  //*-- ParameterInfo
+  /// Source information that cannot be recovered from a logical sort.
+  struct ParameterInfo {
+    std::string name;
+    std::optional<std::size_t> size_parameter;
+    bool is_unsigned = false;
+    bool is_shadow = false;
+    bool is_data = false;
+  };
+
+  //*-- PredicateKind
+  enum class PredicateKind {
+    ordinary,
+    invariant,
+    precondition,
+    summary
+  };
+
+  //*-- View
+  /// Learning dimensions may change without changing the predicate signature.
+  struct View {
+    std::vector<termface::core::Expr> dimensions;
+  };
+
+  //*-- Predicate
+  class Predicate {
+  public:
+    explicit Predicate(termface::core::Expr symbol, std::vector<ParameterInfo> info = {},
+                       PredicateKind kind = PredicateKind::ordinary);
+
+    //*- properties
+
+    inline const termface::core::Expr &symbol() const {
+      return _symbol;
+    }
+
+    const std::string &name() const;
+
+    inline PredicateKind kind() const {
+      return _kind;
+    }
+
+    inline const std::vector<termface::core::Expr> &parameters() const {
+      return _parameters;
+    }
+
+    inline const ParameterInfo &parameter_info(std::size_t position) const {
+      return _info.at(position);
+    }
+
+    inline const View &view() const {
+      return _view;
+    }
+
+    //*- methods
+
+    termface::core::Expr apply(std::vector<termface::core::Expr> arguments) const;
+
+    void set_view(View view);
+
+  private:
+    termface::core::Expr _symbol;
+    PredicateKind _kind;
+    std::vector<termface::core::Expr> _parameters;
+    std::vector<ParameterInfo> _info;
+    View _view;
+  };
+
+  //*-- CHCClause
+  /// Universally close (guard and body) => head. A query has a false head.
+  struct CHCClause {
+    std::vector<termface::core::Expr> variables;
+    termface::core::Expr guard;
+    std::vector<termface::core::Expr> body;
+    termface::core::Expr head;
+
+    //*- properties
+
+    bool is_query() const;
+
+    inline bool is_fact() const {
+      return body.empty() && !is_query();
+    }
+
+    inline bool is_linear() const {
+      return body.size() <= 1;
+    }
+
+    //*- methods
+
+    termface::core::Expr formula() const;
+  };
+
+  //*-- Assertion
+  /// Construct the formula from the clause so that the two cannot diverge.
+  class Assertion {
+  public:
+    explicit Assertion(termface::core::Expr formula);
+
+    explicit Assertion(CHCClause clause);
+
+    //*- properties
+
+    inline const termface::core::Expr &formula() const {
+      return _formula;
+    }
+
+    inline const std::optional<CHCClause> &chc() const {
+      return _chc;
+    }
+
+  private:
+    termface::core::Expr _formula;
+    std::optional<CHCClause> _chc;
+  };
+
+  //*-- Theory
+  enum class Theory {
+    boolean,
+    integer,
+    array
+  };
+
+  //*-- ProblemInfo
+  struct ProblemInfo {
+    std::set<Theory> theories;
+    std::size_t facts = 0;
+    std::size_t rules = 0;
+    std::size_t queries = 0;
+    bool is_chc = true;
+    bool is_linear = true;
+  };
+
+  //*-- Problem
+  /// The caller's Termface context must outlive the problem and its solutions.
+  class Problem {
+  public:
+    Problem(termface::core::Context &context, std::vector<Predicate> predicates, std::vector<Assertion> assertions);
+
+    //*- properties
+
+    inline termface::core::Context &context() const {
+      return *_context;
+    }
+
+    inline const std::vector<Predicate> &predicates() const {
+      return _predicates;
+    }
+
+    inline const std::vector<Assertion> &assertions() const {
+      return _assertions;
+    }
+
+    /// Absent until the structural analysis has run on this problem.
+    inline const std::optional<ProblemInfo> &info() const {
+      return _info;
+    }
+
+    /// Look up a declaration by symbol identity, independently of local variable names.
+    const Predicate *find_predicate(const termface::core::Expr &symbol) const;
+
+    //*- methods
+
+    inline void set_info(ProblemInfo info) {
+      _info = std::move(info);
+    }
+
+  private:
+    termface::core::Context *_context;
+    std::vector<Predicate> _predicates;
+    std::vector<Assertion> _assertions;
+    std::optional<ProblemInfo> _info;
+    std::unordered_map<termface::core::Expr, std::size_t> _positions;
+  };
+
+}

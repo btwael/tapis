@@ -6,6 +6,15 @@
 add_library(tapis_ai OBJECT tapis/engines/ai/ai.cc)
 target_link_libraries(tapis_ai PRIVATE tapis_apron)
 
+add_library(tapis_problem STATIC
+        tapis/problem.cc
+        tapis/problem_io.cc
+        tapis/pass.cc)
+target_link_libraries(tapis_problem PUBLIC termface::core)
+
+add_executable(tapis_problem_tests EXCLUDE_FROM_ALL ../tests/problem.cc)
+target_link_libraries(tapis_problem_tests PRIVATE tapis_problem tapislib)
+
 add_library(tapislib STATIC
         tapis/engines/bounds.cc
         tapis/engines/engine.cc
@@ -30,9 +39,10 @@ add_library(tapislib STATIC
         tapis/engines/hornice/qdt/quantifier.cc
         tapis/engines/horn_ice_qdt.cc
         tapis/engines/hornice/qdt/general_qdt/classifier.cc)
-target_link_libraries(tapislib PUBLIC tapis_apron hcvc PRIVATE tapis_ai termface::solver::z3)
+target_link_libraries(tapislib PUBLIC tapis_apron hcvc PRIVATE tapis_ai tapis_problem termface::solver::z3)
 
 add_library(hcvc STATIC
+        tapis/hcvc_to_problem.cc
         hcvc/context.cc
         hcvc/module.cc
         hcvc/verifier.cc
@@ -68,4 +78,4 @@ add_library(hcvc STATIC
         hcvc/fe/c/symbolic_store.cc)
 target_include_directories(hcvc SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
 target_compile_options(hcvc PRIVATE ${llvm_compile_options})
-target_link_libraries(hcvc PRIVATE termface::core clangTooling)
+target_link_libraries(hcvc PRIVATE tapis_problem clangTooling)

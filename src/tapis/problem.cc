@@ -1,0 +1,175 @@
+//
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
+//
+
+#include "tapis/problem.hh"
+
+#include <stdexcept>
+#include <unordered_set>
+#include <utility>
+
+namespace tapis {
+
+  namespace tf = termface::core;
+
+  //*-- Predicate
+  Predicate::Predicate(tf::Expr symbol, std::vector<ParameterInfo> info, PredicateKind kind)
+      : _symbol(std::move(symbol)),
+        _kind(kind),
+        _info(std::move(info)) {
+    if(!_symbol || !_symbol->is_constant()) {
+      throw std::invalid_argument("Expected a predicate symbol");
+    }
+
+    auto &context = _symbol->context();
+    auto function = std::dynamic_pointer_cast<tf::UFSort>(_symbol->sort());
+    if(function && function->range()->is_bool()) {
+      for(const auto &sort: function->domain()) {
+        _parameters.push_back(context.fresh_constant("!arg", sort));
+      }
+    } else if(!_symbol->sort()->is_bool()) {
+      throw std::invalid_argument("Expected a Boolean predicate");
+    }
+
+    if(_info.empty()) {
+      _info.resize(_parameters.size());
+    }
+    if(_info.size() != _parameters.size()) {
+      throw std::invalid_argument("Expected one annotation per predicate parameter");
+    }
+    for(std::size_t i = 0; i < _info.size(); ++i) {
+      auto size = _info[i].size_parameter;
+      if(size && (!_parameters[i]->sort()->is_array() || *size >= _parameters.size() ||
+                  !_parameters[*size]->sort()->is_int())) {
+        throw std::invalid_argument("Invalid array length parameter");
+      }
+    }
+    _view.dimensions = _parameters;
+  }
+
+  const std::string &Predicate::name() const {
+    return std::static_pointer_cast<tf::Constant>(_symbol)->name();
+  }
+
+  tf::Expr Predicate::apply(std::vector<tf::Expr> arguments) const {
+    if(arguments.size() != _parameters.size()) {
+      throw std::invalid_argument("Wrong number of arguments for " + name());
+    }
+    if(arguments.empty()) {
+      return _symbol;
+    }
+    for(const auto &argument: arguments) {
+      if(!argument || &argument->context() != &_symbol->context()) {
+        throw std::invalid_argument("Invalid argument for " + name());
+      }
+    }
+    return _symbol->context().apply(_symbol, std::move(arguments));
+  }
+
+  void Predicate::set_view(View view) {
+    for(const auto &dimension: view.dimensions) {
+      if(!dimension || &dimension->context() != &_symbol->context()) {
+        throw std::invalid_argument("Invalid learning dimension");
+      }
+    }
+    _view = std::move(view);
+  }
+
+  //*-- CHCClause
+  bool CHCClause::is_query() const {
+    return head->sy_equals(head->context().Bool.False());
+  }
+
+  tf::Expr CHCClause::formula() const {
+    if(!guard || !head || !guard->sort()->is_bool() || !head->sort()->is_bool()) {
+      throw std::invalid_argument("Expected a Boolean guard and head");
+    }
+    auto &context = guard->context();
+    if(&head->context() != &context) {
+      throw std::invalid_argument("Clause head belongs to a different context");
+    }
+    for(const auto &variable: variables) {
+      if(!variable || &variable->context() != &context || !variable->is_constant()) {
+        throw std::invalid_argument("Invalid clause variable");
+      }
+    }
+    for(const auto &atom: body) {
+      if(!atom || &atom->context() != &context || !atom->sort()->is_bool()) {
+        throw std::invalid_argument("Invalid clause body");
+      }
+    }
+
+    auto antecedent = guard;
+    if(!body.empty() && !guard->sy_equals(context.Bool.False())) {
+      auto terms = body;
+      auto conjunction = std::dynamic_pointer_cast<tf::OpAppExpr>(guard);
+      if(conjunction && conjunction->$operator() == context.Bool.operators.And.get()) {
+        terms.insert(terms.end(), conjunction->arguments().begin(), conjunction->arguments().end());
+      } else if(!guard->sy_equals(context.Bool.True())) {
+        terms.push_back(guard);
+      }
+      antecedent = context.And(std::move(terms));
+    }
+    auto implication = context.implies(antecedent, head);
+    return variables.empty() ? implication : context.forall(variables, implication);
+  }
+
+  //*-- Assertion
+  Assertion::Assertion(tf::Expr formula)
+      : _formula(std::move(formula)) {
+    if(!_formula || !_formula->sort()->is_bool()) {
+      throw std::invalid_argument("Expected a Boolean assertion");
+    }
+  }
+
+  Assertion::Assertion(CHCClause clause)
+      : _formula(clause.formula()),
+        _chc(std::move(clause)) {}
+
+  //*-- Problem
+  Problem::Problem(tf::Context &context, std::vector<Predicate> predicates, std::vector<Assertion> assertions)
+      : _context(&context),
+        _predicates(std::move(predicates)),
+        _assertions(std::move(assertions)) {
+    std::unordered_set<std::string> names;
+    for(std::size_t i = 0; i < _predicates.size(); ++i) {
+      const auto &predicate = _predicates[i];
+      if(&predicate.symbol()->context() != _context || !names.insert(predicate.name()).second) {
+        throw std::invalid_argument("Invalid or duplicate predicate " + predicate.name());
+      }
+      _positions.emplace(predicate.symbol(), i);
+    }
+
+    auto check_atom = [&](const tf::Expr &atom) {
+      auto application = std::dynamic_pointer_cast<tf::UFAppExpr>(atom);
+      if(!find_predicate(application ? application->uf() : atom) || !atom->sort()->is_bool()) {
+        throw std::invalid_argument("Expected a declared predicate application");
+      }
+    };
+    for(const auto &assertion: _assertions) {
+      if(&assertion.formula()->context() != _context) {
+        throw std::invalid_argument("Assertion belongs to a different context");
+      }
+      if(const auto &clause = assertion.chc()) {
+        // After universal closure only the declared predicate symbols are free.
+        for(const auto &symbol: context.free_variables(assertion.formula())) {
+          if(!find_predicate(symbol)) {
+            throw std::invalid_argument("Unbound symbol in CHC: " + context.to_string(symbol));
+          }
+        }
+        for(const auto &atom: clause->body) {
+          check_atom(atom);
+        }
+        if(!clause->is_query()) {
+          check_atom(clause->head);
+        }
+      }
+    }
+  }
+
+  const Predicate *Problem::find_predicate(const tf::Expr &symbol) const {
+    auto it = _positions.find(symbol);
+    return it == _positions.end() ? nullptr : &_predicates.at(it->second);
+  }
+
+}

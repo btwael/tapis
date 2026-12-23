@@ -15,7 +15,7 @@
 #include "tapis/engines/outputs.hh"
 #include "tapis/engines/ai/ai.hh"
 #include "hcvc/fe/c/cfrontend.hh"
-#include "hcvc/utils/to_smtlib.hh"
+#include "tapis/problem_io.hh"
 
 tapis::AttributeDomain string_to_enum_domain(const std::string &input) {
   if(input == "emp") {
@@ -94,6 +94,8 @@ int main(int argc, char *argv[]) {
           engine = tapis::EngineKind::horn_ice_qdt;
         } else if(engine_str == "c2smt2") {
           engine = tapis::EngineKind::c_to_smtlib;
+        } else if(engine_str == "info") {
+          engine = tapis::EngineKind::problem_info;
         } else {
           // TODO: throw an error for unknown engine
           return 10;
@@ -180,17 +182,23 @@ int main(int argc, char *argv[]) {
       hcvc::Weakness::specification_violation
   };
   auto clauses = module->hypergraph().get_clauses(weaknesses);
+  if(options.engine == tapis::EngineKind::c_to_smtlib) {
+    tapis::write_smtlib(clauses, std::cout);
+    return 0;
+  }
+  if(options.engine == tapis::EngineKind::problem_info) {
+    tapis::print_problem_info(clauses, std::cout);
+    return 0;
+  }
+
   outputs.clauses = clauses;
 #ifndef NDEBUG
-  if(options.engine != tapis::EngineKind::c_to_smtlib) {
-    for(auto clause: clauses.to_set()) {
-      clause->dump();
-    }
+  for(auto clause: clauses.to_set()) {
+    clause->dump();
   }
 #endif
 
   //*- perform an abstract interpretation pre-analysis if demanded
-  std::map<const hcvc::Predicate *, hcvc::Expr> absint_fixpoint;
   for(auto predicate: module->hypergraph().get_clauses(weaknesses).predicates()) {
     outputs.preanalysis_invariants[predicate] = module->context().get_true();
   }
@@ -212,20 +220,8 @@ int main(int argc, char *argv[]) {
     delete apron_manager;
   }
 
-  //*- initialize the chosen engine and verify the program
-  tapis::Engine *engine;
-  if(options.engine == tapis::EngineKind::horn_ice_qdt) {
-    engine = new tapis::HornICEQDT(module, clauses);
-  } else if(options.engine == tapis::EngineKind::c_to_smtlib) {
-    hcvc::ToSMTLIB tsmt2(clauses);
-    tsmt2.transform();
-    return 0;
-  } else {
-    // TODO: THIS is unreachable
-    return 10;
-  }
-  engine->solve();
-  delete engine;
-
+  //*- verify the program
+  tapis::HornICEQDT engine(module, clauses);
+  engine.solve();
   return 0;
 }

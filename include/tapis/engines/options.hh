@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2023 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
@@ -14,7 +14,8 @@ namespace tapis {
   //*-- EngineKind
   enum class EngineKind {
     horn_ice_qdt, // The general Horn-ICE QDT
-    c_to_smtlib
+    c_to_smtlib,
+    problem_info
   };
 
   //*-- AbsIntDomain
