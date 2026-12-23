@@ -15,26 +15,31 @@ namespace tapis::HornICE::qdt {
     for(const auto &declaration: problem.predicates()) {
       auto predicate = &declaration;
       const auto &invariant = invariants.at(predicate->symbol());
-      const auto &parameters = predicate->parameters();
+      const auto &dimensions = predicate->view().dimensions;
       auto &context = invariant->context();
       if(invariant->sy_equals(context.Bool.True()) || invariant->sy_equals(context.Bool.False())) {
         continue;
       }
 
-      auto classes = analysis::parameter_equalities(parameters, invariant);
-      // Prefer a source scalar to a synthetic array length. Break ties by
-      // parameter order, independently of allocation addresses.
+      auto classes = analysis::parameter_equalities(dimensions, invariant);
+      // Prefer a source scalar to size(a) or a synthetic length. Use the
+      // initial view order to break ties, including between two array sizes.
+      auto source_scalar = [&](std::size_t position) {
+        const auto &parameters = predicate->parameters();
+        auto it = std::find(parameters.begin(), parameters.end(), dimensions[position]);
+        return it != parameters.end() && !predicate->parameter_info(it - parameters.begin()).is_shadow;
+      };
       auto representatives = classes;
       for(std::size_t i = 0; i < classes.size(); ++i) {
         auto &representative = representatives[classes[i]];
-        if(predicate->parameter_info(representative).is_shadow && !predicate->parameter_info(i).is_shadow) {
+        if(i != representative && !source_scalar(representative) && source_scalar(i)) {
           representative = i;
         }
       }
       for(std::size_t i = 0; i < classes.size(); ++i) {
         auto representative = representatives[classes[i]];
         if(i != representative) {
-          _aliases[predicate].emplace(parameters[i], parameters[representative]);
+          _aliases[predicate].emplace(dimensions[i], dimensions[representative]);
         }
       }
     }

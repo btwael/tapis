@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <unordered_set>
+#include "tapis/array_lowering.hh"
 #include "tapis/problem.hh"
 #include "termface/core/printer.hh"
 
@@ -22,11 +23,11 @@ namespace tapis {
     /// Retain the frontend's quoted SSA names and print SMT-LIB integer literals.
     class SMTLIBPrinter: public tf::Printer {
     public:
-      SMTLIBPrinter(const Problem &problem, std::ostream &out)
+      SMTLIBPrinter(const Problem &problem, ArrayLowering &lowering, std::ostream &out)
           : tf::Printer(out),
             _out(out) {
         for(const auto &predicate: problem.predicates()) {
-          _predicates.insert(predicate.symbol().get());
+          _predicates.insert(lowering.lower(predicate.symbol()).get());
         }
       }
 
@@ -102,26 +103,33 @@ namespace tapis {
 
   //*-- write_smtlib()
   void write_smtlib(const Problem &problem, std::ostream &out) {
+    ArrayLowering lowering(problem.context());
     for(const auto &assertion: problem.assertions()) {
       if(!assertion.chc()) {
         throw std::invalid_argument("HORN export requires a CHC for each assertion");
       }
+      for(const auto &variable: assertion.chc()->variables) {
+        lowering.reserve(variable);
+      }
     }
-    SMTLIBPrinter printer(problem, out);
+    SMTLIBPrinter printer(problem, lowering, out);
     out << "(set-logic HORN)\n";
     for(const auto &predicate: problem.predicates()) {
       out << "(declare-fun ";
-      printer.print(predicate.symbol());
+      auto symbol = lowering.lower(predicate.symbol());
+      printer.print(symbol);
       out << " (";
-      for(const auto &parameter: predicate.parameters()) {
-        printer.print(parameter->sort());
-        out << ' ';
+      if(auto function = std::dynamic_pointer_cast<tf::UFSort>(symbol->sort())) {
+        for(const auto &sort: function->domain()) {
+          printer.print(sort);
+          out << ' ';
+        }
       }
       out << ") Bool)\n";
     }
     for(const auto &assertion: problem.assertions()) {
       out << "(assert ";
-      printer.print(assertion.formula());
+      printer.print(lowering.lower(assertion.formula()));
       out << ")\n";
     }
     out << "(check-sat)\n";

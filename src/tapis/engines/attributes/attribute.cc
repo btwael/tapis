@@ -11,6 +11,14 @@ namespace tapis::HornICE::qdt {
 
   namespace {
 
+    tf::Expr sized_array_of(const tf::Expr &term) {
+      auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(term);
+      if(app && app->$operator() == term->context().SizedArray.operators.size.get()) {
+        return app->arguments().front();
+      }
+      return nullptr;
+    }
+
     // Read only the dimensions occurring in this attribute. A diagram can have many more.
     tf::Value evaluate(const tf::Expr &term, const Datapoint *diagram) {
       if(term->is_constant()) {
@@ -20,6 +28,19 @@ namespace tapis::HornICE::qdt {
         return std::static_pointer_cast<tf::Literal>(term)->value();
       }
       if(auto operation = std::dynamic_pointer_cast<tf::OpAppExpr>(term)) {
+        if(operation->$operator() == term->context().SizedArray.operators.size.get()) {
+          // Array elimination leaves a scalar length in the diagram.
+          const auto &scalars = diagram->values().scalars;
+          if(auto it = scalars.find(term); it != scalars.end()) {
+            return it->second;
+          }
+          for(const auto &[dimension, value]: scalars) {
+            if(sized_array_of(dimension) == operation->arguments().front()) {
+              return value;
+            }
+          }
+          throw std::logic_error("Missing array length in diagram");
+        }
         std::vector<tf::Value> arguments;
         arguments.reserve(operation->arguments().size());
         for(const auto &argument: operation->arguments()) {
@@ -46,6 +67,20 @@ namespace tapis::HornICE::qdt {
         return std::nullopt;
       }
       return variable;
+    }
+    if(auto array = sized_array_of(term)) {
+      // Substitution can rebuild size(a). Match the array by symbol identity.
+      for(const auto &[alias, representative]: view.aliases) {
+        if(sized_array_of(alias) == array) {
+          return representative;
+        }
+      }
+      for(const auto &dimension: view.dimensions) {
+        if(sized_array_of(dimension) == array) {
+          return dimension;
+        }
+      }
+      return std::nullopt;
     }
 
     // A residual quantifier or uninterpreted function cannot be evaluated on a diagram.

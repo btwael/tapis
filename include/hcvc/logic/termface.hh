@@ -22,7 +22,13 @@ namespace hcvc {
       source
     };
 
-    explicit Termface(termface::core::Context &context, BinderNames names = BinderNames::fresh);
+    enum class Arrays {
+      plain,
+      sized
+    };
+
+    explicit Termface(termface::core::Context &context, BinderNames names = BinderNames::fresh,
+                      Arrays arrays = Arrays::plain);
 
     //*- methods
 
@@ -32,6 +38,9 @@ namespace hcvc {
 
     /// Free constants encountered during encoding, excluding local binders.
     std::vector<termface::core::Expr> free_constants() const;
+
+    /// Includes clause-local SSA arrays that never appear in a predicate atom.
+    std::vector<std::shared_ptr<VariableConstant>> free_arrays() const;
 
     Expr decode(const termface::core::Expr &expr, Context &context);
 
@@ -43,6 +52,7 @@ namespace hcvc {
 
     termface::core::Context &_context;
     BinderNames _names;
+    Arrays _arrays;
     std::map<std::string, Binding> _symbols;
 
     //*- methods

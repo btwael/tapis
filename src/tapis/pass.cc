@@ -31,6 +31,10 @@ namespace tapis {
           _theories.insert(Theory::array);
           collect(array->index());
           collect(array->element());
+        } else if(auto array = std::dynamic_pointer_cast<tf::SizedArraySort>(sort)) {
+          _theories.insert(Theory::array);
+          _theories.insert(Theory::integer);
+          collect(array->element());
         }
       }
 

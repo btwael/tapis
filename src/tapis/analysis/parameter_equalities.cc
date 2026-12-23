@@ -37,7 +37,7 @@ namespace tapis::analysis {
         std::iota(_parents.begin(), _parents.end(), 0);
         for(std::size_t i = 0; i < parameters.size(); ++i) {
           if(parameters[i]->sort()->is_int()) {
-            _positions.emplace(parameters[i], i);
+            _positions.emplace(_key(parameters[i]), i);
           }
         }
       }
@@ -84,6 +84,15 @@ namespace tapis::analysis {
 
       //*- methods
 
+      // Distinct size(a) applications share a dimension only for the same array symbol.
+      tf::Expr _key(const tf::Expr &term) const {
+        auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(term);
+        if(app && app->$operator() == _context.SizedArray.operators.size.get()) {
+          return app->arguments().front();
+        }
+        return term;
+      }
+
       std::size_t _find(std::size_t i) {
         while(_parents[i] != i) {
           _parents[i] = _parents[_parents[i]];
@@ -99,7 +108,7 @@ namespace tapis::analysis {
           form.constant = _context.eval(_context.add(form.constant, _context.mul(factor, term)));
           return form.constant->is_literal();
         }
-        if(auto it = _positions.find(term); it != _positions.end()) {
+        if(auto it = _positions.find(_key(term)); term->sort()->is_int() && it != _positions.end()) {
           auto [entry, inserted] = form.coefficients.try_emplace(it->second, factor);
           if(!inserted) {
             entry->second = _context.eval(_context.add(entry->second, factor));

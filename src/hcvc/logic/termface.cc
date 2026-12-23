@@ -13,9 +13,10 @@ namespace hcvc {
   namespace tf = termface::core;
 
   //*-- Termface
-  Termface::Termface(tf::Context &context, BinderNames names)
+  Termface::Termface(tf::Context &context, BinderNames names, Arrays arrays)
       : _context(context),
-        _names(names) {}
+        _names(names),
+        _arrays(arrays) {}
 
   tf::Sort Termface::sort(const Type *type) const {
     if(type->is_bool()) {
@@ -25,12 +26,23 @@ namespace hcvc {
       return _context.Int.sort();
     }
     if(auto array = dynamic_cast<const ArrayType *>(type)) {
+      if(_arrays == Arrays::sized) {
+        return _context.SizedArray.sort(sort(array->element_type()));
+      }
       return _context.Array.sort(_context.Int.sort(), sort(array->element_type()));
     }
     throw std::invalid_argument("Unsupported HCVC type");
   }
 
   static tf::Expr apply_operator(tf::Context &context, const std::string &name, std::vector<tf::Expr> args) {
+    if(name == "[]" && args.at(0)->sort()->is_sized_array()) {
+      if(args.size() == 3) {
+        return context.SizedArray.store(args[0], args[1], args[2]);
+      }
+      auto sort = std::static_pointer_cast<tf::SizedArraySort>(args[0]->sort());
+      auto fallback = sort->element()->is_bool() ? context.Bool.False() : context.Int.value("0")->expr();
+      return context.SizedArray.select(args[0], args.at(1), fallback);
+    }
     if(name == "[]" && args.size() == 2) {
       return context.select(args[0], args[1]);
     }
@@ -65,6 +77,18 @@ namespace hcvc {
       result.push_back(binding.symbol);
     }
     return result;
+  }
+
+  std::vector<std::shared_ptr<VariableConstant>> Termface::free_arrays() const {
+    std::vector<std::shared_ptr<VariableConstant>> arrays;
+    for(const auto &[name, binding]: _symbols) {
+      if(binding.symbol->sort()->is_sized_array()) {
+        if(auto variable = std::dynamic_pointer_cast<VariableConstant>(binding.variable)) {
+          arrays.push_back(variable);
+        }
+      }
+    }
+    return arrays;
   }
 
   tf::Expr Termface::encode(const Expr &expr) {
@@ -106,6 +130,17 @@ namespace hcvc {
       auto type = dynamic_cast<const ArrayType *>(array->type());
       if(!type || (!type->element_type()->is_bool() && !type->element_type()->is_int())) {
         throw std::invalid_argument("Expected a Boolean or integer HCVC array literal");
+      }
+      if(_arrays == Arrays::sized) {
+        std::vector<tf::Value> elements;
+        for(const auto &value: array->values()) {
+          auto literal = std::dynamic_pointer_cast<tf::Literal>(_encode(value, scope));
+          if(!literal) {
+            throw std::invalid_argument("Expected a concrete array element");
+          }
+          elements.push_back(literal->value());
+        }
+        return _context.SizedArray.value(sort(type->element_type()), std::move(elements))->expr();
       }
       auto zero = type->element_type()->is_bool() ? _context.Bool.False() : _context.Int.value("0")->expr();
       auto result = _context.Array.constant(_context.Int.sort(), zero);

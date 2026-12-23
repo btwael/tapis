@@ -193,8 +193,14 @@ namespace tapis::HornICE::qdt {
         if(!operation) {
           return nullptr;
         }
-        if(operation->$operator() == context.Array.operators.select.get()) {
+        if(operation->$operator() == context.Array.operators.select.get() ||
+           operation->$operator() == context.SizedArray.operators.select.get()) {
           return pattern.parameter(context, true);
+        }
+        // Length equations inserted by the frontend are structural facts.
+        // The size is already available as an index dimension in the view.
+        if(operation->$operator() == context.SizedArray.operators.size.get()) {
+          return nullptr;
         }
         Terms arguments;
         for(const auto &argument: operation->arguments()) {
@@ -211,7 +217,8 @@ namespace tapis::HornICE::qdt {
         auto &context = operation.context();
         const auto &args = operation.arguments();
         TermPattern pattern;
-        if(operation.$operator() == context.Array.operators.store.get()) {
+        if(operation.$operator() == context.Array.operators.store.get() ||
+           operation.$operator() == context.SizedArray.operators.store.get()) {
           if(!args[2]->sort()->is_int()) {
             return;
           }
@@ -306,11 +313,12 @@ namespace tapis::HornICE::qdt {
         for(const auto &argument: args) {
           _visit(argument);
         }
-        if(name == "select" || name == "store") {
+        bool read = name == "select" || name == "SizedArray.select";
+        if(read || name == "store" || name == "SizedArray.store") {
           _add_index(args[1]);
         }
         if(!_bound.empty() && get_options().ice.learner.attr_from_spec) {
-          if(name == "select") {
+          if(read) {
             _accesses.push_back(operation);
           } else if(is_comparison(name) && _accesses.size() >= start + 2) {
             _add_property(*_accesses[start], *_accesses[start + 1]);

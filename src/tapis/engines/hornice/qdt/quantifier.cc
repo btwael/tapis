@@ -32,18 +32,28 @@ namespace tapis::HornICE::qdt {
       for(std::size_t i = 0; i < parameters.size(); ++i) {
         const auto &array = parameters[i];
         const auto &info = predicate->parameter_info(i);
-        auto sort = std::dynamic_pointer_cast<tf::ArraySort>(array->sort());
-        if(!sort || (info.is_shadow && get_options().ice.qdt.abstract_summary_input_arrays)) {
+        if(info.is_shadow && get_options().ice.qdt.abstract_summary_input_arrays) {
           continue;
         }
-        if(!info.size_parameter) {
-          throw std::invalid_argument("Missing length for " + info.name + " in " + predicate->name());
+        tf::Expr length;
+        tf::Sort element;
+        if(auto sized = std::dynamic_pointer_cast<tf::SizedArraySort>(array->sort())) {
+          length = predicate->length(i);
+          element = sized->element();
+        } else if(auto sort = std::dynamic_pointer_cast<tf::ArraySort>(array->sort())) {
+          if(!info.size_parameter) {
+            throw std::invalid_argument("Missing length for " + info.name + " in " + predicate->name());
+          }
+          length = parameters.at(*info.size_parameter);
+          element = sort->element();
+        } else {
+          continue;
         }
 
         auto access = [&](const tf::Expr &index, const std::string &name) {
-          auto accessor = context().constant("!" + info.name + name + "@0", sort->element());
+          auto accessor = context().constant("!" + info.name + name + "@0", element);
           auto &entry = _storage.emplace_back(std::make_unique<QuantifierInfo>());
-          *entry = {index, accessor, predicate, array, parameters.at(*info.size_parameter)};
+          *entry = {index, accessor, predicate, array, length};
           return entry.get();
         };
         for(unsigned long j = 0; j < count; ++j) {
@@ -66,11 +76,15 @@ namespace tapis::HornICE::qdt {
   tf::Expr QuantifierManager::quantify(const Predicate *predicate, tf::Expr body, bool only_substitute) {
     const auto &indices = quantifiers(predicate);
     std::unordered_map<tf::Expr, tf::Expr> substitutions;
-    for(auto qi: indices) {
-      substitutions.emplace(qi->accessor, context().select(qi->array, qi->quantifier));
-    }
-    for(auto qi: injected_accesses(predicate)) {
-      substitutions.emplace(qi->accessor, context().select(qi->array, qi->quantifier));
+    for(auto accesses: {&indices, &injected_accesses(predicate)}) {
+      for(auto qi: *accesses) {
+        if(qi->array->sort()->is_sized_array()) {
+          auto fallback = qi->accessor->sort()->is_bool() ? context().Bool.False() : context().Int.value("0")->expr();
+          substitutions.emplace(qi->accessor, context().SizedArray.select(qi->array, qi->quantifier, fallback));
+        } else {
+          substitutions.emplace(qi->accessor, context().select(qi->array, qi->quantifier));
+        }
+      }
     }
     if(!substitutions.empty()) {
       body = context().substitute_free_constants(body, std::move(substitutions));
@@ -99,7 +113,7 @@ namespace tapis::HornICE::qdt {
       }
       last = k;
       guards.push_back(context().le(zero, k));
-      guards.push_back(context().lt(k, qi->size_variable));
+      guards.push_back(context().lt(k, qi->length));
     }
     return context().forall(std::move(variables), context().implies(context().And(std::move(guards)), body));
   }

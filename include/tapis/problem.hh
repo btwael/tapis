@@ -63,6 +63,11 @@ namespace tapis {
       return _info.at(position);
     }
 
+    /// Canonical size term for a SizedArray, empty for other sorts.
+    inline const termface::core::Expr &length(std::size_t position) const {
+      return _lengths.at(position);
+    }
+
     inline const std::vector<BucketId> &parameter_buckets() const {
       return _parameter_buckets;
     }
@@ -84,6 +89,7 @@ namespace tapis {
     PredicateKind _kind;
     std::vector<termface::core::Expr> _parameters;
     std::vector<ParameterInfo> _info;
+    std::vector<termface::core::Expr> _lengths;
     std::vector<BucketId> _parameter_buckets;
     View _view;
   };

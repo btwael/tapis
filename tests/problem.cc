@@ -107,7 +107,10 @@ namespace {
     check(problem.info()->theories.contains(tapis::Theory::array), "Missing array theory");
     const auto &p = problem.predicates().at(0);
     check(p.parameter_info(0).is_shadow && p.parameter_info(1).is_unsigned, "Lost parameter annotations");
-    check(p.parameter_info(0).size_parameter == 1 && p.parameter_info(2).size_parameter == 1, "Lost shared size");
+    check(p.parameters().size() == 3 && p.parameters()[0]->sort()->is_sized_array() &&
+          p.parameters()[2]->sort()->is_sized_array(), "Lost a named bound or a sized parameter");
+    check(p.length(0) && !p.length(1) && p.length(2) && p.length(0) != p.length(2),
+          "Each array needs its own size expression");
     tf::Expr previous;
     for(const auto &assertion: problem.assertions()) {
       const auto &clause = assertion.chc().value();
@@ -115,9 +118,41 @@ namespace {
       auto app = std::dynamic_pointer_cast<tf::UFAppExpr>(clause.is_query() ? clause.body.at(0) : clause.head);
       check(app && app->uf() == p.symbol(), "Predicate symbol was recreated");
       check(app->arguments()[0] == app->arguments()[2], "Repeated argument was not shared");
+      auto length = context.SizedArray.size(app->arguments()[0]);
+      check(clause.guard->sy_equals(context.eq(length, app->arguments()[1])),
+            "Lost the relation between the array and the named bound");
       check(previous != app->arguments()[0], "SSA symbol leaked between clauses");
       previous = app->arguments()[0];
     }
+  }
+
+  void check_synthetic_length(tf::Context &context) {
+    hcvc::Context source;
+    auto &types = source.type_manager();
+    hcvc::Variable length(".a!size", types.int_type(), source, true);
+    hcvc::Variable array("a", types.get_array_type(types.bool_type()), source);
+    array.carry_size_variable(&length);
+    hcvc::InvariantPredicate pred("fixed", {&array, &length});
+    auto a = hcvc::VariableConstant::create(&array, 0, source);
+    auto n = hcvc::VariableConstant::create(&length, 0, source);
+    auto three = hcvc::IntegerLiteral::get("3", types.int_type(), source);
+    auto atom = std::make_shared<hcvc::PredicateApplication>(&pred, std::vector<hcvc::Expr>{a, n}, source);
+    hcvc::Clause fact({}, {source.apply("=", {n, three})}, atom, source);
+    hcvc::ClauseSet clauses;
+    clauses.add(&fact);
+    auto problem = tapis::to_problem(clauses, context);
+    const auto &p = problem.predicates().front();
+    const auto &clause = *problem.assertions().front().chc();
+    check(p.parameters().size() == 1 && p.length(0) && tapis::arguments_of(clause.head).size() == 1,
+          "The synthetic length remained in the signature");
+    check(clause.variables.size() == 1 && clause.variables[0]->sort()->is_sized_array(),
+          "The synthetic length remained in the clause");
+    auto size = context.SizedArray.size(clause.variables[0]);
+    check(clause.guard->sy_equals(context.eq(size, context.Int.value("3")->expr())), "Lost fixed array length");
+    std::ostringstream out;
+    tapis::write_smtlib(problem, out);
+    check(out.str().find("(Array Int Bool) Int") != std::string::npos &&
+          out.str().find("SizedArray") == std::string::npos, "Expected standard SMT-LIB array and length sorts");
   }
 
   //*-- Rename
@@ -168,6 +203,7 @@ int main() {
   tf::Context context;
   check_problem(context);
   check_translation(context);
+  check_synthetic_length(context);
   check_pipeline(context);
   check_export(context);
 }

@@ -52,6 +52,15 @@ namespace tapis {
     }
     _parameter_buckets.assign(_parameters.size(), ordinary_bucket);
     _view = {_parameters, _parameter_buckets};
+    // Lengths are scalar learning dimensions, never additional arguments.
+    _lengths.resize(_parameters.size());
+    for(std::size_t i = 0; i < _parameters.size(); ++i) {
+      if(_parameters[i]->sort()->is_sized_array()) {
+        _lengths[i] = context.SizedArray.size(_parameters[i]);
+        _view.dimensions.push_back(_lengths[i]);
+        _view.buckets.emplace_back(index_bucket);
+      }
+    }
   }
 
   const std::string &Predicate::name() const {
@@ -98,6 +107,8 @@ namespace tapis {
       auto parameter = std::find(_parameters.begin(), _parameters.end(), view.dimensions[i]);
       if(parameter != _parameters.end()) {
         view.buckets[i] = _parameter_buckets[parameter - _parameters.begin()];
+      } else if(std::find(_lengths.begin(), _lengths.end(), view.dimensions[i]) != _lengths.end()) {
+        view.buckets[i] = index_bucket;
       }
     }
     _view = std::move(view);

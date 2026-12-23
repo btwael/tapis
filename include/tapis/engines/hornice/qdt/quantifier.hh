@@ -17,7 +17,7 @@ namespace tapis::HornICE::qdt {
     termface::core::Expr accessor;
     const Predicate *predicate;
     termface::core::Expr array;
-    termface::core::Expr size_variable;
+    termface::core::Expr length;
   };
 
   //*-- QuantifierManager

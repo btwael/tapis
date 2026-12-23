@@ -7,7 +7,9 @@
 #include <string>
 #include <vector>
 #include "termface/solvers/z3/solver.hh"
+#include "tapis/array_lowering.hh"
 #include "tapis/engines/ai/ai.hh"
+#include "tapis/engines/attributes/attribute.hh"
 #include "tapis/engines/hornice/qdt/diagramization/array_elimination.hh"
 #include "tapis/engines/hornice/qdt/diagramization/equality.hh"
 #include "tapis/engines/hornice/qdt/diagramization/universal.hh"
@@ -126,6 +128,103 @@ namespace {
     check(solver.check() == tf::CheckResult::sat, "Imposed an ordering across distinct arrays");
   }
 
+  void check_sized_arrays() {
+    namespace qdt = ice::qdt;
+    tf::Context context;
+    auto a = context.SizedArray.constant("a", context.Int.sort());
+    auto b = context.SizedArray.constant("b", context.Bool.sort());
+    auto n = context.Int.constant("N");
+    auto zero = context.Int.value("0")->expr();
+    auto one = context.Int.value("1")->expr();
+    auto symbol = context.UF.constant("Sized", {a->sort(), b->sort(), n->sort()}, context.Bool.sort());
+    tapis::Predicate arrays(symbol, {{"a"}, {"b"}, {"N"}});
+    auto guard = context.And({context.eq(context.SizedArray.size(a), n), context.eq(context.SizedArray.size(b), n),
+                              context.gt(n, one), context.eq(context.SizedArray.select(a, zero, zero), zero),
+                              context.SizedArray.select(b, one, context.Bool.False())});
+    auto atom = arrays.apply({a, b, n});
+    tapis::Assertion fact(tapis::CHCClause{{a, b, n}, guard, {}, atom});
+    tapis::Problem problem(context, {arrays}, {fact});
+    tapis::ai::AbstractInterpreter(tapis::AbsIntDomain::Octagon).run(problem);
+    const auto *predicate = &problem.predicate_of(atom);
+    const auto &args = predicate->parameters();
+    check(args.size() == 3 && problem.preanalysis()->converged, "Unexpected SizedArray signature or analysis");
+
+    z3::context z3_context;
+    qdt::QuantifierManager manager(problem, 1);
+    qdt::DiagramPipeline diagrams(z3_context);
+    diagrams.add(std::make_unique<qdt::UniversalDiagramization>(manager, true));
+    diagrams.add(std::make_unique<qdt::ArrayEliminationDiagramization>());
+    diagrams.add(std::make_unique<qdt::EqualityDiagramization>(problem, problem.preanalysis()->invariants));
+    auto view = diagrams.project_views(problem).at(predicate);
+    check(view.dimensions.size() == 5 && view.aliases.size() == 2 && view.aliases.at(predicate->length(0)) == args[2]
+          && view.aliases.at(predicate->length(1)) == args[2], "Did not project both SizedArray lengths onto N");
+    check(qdt::project_term(view, context.SizedArray.size(args[0])) == args[2] &&
+          !qdt::project_term(view, context.SizedArray.size(context.constant("a@0", a->sort()))),
+          "Length projection lost array identity");
+
+    ice::DatapointManager points(z3_context);
+    ice::Teacher teacher(problem, points);
+    const auto &indices = manager.quantifiers(predicate);
+    check(indices.size() == 2, "Expected independent indices for both arrays");
+    auto i = indices[0]->quantifier, j = indices[1]->quantifier;
+    auto reads = context.And(context.eq(indices[0]->accessor, zero), indices[1]->accessor);
+    auto valid = context.implies(context.And(context.eq(i, zero), context.eq(j, one)), reads);
+    auto check_candidate = [&](const tf::Expr &body) {
+      return teacher.check({{predicate, {predicate, manager.quantify(predicate, body), true}}});
+    };
+    check(check_candidate(valid).empty(), "Rejected valid Int and Bool array reads");
+    auto examples = check_candidate(context.le(i, j));
+    check(examples.size() == 1, "Imposed an ordering across distinct sized arrays");
+    const auto &sample = examples.front()->datapoints().at(0)->values();
+    auto size = sample.arrays.at(args[0]).size();
+    auto length = context.Int.value(std::to_string(size));
+    check(sample.scalars.at(predicate->length(0))->equals(length) &&
+          sample.scalars.at(predicate->length(1))->equals(length) && sample.scalars.at(args[2])->equals(length),
+          "Decoded array lengths disagree with the shared bound");
+    check(size >= 2 && sample.arrays.at(args[1]).size() == size &&
+          sample.arrays.at(args[0])[0]->equals(context.Int.value("0")) &&
+          sample.arrays.at(args[1])[1]->equals(context.Bool.value(true)), "Incorrect sized array counterexample");
+    check(!diagrams.observe(examples) && diagrams.reduce(examples).at(0)->datapoints().size() == size * size,
+          "Lost independent combinations of sampled cells");
+  }
+
+  void check_array_lowering() {
+    tf::Context context;
+    auto a = context.SizedArray.constant("a", context.Int.sort());
+    auto b = context.SizedArray.constant("b", context.Int.sort());
+    auto zero = context.Int.value("0")->expr();
+    auto one = context.Int.value("1")->expr();
+    auto minus_one = context.Int.value("-1")->expr();
+    tapis::ArrayLowering lowering(context);
+    auto terms = lowering.expand({a, b, context.Int.constant("a!size")});
+    check(terms.size() == 5 && !terms[1]->sy_equals(terms[4]), "Length captured a source name");
+
+    termface::solvers::z3::Solver solver(context);
+    solver.add(context.eq(terms[1], one));
+    solver.add(context.eq(terms[3], one));
+    solver.add(context.eq(context.select(terms[0], zero), context.select(terms[2], zero)));
+    solver.add(context.Not(context.eq(context.select(terms[0], one), context.select(terms[2], one))));
+    check(solver.check() == tf::CheckResult::sat, "Could not construct arrays with different tails");
+
+    auto &arrays = context.SizedArray;
+    auto updated = arrays.store(a, zero, one);
+    auto past_end = arrays.store(updated, one, zero);
+    auto properties = context.And({
+        context.eq(a, b),
+        context.eq(arrays.size(updated), one),
+        context.eq(arrays.select(updated, zero, zero), one),
+        context.eq(arrays.select(past_end, zero, zero), one),
+        context.eq(arrays.select(past_end, one, minus_one), minus_one),
+        context.eq(arrays.select(arrays.store(updated, zero, minus_one), zero, zero), minus_one),
+        context.eq(arrays.select(a, minus_one, one), one),
+        context.eq(arrays.select(a, one, minus_one), minus_one),
+        context.eq(arrays.store(a, one, zero), a),
+        context.eq(arrays.store(a, minus_one, zero), a)
+    });
+    solver.add(context.Not(lowering.lower(properties)));
+    check(solver.check() == tf::CheckResult::unsat, "Lowering changed finite reads, writes or equality");
+  }
+
   void check_teacher() {
     tf::Context context;
     auto integer = context.Int.sort();
@@ -196,6 +295,8 @@ namespace {
 int main() {
   check_analysis();
   check_shared_length();
+  check_sized_arrays();
+  check_array_lowering();
   check_teacher();
   check_signedness();
 }

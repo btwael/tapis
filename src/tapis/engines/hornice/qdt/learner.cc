@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <iostream>
 #include <memory>
+#include <string>
 #include <utility>
 #include "tapis/engines/hornice/qdt/diagramization/array_elimination.hh"
 #include "tapis/engines/hornice/qdt/diagramization/equality.hh"
@@ -24,6 +25,21 @@ namespace tapis::HornICE::qdt {
     }
   }
 
+  static std::string dimension_name(const Predicate &predicate, const termface::core::Expr &dimension) {
+    for(std::size_t i = 0; i < predicate.parameters().size(); ++i) {
+      const auto &name = predicate.parameter_info(i).name;
+      if(!name.empty()) {
+        if(dimension == predicate.parameters()[i]) {
+          return name;
+        }
+        if(dimension == predicate.length(i)) {
+          return "size(" + name + ")";
+        }
+      }
+    }
+    return dimension->context().to_string(dimension);
+  }
+
   //*-- print_learning_views()
   void print_learning_views(std::ostream &out, QuantifierManager &manager) {
     z3::context context;
@@ -39,11 +55,10 @@ namespace tapis::HornICE::qdt {
       const auto &view = views.at(predicate);
       auto dimensions = view.dimensions.size();
       out << "Dimensions " << predicate->name() << ": " << dimensions + view.aliases.size() << " -> " << dimensions;
-      const auto &parameters = predicate->parameters();
-      for(std::size_t i = 0; i < parameters.size(); ++i) {
-        if(auto alias = view.aliases.find(parameters[i]); alias != view.aliases.end()) {
-          auto j = std::find(parameters.begin(), parameters.end(), alias->second) - parameters.begin();
-          out << " [" << predicate->parameter_info(i).name << " = " << predicate->parameter_info(j).name << ']';
+      for(const auto &dimension: predicate->view().dimensions) {
+        if(auto alias = view.aliases.find(dimension); alias != view.aliases.end()) {
+          out << " [" << dimension_name(*predicate, dimension) << " = " << dimension_name(*predicate, alias->second)
+              << ']';
         }
       }
       out << '\n';

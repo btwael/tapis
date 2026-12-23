@@ -8,6 +8,7 @@ target_link_libraries(tapis_ai PRIVATE tapis_apron)
 
 add_library(tapis_problem STATIC
         tapis/problem.cc
+        tapis/array_lowering.cc
         tapis/analysis/buckets.cc
         tapis/analysis/parameter_equalities.cc
         tapis/problem_io.cc

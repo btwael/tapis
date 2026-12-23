@@ -21,7 +21,7 @@ namespace tapis::ai {
     using Variables = std::unordered_map<tf::Expr, std::size_t>;
     using Predicates = std::unordered_map<const Predicate *, std::size_t>;
 
-    bool tracked_parameter(const Predicate &predicate, std::size_t position) {
+    bool tracked_integer(const Predicate &predicate, std::size_t position) {
       return predicate.parameters()[position]->sort()->is_int() &&
              is_index_candidate(predicate.parameter_buckets()[position]);
     }
@@ -32,9 +32,11 @@ namespace tapis::ai {
       });
     }
 
+    // A sized array contributes its length. Key the dimension by array identity
+    // so separately constructed size(a) terms refer to the same local variable.
     // An empty form denotes an unsupported term. Drop its entire comparison.
     numeric::LinearForm linearize(const tf::Expr &term, const Variables &variables, std::size_t dimensions) {
-      if(!term->sort()->is_int()) {
+      if(!term->sort()->is_int() && !term->sort()->is_sized_array()) {
         return {};
       }
       if(auto it = variables.find(term); it != variables.end()) {
@@ -43,8 +45,12 @@ namespace tapis::ai {
         return form;
       }
       if(auto literal = std::dynamic_pointer_cast<tf::Literal>(term)) {
-        auto value = std::static_pointer_cast<tf::IntValue>(literal->value());
         numeric::LinearForm form(dimensions + 1);
+        if(auto array = std::dynamic_pointer_cast<tf::SizedArrayValue>(literal->value())) {
+          form.back() = array->size();
+          return form;
+        }
+        auto value = std::static_pointer_cast<tf::IntValue>(literal->value());
         if(form.back().set_str(value->value(), 10) != 0) {
           return {};
         }
@@ -55,8 +61,13 @@ namespace tapis::ai {
       if(!app || app->arguments().empty()) {
         return {};
       }
-      const auto &ops = term->context().Int.operators;
       auto op = app->$operator();
+      const auto &arrays = term->context().SizedArray.operators;
+      if(op == arrays.size.get() || op == arrays.store.get()) {
+        // A store preserves the length even when the index is out of bounds.
+        return linearize(app->arguments().front(), variables, dimensions);
+      }
+      const auto &ops = term->context().Int.operators;
       if(op != ops.add.get() && op != ops.sub.get() && op != ops.neg.get() && op != ops.mul.get()) {
         return {};
       }
@@ -129,6 +140,8 @@ namespace tapis::ai {
         relation = strict != negated ? numeric::Relation::greater : numeric::Relation::greater_equal;
         reverse = (op == integer.lt.get() || op == integer.le.get()) != negated;
       } else if(op != boolean.eq.get() || negated) {
+        // Distinct arrays can have equal lengths. Only a positive array
+        // equality implies equality of the corresponding dimensions.
         return;
       }
 
@@ -152,7 +165,9 @@ namespace tapis::ai {
         const auto &args = arguments_of(atom);
         numeric::Application application{predicates.at(&predicate), actuals.size()};
         for(std::size_t i = 0; i < args.size(); ++i) {
-          if(tracked_parameter(predicate, i)) {
+          if(predicate.length(i)) {
+            actuals.push_back(problem.context().SizedArray.size(args[i]));
+          } else if(tracked_integer(predicate, i)) {
             actuals.push_back(args[i]);
           } else if(args[i]->sort()->is_int() && args[i]->is_constant()) {
             // A compound data argument may still contain useful scalar temporaries.
@@ -180,7 +195,8 @@ namespace tapis::ai {
 
       Variables variables;
       for(const auto &variable: clause.variables) {
-        if(variable->sort()->is_int() && used.contains(variable) && !ignored.contains(variable)) {
+        if((variable->sort()->is_int() || variable->sort()->is_sized_array()) &&
+           used.contains(variable) && !ignored.contains(variable)) {
           variables.emplace(variable, actuals.size() + variables.size());
         }
       }
@@ -247,7 +263,9 @@ namespace tapis::ai {
       predicates.emplace(&predicate, parameters.size());
       auto &tracked = parameters.emplace_back();
       for(std::size_t i = 0; i < predicate.parameters().size(); ++i) {
-        if(tracked_parameter(predicate, i)) {
+        if(predicate.length(i)) {
+          tracked.push_back(predicate.length(i));
+        } else if(tracked_integer(predicate, i)) {
           tracked.push_back(predicate.parameters()[i]);
         }
       }

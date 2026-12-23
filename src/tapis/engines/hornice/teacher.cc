@@ -4,6 +4,7 @@
 
 #include "tapis/engines/hornice/teacher.hh"
 
+#include <algorithm>
 #include <iostream>
 #include <set>
 #include <stdexcept>
@@ -82,6 +83,41 @@ namespace tapis::HornICE {
       return context.And(lhs, rhs);
     }
 
+    // In a bounded query a positive array equality in a guard can be
+    // checked cell by cell. Native sized equality otherwise introduces a
+    // universal quantifier even for a simple SSA update a' = store(a, i, v).
+    tf::Expr bounded_guard(const tf::Expr &guard) {
+      auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(guard);
+      if(!app) {
+        return guard;
+      }
+      auto &context = guard->context();
+      const auto &args = app->arguments();
+      if(app->$operator() == context.Bool.operators.And.get()) {
+        std::vector<tf::Expr> terms;
+        bool changed = false;
+        for(const auto &arg: args) {
+          changed |= terms.emplace_back(bounded_guard(arg)) != arg;
+        }
+        return changed ? context.And(std::move(terms)) : guard;
+      }
+      if(app->$operator() != context.Bool.operators.eq.get() || args.size() != 2 ||
+         !args[0]->sort()->is_sized_array()) {
+        return guard;
+      }
+      auto sort = std::static_pointer_cast<tf::SizedArraySort>(args[0]->sort());
+      auto fallback = sort->element()->is_bool() ? context.Bool.False() : context.Int.value("0")->expr();
+      auto length = context.SizedArray.size(args[0]);
+      auto limit = context.Int.value(std::to_string(get_bounds()._max_array_size))->expr();
+      std::vector<tf::Expr> terms{context.eq(length, context.SizedArray.size(args[1])), context.le(length, limit)};
+      for(unsigned long j = 0; j < get_bounds()._max_array_size; ++j) {
+        auto index = context.Int.value(std::to_string(j))->expr();
+        terms.push_back(context.eq(context.SizedArray.select(args[0], index, fallback),
+                                   context.SizedArray.select(args[1], index, fallback)));
+      }
+      return context.And(std::move(terms));
+    }
+
     std::pair<tf::Expr, tf::Expr> instantiate(const Problem &problem, const CHCClause &clause,
                                               const Hypothesis &hypothesis, QueryMode mode) {
       auto &context = problem.context();
@@ -106,12 +142,48 @@ namespace tapis::HornICE {
         return context.substitute_free_constants(body, std::move(substitutions));
       };
 
-      auto lhs = clause.guard;
+      auto lhs = mode == QueryMode::unbounded ? clause.guard : bounded_guard(clause.guard);
       for(const auto &antecedent: clause.body) {
         lhs = conjoin(lhs, instance(antecedent, true));
       }
       auto rhs = clause.is_query() ? context.Bool.False() : instance(clause.head, false);
       return {lhs, rhs};
+    }
+
+    // At an inductiveness check the free SSA variables are existential:
+    // search for a model of lhs and not rhs. Inline definitions only from
+    // positive conjuncts, including in the side conditions on arguments.
+    void inline_arrays(const CHCClause &clause, std::vector<tf::Expr> &terms) {
+      auto &context = clause.guard->context();
+      for(auto &term: terms) {
+        auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(term);
+        if(!app || app->$operator() != context.Bool.operators.eq.get() || app->arguments().size() != 2) {
+          continue;
+        }
+        auto variable = app->arguments()[0], value = app->arguments()[1];
+        if(!variable->sort()->is_sized_array()) {
+          continue;
+        }
+        if(!variable->is_constant()) {
+          std::swap(variable, value);
+        }
+        if(std::find(clause.variables.begin(), clause.variables.end(), variable) == clause.variables.end()) {
+          continue;
+        }
+        if(variable == value) {
+          term = context.Bool.True();
+          continue;
+        }
+        // Check after each substitution so indirect cycles remain equations.
+        auto free = context.free_variables(value);
+        if(std::find(free.begin(), free.end(), variable) != free.end()) {
+          continue;
+        }
+        term = context.Bool.True();
+        for(auto &other: terms) {
+          other = context.substitute_free_constants(other, {{variable, value}});
+        }
+      }
     }
 
     //*-- ClauseQuery
@@ -127,8 +199,74 @@ namespace tapis::HornICE {
       termface::solvers::z3::Solver solver{context};
       std::set<std::pair<tf::Expr, tf::Expr>> bounded_arrays;
       std::vector<tf::Expr> elements;
+      std::vector<tf::Expr> assumptions;
 
       //*- methods
+
+      void assume(const tf::Expr &formula) {
+        if(mode == QueryMode::unbounded) {
+          assumptions.push_back(formula);
+        } else {
+          solver.add(formula);
+        }
+      }
+
+      void add_inductiveness_query(const CHCClause &clause, const tf::Expr &lhs, const tf::Expr &rhs) {
+        if(std::none_of(clause.variables.begin(), clause.variables.end(), [](const auto &variable) {
+          return variable->sort()->is_sized_array();
+        })) {
+          for(const auto &assumption: assumptions) {
+            solver.add(assumption);
+          }
+          solver.add(context.Not(context.implies(lhs, rhs)));
+          return;
+        }
+
+        auto collect = [&](auto &self, const tf::Expr &term) -> void {
+          auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(term);
+          if(app && app->$operator() == context.Bool.operators.And.get()) {
+            for(const auto &argument: app->arguments()) {
+              self(self, argument);
+            }
+          } else {
+            assumptions.push_back(term);
+          }
+        };
+        collect(collect, lhs);
+        assumptions.push_back(context.Not(rhs));
+        inline_arrays(clause, assumptions);
+
+        solver.add(context.And(std::move(assumptions)));
+      }
+
+      void bound_value(const tf::Expr &value, const tf::Expr &bound) {
+        elements.push_back(value);
+        solver.add(context.le(context.neg(bound), value));
+        solver.add(context.le(value, bound));
+      }
+
+      void constrain_sized_array(const tf::Expr &array, const tf::Sort &element_type) {
+        // Sized arrays carry their own immutable length, so the SSA symbol
+        // alone identifies repeated arguments.
+        if(!bounded_arrays.emplace(array, nullptr).second) {
+          return;
+        }
+        auto length = context.SizedArray.size(array);
+        auto zero = context.Int.value("0")->expr();
+        assume(context.gt(length, zero));
+        if(mode == QueryMode::unbounded) {
+          return;
+        }
+        auto limit = context.Int.value(std::to_string(get_bounds()._max_array_size))->expr();
+        solver.add(context.le(length, limit));
+        if(mode == QueryMode::bounded_values && element_type->is_int()) {
+          auto bound = context.Int.value(std::to_string(get_bounds()._max_array_value))->expr();
+          for(unsigned long j = 0; j < get_bounds()._max_array_size; ++j) {
+            auto index = context.Int.value(std::to_string(j))->expr();
+            bound_value(context.SizedArray.select(array, index, zero), bound);
+          }
+        }
+      }
 
       void constrain_array(const tf::Expr &array, const tf::Expr &length, const tf::Sort &element_type) {
         // The same SSA array can occur in multiple predicate applications.
@@ -150,9 +288,7 @@ namespace tapis::HornICE {
           auto index = context.Int.value(std::to_string(j))->expr();
           auto value = context.fresh_constant("!element", context.Int.sort());
           if(mode == QueryMode::bounded_values) {
-            elements.push_back(value);
-            solver.add(context.le(context.neg(bound), value));
-            solver.add(context.le(value, bound));
+            bound_value(value, bound);
           }
           contents = context.store(contents, index, context.ite(context.lt(index, length), value, zero));
         }
@@ -165,18 +301,20 @@ namespace tapis::HornICE {
         auto zero = context.Int.value("0")->expr();
         for(std::size_t i = 0; i < arguments.size(); ++i) {
           auto sort = arguments[i]->sort();
-          if(auto array = std::dynamic_pointer_cast<tf::ArraySort>(sort)) {
+          if(auto sized = std::dynamic_pointer_cast<tf::SizedArraySort>(sort)) {
+            constrain_sized_array(arguments[i], sized->element());
+          } else if(auto array = std::dynamic_pointer_cast<tf::ArraySort>(sort)) {
             auto position = predicate.parameter_info(i).size_parameter;
             if(!position) {
               throw std::logic_error("Missing array length parameter");
             }
             const auto &length = arguments.at(*position);
-            solver.add(context.gt(length, zero));
+            assume(context.gt(length, zero));
             if(mode != QueryMode::unbounded) {
               constrain_array(arguments[i], length, array->element());
             }
           } else if(sort->is_int() && problem.is_unsigned_argument(atom, i)) {
-            solver.add(context.ge(arguments[i], zero));
+            assume(context.ge(arguments[i], zero));
           }
         }
       }
@@ -207,13 +345,24 @@ namespace tapis::HornICE {
         std::cout << "Teacher.check " << (mode == QueryMode::unbounded ? "[Forall N]" : "[Fixed N]") << "? "
                   << context.to_string(lhs) << " => " << context.to_string(rhs) << "\n";
 #endif
+        // Clause-local arrays may only occur in the guard, outside predicate applications.
+        for(const auto &variable: clause.variables) {
+          if(variable->sort()->is_sized_array()) {
+            auto length = context.SizedArray.size(variable);
+            solver.add(context.le(context.Int.value("0")->expr(), length));
+          }
+        }
         for(const auto &antecedent: clause.body) {
           constrain(antecedent);
         }
         if(!clause.is_query()) {
           constrain(clause.head);
         }
-        solver.add(context.Not(context.implies(lhs, rhs)));
+        if(mode == QueryMode::unbounded) {
+          add_inductiveness_query(clause, lhs, rhs);
+        } else {
+          solver.add(context.Not(context.implies(lhs, rhs)));
+        }
         auto result = solver.check();
         get_statistics().smt.queries++;
         if(result == tf::CheckResult::unknown) {
@@ -237,28 +386,31 @@ namespace tapis::HornICE {
       const auto &predicate = problem.predicate_of(atom);
       const auto &parameters = predicate.parameters();
       const auto &arguments = arguments_of(atom);
+      auto &context = problem.context();
       DatapointValues values;
 
-      // Resolve all lengths before reading arrays, regardless of parameter order.
       for(std::size_t i = 0; i < parameters.size(); ++i) {
-        if(!parameters[i]->sort()->is_array()) {
-          values.scalars.emplace(parameters[i], scalar_value(model, arguments[i]));
-        }
-      }
-
-      auto &context = problem.context();
-      for(std::size_t i = 0; i < parameters.size(); ++i) {
-        if(!parameters[i]->sort()->is_array()) {
-          continue;
-        }
-        auto position = predicate.parameter_info(i).size_parameter.value();
-        auto length = std::static_pointer_cast<tf::IntValue>(values.scalars.at(parameters.at(position)));
-        auto size = std::stoul(length->value());
-        auto &elements = values.arrays[parameters[i]];
-        elements.reserve(size);
-        for(unsigned long j = 0; j < size; ++j) {
-          auto index = context.Int.value(std::to_string(j))->expr();
-          elements.push_back(scalar_value(model, context.select(arguments[i], index)));
+        const auto &parameter = parameters[i];
+        const auto &argument = arguments[i];
+        if(parameter->sort()->is_sized_array()) {
+          auto array = std::dynamic_pointer_cast<tf::SizedArrayValue>(model->eval(argument));
+          if(!array) {
+            throw tf::ModelEvaluationError("Expected a sized array in a counterexample");
+          }
+          values.scalars.emplace(predicate.length(i), context.Int.value(std::to_string(array->size())));
+          values.arrays.emplace(parameter, array->elements());
+        } else if(parameter->sort()->is_array()) {
+          auto length = arguments.at(predicate.parameter_info(i).size_parameter.value());
+          auto count = std::static_pointer_cast<tf::IntValue>(scalar_value(model, length));
+          auto size = std::stoul(count->value());
+          auto &elements = values.arrays[parameter];
+          elements.reserve(size);
+          for(unsigned long j = 0; j < size; ++j) {
+            auto index = context.Int.value(std::to_string(j))->expr();
+            elements.push_back(scalar_value(model, context.select(argument, index)));
+          }
+        } else {
+          values.scalars.emplace(parameter, scalar_value(model, argument));
         }
       }
       return datapoints.get_datapoint(&predicate, values);
