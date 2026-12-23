@@ -35,15 +35,13 @@ namespace {
 
   void check_roles(tf::Context &context) {
     auto integer = context.Int.sort();
-    auto array = context.Array.sort(integer, integer);
+    auto array = context.SizedArray.sort(integer);
     auto symbol = context.UF.constant("P", {integer, array, integer, integer, integer, integer, integer},
                                       context.Bool.sort());
-    std::vector<tapis::ParameterInfo> info(7);
-    info[1].size_parameter = 0;
-    tapis::Predicate p(symbol, info);
+    tapis::Predicate p(symbol);
     tapis::Predicate q(context.UF.constant("Q", {integer, integer, integer}, context.Bool.sort()));
     auto n = context.Int.constant("n");
-    auto a = context.Array.constant("a", integer, integer);
+    auto a = context.SizedArray.constant("a", integer);
     auto i = context.Int.constant("i");
     auto value = context.Int.constant("value");
     auto unused = context.Int.constant("unused");
@@ -52,8 +50,9 @@ namespace {
     auto zero = context.Int.value("0")->expr();
     auto one = context.Int.value("1")->expr();
     auto two = context.Int.value("2")->expr();
-    auto guard = context.eq(context.select(a, mixed), mixed);
-    auto initial = p.apply({n, context.store(a, i, value), i, value, unused, mixed, mixed});
+    auto guard = context.And(context.eq(context.SizedArray.size(a), n),
+                             context.eq(context.SizedArray.select(a, mixed, zero), mixed));
+    auto initial = p.apply({n, context.SizedArray.store(a, i, value), i, value, unused, mixed, mixed});
     tapis::Assertion fact(tapis::CHCClause{{n, a, i, value, unused, mixed}, guard, {}, initial});
 
     // Reusing the same literal in every scalar position must not merge their roles.
@@ -68,7 +67,8 @@ namespace {
     const auto &predicates = pipeline.problem().predicates();
     Buckets expected{tapis::index_bucket, tapis::ordinary_bucket, tapis::index_bucket, tapis::data_bucket,
                      tapis::ordinary_bucket, tapis::mixed_bucket(5), tapis::mixed_bucket(6)};
-    check(predicates[0].parameter_buckets() == expected, "Incorrect roles for array accesses or explicit length");
+    check(predicates[0].parameter_buckets() == expected, "Incorrect roles for array accesses or named bound");
+    expected.push_back(tapis::index_bucket);
     check(predicates[0].view().buckets == expected, "Default view lost inferred buckets");
     check(predicates[0].parameter_buckets()[5] != predicates[0].parameter_buckets()[6], "Shared mixed bucket");
     check(predicates[1].parameter_buckets() == Buckets{tapis::data_bucket, tapis::index_bucket, tapis::index_bucket},
@@ -116,20 +116,21 @@ namespace {
   void check_diagramization(tf::Context &source) {
     namespace qdt = tapis::HornICE::qdt;
     auto integer = source.Int.sort();
-    auto array = source.Array.sort(integer, integer);
+    auto array = source.SizedArray.sort(integer);
     auto symbol = source.UF.constant("arrays", {array, integer, integer}, source.Bool.sort());
     std::vector<tapis::ParameterInfo> info(3);
     info[0].name = "a";
-    info[0].size_parameter = 1;
     info[1].name = "n";
     info[1].is_unsigned = true;
     info[2].name = "value";
     tapis::Predicate predicate(symbol, info, tapis::PredicateKind::invariant);
-    auto a = source.Array.constant("a", integer, integer);
+    auto a = source.SizedArray.constant("a", integer);
     auto size = source.Int.constant("n");
-    auto read = source.select(a, source.Int.value("0")->expr());
+    auto zero = source.Int.value("0")->expr();
+    auto read = source.SizedArray.select(a, zero, zero);
     auto atom = predicate.apply({a, size, read});
-    tapis::Assertion fact(tapis::CHCClause{{a, size}, source.Bool.True(), {}, atom});
+    auto guard = source.eq(source.SizedArray.size(a), size);
+    tapis::Assertion fact(tapis::CHCClause{{a, size}, guard, {}, atom});
     tapis::Problem problem(source, {predicate}, {fact});
     tapis::analysis::BucketAnalysis().run(problem);
     const auto &p = problem.predicates().front();
@@ -146,14 +147,16 @@ namespace {
     pipeline.add(std::make_unique<qdt::ArrayEliminationDiagramization>());
     auto view = pipeline.project_views(problem).at(&p);
     auto first = manager.quantifiers(&p).front();
-    check(view.dimensions == std::vector<tf::Expr>{n, value, first->quantifier, first->accessor},
+    check(view.dimensions == std::vector<tf::Expr>{n, value, p.length(0), first->quantifier, first->accessor},
           "Projected dimensions do not match sampled values");
-    check(view.buckets == Buckets{tapis::index_bucket, tapis::data_bucket, tapis::index_quantifier_bucket,
-                                  tapis::data_bucket}, "Incorrect roles after array elimination");
+    check(view.buckets == Buckets{tapis::index_bucket, tapis::data_bucket, tapis::index_bucket,
+                                  tapis::index_quantifier_bucket, tapis::data_bucket},
+          "Incorrect roles after array elimination");
     manager.increase(1);
     view = pipeline.project_views(problem).at(&p);
-    check(view.buckets == Buckets{tapis::index_bucket, tapis::data_bucket, tapis::index_quantifier_bucket,
-                                  tapis::data_bucket, tapis::index_quantifier_bucket, tapis::data_bucket},
+    check(view.buckets == Buckets{tapis::index_bucket, tapis::data_bucket, tapis::index_bucket,
+                                  tapis::index_quantifier_bucket, tapis::data_bucket,
+                                  tapis::index_quantifier_bucket, tapis::data_bucket},
           "Stale quantifier roles");
     check(p.parameter_buckets() == Buckets{tapis::ordinary_bucket, tapis::index_bucket, tapis::data_bucket},
           "Changed source buckets");

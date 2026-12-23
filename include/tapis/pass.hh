@@ -42,6 +42,20 @@ namespace tapis {
     virtual Solution lift(Solution solution) const = 0;
   };
 
+  //*-- QuerySlice
+  /// Keep the rules needed by the queries, dropping guards that are literally false.
+  class QuerySlice: public TransformationPass {
+  public:
+    //*- methods
+
+    Problem transform(const Problem &problem) override;
+
+    Solution lift(Solution solution) const override;
+
+  private:
+    std::vector<termface::core::Expr> _removed;
+  };
+
   //*-- ProblemPipeline
   class ProblemPipeline {
   public:

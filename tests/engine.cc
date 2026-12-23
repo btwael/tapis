@@ -82,29 +82,19 @@ namespace {
     namespace qdt = ice::qdt;
     tf::Context context;
     auto integer = context.Int.sort();
-    auto array = context.Array.sort(integer, integer);
-    auto symbol = context.UF.constant("Arrays", {array, integer, array, integer, integer}, context.Bool.sort());
-    std::vector<tapis::ParameterInfo> info(5);
-    info[0].name = "a";
-    info[0].size_parameter = 1;
-    info[1].name = ".a!size";
-    info[1].is_shadow = true;
-    info[2].name = "b";
-    info[2].size_parameter = 3;
-    info[3].name = ".b!size";
-    info[3].is_shadow = true;
-    info[4].name = "N";
-    tapis::Predicate arrays(symbol, info);
+    auto array = context.SizedArray.sort(integer);
+    auto symbol = context.UF.constant("Arrays", {array, array}, context.Bool.sort());
+    tapis::Predicate arrays(symbol, {{"a"}, {"b"}});
     auto a = context.constant("a", array);
     auto b = context.constant("b", array);
-    auto n = context.Int.constant("N");
-    auto atom = arrays.apply({a, n, b, n, n});
-    tapis::Assertion fact(tapis::CHCClause{{a, b, n}, context.Bool.True(), {}, atom});
+    auto atom = arrays.apply({a, b});
+    auto guard = context.eq(context.SizedArray.size(a), context.SizedArray.size(b));
+    tapis::Assertion fact(tapis::CHCClause{{a, b}, guard, {}, atom});
     tapis::ProblemPipeline pipeline(tapis::Problem(context, {arrays}, {fact}));
     pipeline.analyze(tapis::ai::AbstractInterpreter(tapis::AbsIntDomain::Octagon));
     const auto &problem = pipeline.problem();
     const auto &predicate = problem.predicate_of(atom);
-    const auto &args = predicate.parameters();
+    const auto &length = predicate.length(0);
 
     z3::context z3_context;
     qdt::QuantifierManager manager(problem, 1);
@@ -113,8 +103,8 @@ namespace {
     diagrams.add(std::make_unique<qdt::ArrayEliminationDiagramization>());
     diagrams.add(std::make_unique<qdt::EqualityDiagramization>(problem, problem.preanalysis()->invariants));
     auto view = diagrams.project_views(problem).at(&predicate);
-    check(view.aliases.size() == 2 && view.aliases.at(args[1]) == args[4] && view.aliases.at(args[3]) == args[4],
-          "Did not project both synthetic lengths onto N");
+    check(view.aliases.size() == 1 && view.aliases.at(predicate.length(1)) == length,
+          "Did not share the first length in the absence of a named bound");
     const auto &indices = manager.quantifiers(&predicate);
     check(view.dimensions.size() == 5 && indices.size() == 2 && indices[0]->array != indices[1]->array,
           "Sharing a length merged independent array reads");
@@ -123,7 +113,7 @@ namespace {
     auto ordered = context.le(indices[0]->quantifier, indices[1]->quantifier);
     termface::solvers::z3::Solver solver(context);
     solver.add(problem.preanalysis()->invariants.at(symbol));
-    solver.add(context.eq(args[4], context.Int.value("2")->expr()));
+    solver.add(context.eq(length, context.Int.value("2")->expr()));
     solver.add(context.Not(manager.quantify(&predicate, ordered)));
     check(solver.check() == tf::CheckResult::sat, "Imposed an ordering across distinct arrays");
   }
@@ -229,18 +219,14 @@ namespace {
     tf::Context context;
     auto integer = context.Int.sort();
     auto zero = context.Int.value("0")->expr();
-    auto one = context.Int.value("1")->expr();
-    auto a = context.Array.constant("a", integer, integer);
-    auto n = context.Int.constant("n");
+    auto a = context.SizedArray.constant("a", integer);
     auto ready = context.Bool.constant("ready");
-    std::vector<tapis::ParameterInfo> info(2);
-    info[0].size_parameter = 1;
-    tapis::Predicate p(context.UF.constant("P", {a->sort(), integer}, context.Bool.sort()), info);
+    tapis::Predicate p(context.UF.constant("P", {a->sort()}, context.Bool.sort()));
     tapis::Assertion fact(tapis::CHCClause{{}, context.Bool.True(), {}, ready});
-    auto initial = p.apply({context.Array.constant(integer, zero), one});
+    auto initial = p.apply({context.SizedArray.value(integer, {context.Int.value("0")})->expr()});
     tapis::Assertion step(tapis::CHCClause{{}, context.Bool.True(), {ready}, initial});
-    auto violation = context.Not(context.eq(context.select(a, zero), zero));
-    tapis::Assertion query(tapis::CHCClause{{a, n}, violation, {p.apply({a, n})}, context.Bool.False()});
+    auto violation = context.Not(context.eq(context.SizedArray.select(a, zero, zero), zero));
+    tapis::Assertion query(tapis::CHCClause{{a}, violation, {p.apply({a})}, context.Bool.False()});
     tapis::Problem problem(context, {tapis::Predicate(ready), p}, {fact, step, query});
     const auto *flag = &problem.predicate_of(ready);
     const auto *predicate = &problem.predicate_of(initial);
@@ -251,7 +237,7 @@ namespace {
     z3::context z3_context;
     ice::DatapointManager manager(z3_context);
     ice::Teacher teacher(problem, manager);
-    auto valid = context.eq(context.select(args[0], zero), zero);
+    auto valid = context.eq(context.SizedArray.select(args[0], zero, zero), zero);
     ice::Hypothesis hypothesis{{flag, {flag, context.Bool.True()}}, {predicate, {predicate, valid}}};
     check(teacher.check(hypothesis).empty(), "Rejected an inductive array invariant");
     hypothesis.at(predicate) = ice::LambdaDefinition(predicate, context.Bool.False());
@@ -262,7 +248,7 @@ namespace {
           "Lost the nullary antecedent or array consequent");
     const auto &values = points[1]->values();
     const auto &array = values.arrays.at(args[0]);
-    check(values.scalars.at(args[1])->equals(context.Int.value("1")) && array.size() == 1 &&
+    check(values.scalars.at(predicate->length(0))->equals(context.Int.value("1")) && array.size() == 1 &&
           array.front()->equals(context.Int.value("0")), "Incorrect array counterexample");
   }
 

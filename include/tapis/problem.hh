@@ -19,7 +19,6 @@ namespace tapis {
   /// Source information that cannot be recovered from a logical sort.
   struct ParameterInfo {
     std::string name;
-    std::optional<std::size_t> size_parameter;
     bool is_unsigned = false;
     bool is_shadow = false;
     bool is_data = false;

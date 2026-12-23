@@ -4,9 +4,6 @@
 
 #include <sstream>
 #include <stdexcept>
-#include "hcvc/clause/set.hh"
-#include "hcvc/program/variable.hh"
-#include "tapis/hcvc_to_problem.hh"
 #include "tapis/pass.hh"
 #include "tapis/problem_io.hh"
 
@@ -85,74 +82,29 @@ namespace {
     expect_invalid([&] { tapis::write_smtlib(tapis::Problem(context, {}, {tapis::Assertion(guard)}), out); });
   }
 
-  void check_translation(tf::Context &context) {
-    hcvc::Context source;
-    auto &types = source.type_manager();
-    hcvc::Variable n("n", types.uint_type(), source);
-    hcvc::Variable input(".a", types.get_array_type(types.int_type()), source, true);
-    hcvc::Variable output("a", input.type(), source);
-    input.carry_size_variable(&n);
-    output.carry_size_variable(&n);
-    hcvc::InvariantPredicate pred("arrays", {&input, &n, &output});
-    auto a = hcvc::VariableConstant::create(&output, 0, source);
-    auto size = hcvc::VariableConstant::create(&n, 0, source);
-    auto atom = std::make_shared<hcvc::PredicateApplication>(&pred, std::vector<hcvc::Expr>{a, size, a}, source);
-    hcvc::Clause fact({}, {}, atom, source);
-    hcvc::Clause query({atom}, {}, std::nullopt, source);
-    hcvc::ClauseSet clauses;
-    clauses.add(&fact);
-    clauses.add(&query);
-    auto problem = tapis::to_problem(clauses, context);
-    tapis::ProblemAnalysis().run(problem);
-    check(problem.info()->theories.contains(tapis::Theory::array), "Missing array theory");
-    const auto &p = problem.predicates().at(0);
-    check(p.parameter_info(0).is_shadow && p.parameter_info(1).is_unsigned, "Lost parameter annotations");
-    check(p.parameters().size() == 3 && p.parameters()[0]->sort()->is_sized_array() &&
-          p.parameters()[2]->sort()->is_sized_array(), "Lost a named bound or a sized parameter");
-    check(p.length(0) && !p.length(1) && p.length(2) && p.length(0) != p.length(2),
-          "Each array needs its own size expression");
-    tf::Expr previous;
-    for(const auto &assertion: problem.assertions()) {
-      const auto &clause = assertion.chc().value();
-      check(clause.variables.size() == 2, "Incorrect universal closure");
-      auto app = std::dynamic_pointer_cast<tf::UFAppExpr>(clause.is_query() ? clause.body.at(0) : clause.head);
-      check(app && app->uf() == p.symbol(), "Predicate symbol was recreated");
-      check(app->arguments()[0] == app->arguments()[2], "Repeated argument was not shared");
-      auto length = context.SizedArray.size(app->arguments()[0]);
-      check(clause.guard->sy_equals(context.eq(length, app->arguments()[1])),
-            "Lost the relation between the array and the named bound");
-      check(previous != app->arguments()[0], "SSA symbol leaked between clauses");
-      previous = app->arguments()[0];
-    }
-  }
+  void check_query_slice(tf::Context &context) {
+    auto p = context.Bool.constant("p");
+    auto q = context.Bool.constant("q");
+    auto unused = context.Bool.constant("unused");
+    auto yes = context.Bool.True(), no = context.Bool.False();
+    std::vector<tapis::Predicate> predicates{tapis::Predicate(p), tapis::Predicate(q), tapis::Predicate(unused)};
+    std::vector<tapis::Assertion> rules;
+    rules.emplace_back(tapis::CHCClause{{}, yes, {}, p});
+    rules.emplace_back(tapis::CHCClause{{}, yes, {p}, q});
+    rules.emplace_back(tapis::CHCClause{{}, yes, {q}, p});
+    rules.emplace_back(tapis::CHCClause{{}, yes, {q}, no});
+    rules.emplace_back(tapis::CHCClause{{}, yes, {}, unused});
+    rules.emplace_back(tapis::CHCClause{{}, no, {unused}, p});
+    tapis::ProblemPipeline pipeline(tapis::Problem(context, std::move(predicates), std::move(rules)));
+    pipeline.transform(std::make_unique<tapis::QuerySlice>());
+    check(pipeline.problem().assertions().size() == 4 && pipeline.problem().predicates().size() == 2 &&
+          !pipeline.problem().find_predicate(unused), "Incorrect slice for mutually recursive clauses");
+    auto solution = pipeline.lift({{p, yes}, {q, yes}});
+    check(solution.at(unused)->sy_equals(yes), "Missing interpretation for a discarded predicate");
 
-  void check_synthetic_length(tf::Context &context) {
-    hcvc::Context source;
-    auto &types = source.type_manager();
-    hcvc::Variable length(".a!size", types.int_type(), source, true);
-    hcvc::Variable array("a", types.get_array_type(types.bool_type()), source);
-    array.carry_size_variable(&length);
-    hcvc::InvariantPredicate pred("fixed", {&array, &length});
-    auto a = hcvc::VariableConstant::create(&array, 0, source);
-    auto n = hcvc::VariableConstant::create(&length, 0, source);
-    auto three = hcvc::IntegerLiteral::get("3", types.int_type(), source);
-    auto atom = std::make_shared<hcvc::PredicateApplication>(&pred, std::vector<hcvc::Expr>{a, n}, source);
-    hcvc::Clause fact({}, {source.apply("=", {n, three})}, atom, source);
-    hcvc::ClauseSet clauses;
-    clauses.add(&fact);
-    auto problem = tapis::to_problem(clauses, context);
-    const auto &p = problem.predicates().front();
-    const auto &clause = *problem.assertions().front().chc();
-    check(p.parameters().size() == 1 && p.length(0) && tapis::arguments_of(clause.head).size() == 1,
-          "The synthetic length remained in the signature");
-    check(clause.variables.size() == 1 && clause.variables[0]->sort()->is_sized_array(),
-          "The synthetic length remained in the clause");
-    auto size = context.SizedArray.size(clause.variables[0]);
-    check(clause.guard->sy_equals(context.eq(size, context.Int.value("3")->expr())), "Lost fixed array length");
-    std::ostringstream out;
-    tapis::write_smtlib(problem, out);
-    check(out.str().find("(Array Int Bool) Int") != std::string::npos &&
-          out.str().find("SizedArray") == std::string::npos, "Expected standard SMT-LIB array and length sorts");
+    tapis::QuerySlice slice;
+    tapis::Problem raw(context, {}, {tapis::Assertion(yes)});
+    expect_invalid([&] { slice.transform(raw); });
   }
 
   //*-- Rename
@@ -202,8 +154,7 @@ namespace {
 int main() {
   tf::Context context;
   check_problem(context);
-  check_translation(context);
-  check_synthetic_length(context);
+  check_query_slice(context);
   check_pipeline(context);
   check_export(context);
 }

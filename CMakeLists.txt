@@ -22,10 +22,6 @@ block()
     add_subdirectory(external/termface EXCLUDE_FROM_ALL)
 endblock()
 
-include_directories(external/rope.hh/include)
-include_directories(external/sexpresso/sexpresso)
-include_directories(external/sexpresso/sexpresso_std)
-
 include(cmake/FetchAPRON.cmake)
 
 find_package(LLVM QUIET CONFIG)
@@ -49,5 +45,5 @@ separate_arguments(llvm_compile_options NATIVE_COMMAND "${LLVM_DEFINITIONS}")
 
 add_subdirectory(src)
 
-add_executable(tapis src/tapis/bin/tapis.cc external/sexpresso/sexpresso/sexpresso.cpp)
-target_link_libraries(tapis PRIVATE tapislib hcvc)
+add_executable(tapis src/bin/tapis.cc)
+target_link_libraries(tapis PRIVATE tapis_frontend tapislib)
