@@ -6,7 +6,7 @@
 
 #include <optional>
 #include "tapis/engines/hornice/qdt/classifier.hh"
-#include "tapis/engines/hornice/teacher.hh"
+#include "tapis/engines/hornice/hypothesis.hh"
 
 namespace tapis::HornICE::qdt {
 

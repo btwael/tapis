@@ -5,6 +5,7 @@
 #include "tapis/engines/horn_ice_qdt.hh"
 
 #include "tapis/options.hh"
+#include "tapis/statistics.hh"
 #include "tapis/engines/hornice/hornice.hh"
 #include "tapis/engines/hornice/qdt/learner.hh"
 #include "tapis/engines/hornice/qdt/quantifier.hh"
@@ -25,8 +26,10 @@ namespace tapis {
     HornICE::qdt::GeneralQDT::Classifier classifier(predicates, quantifier_manager);
 
     HornICE::qdt::Learner learner(quantifier_manager, classifier);
-    HornICE::HornICE hice(problem(), learner);
-    return hice.verify();
+    HornICE::HornICE hice(problem(), learner, classifier.initial_value_bound());
+    auto result = hice.verify();
+    get_statistics().ice.datapoints = learner.datapoint_manager().size();
+    return result;
   }
 
 } // namespace tapis

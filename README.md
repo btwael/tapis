@@ -140,7 +140,8 @@ Tapis accepts a subset of the C language with support for procedure calls. For e
   Verify the program with `qdt` (default), inspect the preprocessed clauses with `info`, or export SMT-LIB with `c2smt2`.
 
 - `--stats`
-  Show learning dimensions with `--engine info`.
+  Show ICE iterations, teacher SMT queries, concrete datapoints and counterexamples during verification.
+  With `--engine info`, show learning dimensions.
 
 - `--trace-passes`
   Print the runtime and predicate, argument and clause counts for each pass.

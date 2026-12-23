@@ -5,7 +5,7 @@
 #pragma once
 
 #include <memory>
-#include "tapis/engines/attributes/attribute.hh"
+#include "tapis/engines/attributes/new_attr_synthesizer.hh"
 #include "tapis/engines/hornice/qdt/classifier.hh"
 
 namespace tapis::HornICE::qdt::GeneralQDT {
@@ -17,6 +17,12 @@ namespace tapis::HornICE::qdt::GeneralQDT {
 
     ~Classifier() override;
 
+    //*- properties
+
+    inline unsigned long initial_value_bound() const {
+      return _attr_synthesizer ? _attr_synthesizer->initial_value_bound() : 0;
+    }
+
     //*- methods
 
     void resetup_attributes(const LearningViews &views) override;
@@ -24,7 +30,7 @@ namespace tapis::HornICE::qdt::GeneralQDT {
     std::optional<std::unordered_map<const Predicate *, termface::core::Expr>> classify(DatapointSet &sample) override;
 
   private:
-    std::unique_ptr<AttributeSynthesizer> _attr_synthesizer;
+    std::unique_ptr<NewAttributeSynthesizer> _attr_synthesizer;
 
     //*- methods
 

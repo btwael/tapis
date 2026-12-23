@@ -21,12 +21,12 @@ namespace tapis::HornICE::qdt {
 
     // Read only the dimensions occurring in this attribute. A diagram can have many more.
     tf::Value evaluate(const tf::Expr &term, const Datapoint *diagram) {
-      if(term->is_constant()) { return diagram->values().scalars.at(term); }
+      if(term->is_constant()) { return diagram->values().at(term); }
       if(term->is_literal()) { return std::static_pointer_cast<tf::Literal>(term)->value(); }
       if(auto operation = std::dynamic_pointer_cast<tf::OpAppExpr>(term)) {
         if(operation->$operator() == term->context().SizedArray.operators.size.get()) {
           // Array elimination leaves a scalar length in the diagram.
-          const auto &scalars = diagram->values().scalars;
+          const auto &scalars = diagram->values();
           if(auto it = scalars.find(term); it != scalars.end()) { return it->second; }
           for(const auto &[dimension, value]: scalars) {
             if(sized_array_of(dimension) == operation->arguments().front()) { return value; }

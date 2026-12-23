@@ -21,10 +21,19 @@ namespace tapis::HornICE::qdt {
     view = std::move(scalars);
   }
 
-  void ArrayEliminationDiagramization::project(const Predicate *, const DatapointValues &values,
+  void ArrayEliminationDiagramization::project(const Predicate *predicate, const DatapointValues &values,
                                                const Emit &emit) const {
-    // Lengths and sampled reads are already scalar dimensions.
-    emit({values.scalars, {}});
+    DatapointValues scalars;
+    scalars.reserve(values.size());
+    for(const auto &[dimension, value]: values) {
+      if(!value->is_sized_array() && !value->is_array()) { scalars.emplace(dimension, value); }
+    }
+    for(std::size_t i = 0; i < predicate->parameters().size(); ++i) {
+      if(const auto &length = predicate->length(i)) {
+        scalars.emplace(length, dimension_value(values, length));
+      }
+    }
+    emit(scalars);
   }
 
 } // namespace tapis::HornICE::qdt

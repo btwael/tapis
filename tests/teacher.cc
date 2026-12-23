@@ -1,0 +1,187 @@
+//
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
+//
+
+#include <limits>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <variant>
+#include "termface/solvers/z3/solver.hh"
+#include "tapis/engines/hornice/qdt/quantifier.hh"
+#include "tapis/engines/hornice/teacher/teacher.hh"
+#include "tapis/options.hh"
+
+namespace {
+
+  namespace tf = termface::core;
+  namespace ice = tapis::HornICE;
+
+  void check(bool result, const char *description) {
+    if(!result) { throw std::runtime_error(description); }
+  }
+
+  //*-- CountingSolver
+  class CountingSolver: public termface::solvers::z3::Solver {
+  public:
+    using Solver::check;
+    using Solver::Solver;
+
+    unsigned unknowns = 0;
+    unsigned witnesses = 0;
+    bool fail_model = false;
+    mutable unsigned models = 0;
+
+    //*- methods
+
+    // Count only clause checks. Zero preferences use the assumptions overload.
+    tf::CheckResult check() override {
+      if(unknowns) {
+        --unknowns;
+        return tf::CheckResult::unknown;
+      }
+      auto result = Solver::check();
+      if(result == tf::CheckResult::sat) { ++witnesses; }
+      return result;
+    }
+
+    tf::Model model() const override {
+      ++models;
+      if(fail_model) { throw tf::ModelEvaluationError("Model unavailable"); }
+      return Solver::model();
+    }
+  };
+
+  void check_search() {
+    tf::Context context;
+    auto a = context.SizedArray.constant("a", context.Int.sort());
+    auto zero = context.Int.value("0")->expr();
+    auto three = context.Int.value("3");
+    auto guard = context.eq(context.SizedArray.size(a), context.Int.value("4")->expr());
+    for(unsigned i = 0; i < 4; ++i) {
+      auto cell = context.SizedArray.select(a, context.Int.value(std::to_string(i))->expr(), zero);
+      guard = context.And(guard, context.eq(cell, three->expr()));
+    }
+    tapis::Predicate p(context.UF.constant("P", {a->sort()}, context.Bool.sort()));
+    tapis::Assertion fact(tapis::CHCClause{{a}, guard, {}, p.apply({a})});
+    tapis::Problem problem(context, {p}, {fact});
+    auto predicate = &problem.predicates().front();
+
+    auto run = [&](unsigned long initial_bound, unsigned witnesses) {
+      z3::context z3_context;
+      ice::DatapointManager points(z3_context);
+      auto solver = std::make_unique<CountingSolver>(context);
+      auto &counts = *solver;
+      ice::Teacher teacher(problem, points, std::move(solver), initial_bound);
+      auto result = teacher.check({{predicate, {predicate, context.Bool.False()}}});
+      const auto &examples = std::get<ice::DatapointConstraints>(result);
+      check(examples.size() == 1, "Lost a witness requiring both bounds to grow");
+      auto expected = context.SizedArray.value(context.Int.sort(), {three, three, three, three});
+      check(examples.front()->datapoints().front()->values().at(predicate->parameters()[0])->equals(expected),
+            "Decoded the wrong array after widening");
+      check(counts.witnesses == witnesses && counts.models == 1,
+            "Repeated a probe, extracted a probe model or leaked bounds");
+    };
+
+    // One unbounded witness, one length-only witness, one returned sample.
+    // A second teacher must start with its own length and element bounds.
+    run(0, 3);
+    run(0, 3);
+    run(3, 2);
+    run(std::numeric_limits<unsigned long>::max(), 2);
+    auto &bound_values = tapis::get_options().ice.qdt.bounded_data_values;
+    bound_values = false;
+    run(0, 2);
+    bound_values = true;
+  }
+
+  void check_nonlinear_clause() {
+    tf::Context context;
+    tapis::Predicate p(context.UF.constant("P", {context.Int.sort()}, context.Bool.sort()));
+    auto zero = context.Int.value("0"), one = context.Int.value("1"), two = context.Int.value("2");
+    auto left = p.apply({zero->expr()}), right = p.apply({one->expr()});
+    tapis::Assertion step(tapis::CHCClause{{}, context.Bool.True(), {left, right}, p.apply({two->expr()})});
+    tapis::Problem problem(context, {p}, {step});
+    auto predicate = &problem.predicates().front();
+    auto candidate = context.lt(predicate->parameters()[0], two->expr());
+    z3::context z3_context;
+    ice::DatapointManager points(z3_context);
+    ice::Teacher teacher(problem, points);
+    auto result = teacher.check({{predicate, {predicate, candidate}}});
+    auto expected = points.get_implication(
+            {points.get_concrete_datapoint(predicate, {zero}), points.get_concrete_datapoint(predicate, {one})},
+            points.get_concrete_datapoint(predicate, {two}));
+    check(std::get<ice::DatapointConstraints>(result) == ice::DatapointConstraints{expected},
+          "Lost a Horn antecedent or reversed the implication");
+  }
+
+  void check_unknown() {
+    tf::Context context;
+    auto p = context.Bool.constant("P"), q = context.Bool.constant("Q");
+    tapis::Assertion first(tapis::CHCClause{{}, context.Bool.True(), {}, p});
+    tapis::Assertion second(tapis::CHCClause{{}, context.Bool.True(), {}, q});
+    tapis::Problem problem(context, {tapis::Predicate(p), tapis::Predicate(q)}, {first, second});
+    ice::Hypothesis hypothesis;
+    for(const auto &predicate: problem.predicates()) {
+      hypothesis.emplace(&predicate, ice::LambdaDefinition(&predicate, context.Bool.False()));
+    }
+
+    z3::context z3_context;
+    ice::DatapointManager points(z3_context);
+    auto solver = std::make_unique<CountingSolver>(context);
+    auto &counts = *solver;
+    ice::Teacher teacher(problem, points, std::move(solver));
+    auto &batch = tapis::get_options().ice.teacher.multiple_counterexamples;
+    batch = true;
+    counts.unknowns = 1;
+    auto result = teacher.check(hypothesis);
+    const auto &examples = std::get<ice::DatapointConstraints>(result);
+    check(examples.size() == 1 && examples.front()->datapoints().front()->predicate() == &problem.predicate_of(q),
+          "An inconclusive clause hid another clause's counterexample");
+    counts.unknowns = 10;
+    check(std::holds_alternative<tapis::Unknown>(teacher.check(hypothesis)), "Accepted an inconclusive hypothesis");
+    counts.unknowns = 0;
+    counts.fail_model = true;
+    check(std::holds_alternative<tapis::Unknown>(teacher.check(hypothesis)), "Accepted an unreadable model");
+    counts.fail_model = false;
+    check(std::get<ice::DatapointConstraints>(teacher.check(hypothesis)).size() == 2,
+          "Solver scope leaked after a failed extraction");
+    batch = false;
+  }
+
+  void check_guarded_antecedent() {
+    tf::Context context;
+    auto a = context.SizedArray.constant("a", context.Int.sort());
+    auto zero = context.Int.value("0")->expr(), one = context.Int.value("1")->expr();
+    auto guard = context.And({context.eq(context.SizedArray.size(a), context.Int.value("2")->expr()),
+                              context.eq(context.SizedArray.select(a, zero, zero), one),
+                              context.eq(context.SizedArray.select(a, one, zero), zero)});
+    tapis::Predicate p(context.UF.constant("P", {a->sort()}, context.Bool.sort()));
+    tapis::Assertion query(tapis::CHCClause{{a}, guard, {p.apply({a})}, context.Bool.False()});
+    tapis::Problem problem(context, {p}, {query});
+    auto predicate = &problem.predicates().front();
+    ice::qdt::QuantifierManager indices(problem, 2);
+    auto left = indices.quantifiers(predicate)[0]->accessor;
+    auto right = indices.quantifiers(predicate)[1]->accessor;
+    ice::LambdaDefinition ascending(predicate, indices.quantify(predicate, context.le(left, right)), true);
+    ice::LambdaDefinition descending(predicate, indices.quantify(predicate, context.ge(left, right)), true);
+    check(!ascending.bounded_body(16)->is_quantified() && ascending.bounded_body(17) == ascending.body(),
+          "Ignored the 256-instance expansion limit");
+    z3::context z3_context;
+    ice::DatapointManager points(z3_context);
+    ice::Teacher teacher(problem, points);
+    check(std::holds_alternative<ice::Valid>(teacher.check({{predicate, ascending}})),
+          "The array [1, 0] satisfied the ascending antecedent");
+    auto result = teacher.check({{predicate, descending}});
+    check(std::get<ice::DatapointConstraints>(result).size() == 1, "Reused an expansion from a previous hypothesis");
+  }
+
+} // namespace
+
+int main() {
+  check_search();
+  check_nonlinear_clause();
+  check_unknown();
+  check_guarded_antecedent();
+}

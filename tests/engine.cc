@@ -14,7 +14,7 @@
 #include "tapis/engines/hornice/qdt/diagramization/array_elimination.hh"
 #include "tapis/engines/hornice/qdt/diagramization/equality.hh"
 #include "tapis/engines/hornice/qdt/diagramization/universal.hh"
-#include "tapis/engines/hornice/teacher.hh"
+#include "tapis/engines/hornice/teacher/teacher.hh"
 #include "tapis/validation.hh"
 
 namespace {
@@ -118,6 +118,45 @@ namespace {
     solver.add(context.eq(length, context.Int.value("2")->expr()));
     solver.add(context.Not(manager.quantify(&predicate, ordered)));
     check(solver.check() == tf::CheckResult::sat, "Imposed an ordering across distinct arrays");
+
+    ice::DatapointManager points(z3_context);
+    auto one = context.Int.value("1");
+    auto two = context.Int.value("2");
+    auto left = context.SizedArray.value(integer, {one, two});
+    auto right = context.SizedArray.value(integer, {two, one});
+    auto sample = points.get_concrete_datapoint(&predicate, {left, right});
+    check(points.get_concrete_datapoint(&predicate, {context.SizedArray.value(integer, {one, two}), right}) == sample,
+          "Equal array values produced different concrete datapoints");
+    auto positive = points.get_implication({}, sample);
+    check(!diagrams.observe({positive}), "Rejected agreeing array lengths before projection");
+    auto projected = diagrams.reduce(ice::DatapointConstraints{positive}).front();
+    check(projected->datapoints().size() == 4, "Lost a combination of independent array cells");
+    for(auto point: projected->datapoints()) {
+      check(point->values().size() == 5 && point->values().at(length)->equals(two) &&
+            !point->values().count(predicate.length(1)), "Did not project a single shared length");
+    }
+
+    auto shorter = context.SizedArray.value(integer, {one});
+    auto outside = points.get_concrete_datapoint(&predicate, {left, shorter});
+    check(diagrams.observe({points.get_implication({outside}, nullptr)}), "Ignored nonmatching array lengths");
+    diagrams.clear();
+    check(diagrams.project_views(problem).at(&predicate).aliases.empty(), "Kept an invalid length alias");
+    qdt::DiagramPipeline lengths(z3_context);
+    lengths.add(std::make_unique<qdt::ArrayEliminationDiagramization>());
+    auto reduced = lengths.reduce(ice::DatapointConstraints{points.get_implication({}, outside)}).front();
+    const auto &values = reduced->datapoints().front()->values();
+    check(values.size() == 2 && values.at(length)->equals(two) && values.at(predicate.length(1))->equals(one),
+          "Array elimination requires quantified reads to produce lengths");
+
+    for(const auto &arguments: std::vector<std::vector<tf::Value>>{{left}, {left, one}}) {
+      bool rejected = false;
+      try {
+        points.get_concrete_datapoint(&predicate, arguments);
+      } catch(const std::invalid_argument &) {
+        rejected = true;
+      }
+      check(rejected, "Accepted a concrete sample with the wrong arity or sort");
+    }
   }
 
   void check_sized_arrays() {
@@ -164,18 +203,18 @@ namespace {
     auto check_candidate = [&](const tf::Expr &body) {
       return teacher.check({{predicate, {predicate, manager.quantify(predicate, body), true}}});
     };
-    check(check_candidate(valid).empty(), "Rejected valid Int and Bool array reads");
-    auto examples = check_candidate(context.le(i, j));
+    check(std::holds_alternative<ice::Valid>(check_candidate(valid)), "Rejected valid Int and Bool array reads");
+    auto examples = std::get<ice::DatapointConstraints>(check_candidate(context.le(i, j)));
     check(examples.size() == 1, "Imposed an ordering across distinct sized arrays");
     const auto &sample = examples.front()->datapoints().at(0)->values();
-    auto size = sample.arrays.at(args[0]).size();
-    auto length = context.Int.value(std::to_string(size));
-    check(sample.scalars.at(predicate->length(0))->equals(length) &&
-          sample.scalars.at(predicate->length(1))->equals(length) && sample.scalars.at(args[2])->equals(length),
+    auto integers = std::dynamic_pointer_cast<tf::SizedArrayValue>(sample.at(args[0]));
+    auto booleans = std::dynamic_pointer_cast<tf::SizedArrayValue>(sample.at(args[1]));
+    check(sample.size() == args.size() && integers && booleans, "Lost native sized array arguments");
+    auto size = integers->size();
+    check(booleans->size() == size && sample.at(args[2])->equals(context.Int.value(std::to_string(size))),
           "Decoded array lengths disagree with the shared bound");
-    check(size >= 2 && sample.arrays.at(args[1]).size() == size &&
-          sample.arrays.at(args[0])[0]->equals(context.Int.value("0")) &&
-          sample.arrays.at(args[1])[1]->equals(context.Bool.value(true)), "Incorrect sized array counterexample");
+    check(size >= 2 && integers->elements()[0]->equals(context.Int.value("0")) &&
+          booleans->elements()[1]->equals(context.Bool.value(true)), "Incorrect sized array counterexample");
     check(!diagrams.observe(examples) && diagrams.reduce(examples).at(0)->datapoints().size() == size * size,
           "Lost independent combinations of sampled cells");
   }
@@ -241,17 +280,17 @@ namespace {
     ice::Teacher teacher(problem, manager);
     auto valid = context.eq(context.SizedArray.select(args[0], zero, zero), zero);
     ice::Hypothesis hypothesis{{flag, {flag, context.Bool.True()}}, {predicate, {predicate, valid}}};
-    check(teacher.check(hypothesis).empty(), "Rejected an inductive array invariant");
+    check(std::holds_alternative<ice::Valid>(teacher.check(hypothesis)), "Rejected an inductive array invariant");
     hypothesis.at(predicate) = ice::LambdaDefinition(predicate, context.Bool.False());
-    auto examples = teacher.check(hypothesis);
+    auto examples = std::get<ice::DatapointConstraints>(teacher.check(hypothesis));
     check(examples.size() == 1, "Missed a violated implication");
     const auto &points = examples.front()->datapoints();
     check(points.size() == 2 && points[0]->predicate() == flag && points[1]->predicate() == predicate,
           "Lost the nullary antecedent or array consequent");
     const auto &values = points[1]->values();
-    const auto &array = values.arrays.at(args[0]);
-    check(values.scalars.at(predicate->length(0))->equals(context.Int.value("1")) && array.size() == 1 &&
-          array.front()->equals(context.Int.value("0")), "Incorrect array counterexample");
+    auto array = std::dynamic_pointer_cast<tf::SizedArrayValue>(values.at(args[0]));
+    check(values.size() == 1 && array && array->size() == 1 &&
+          array->elements().front()->equals(context.Int.value("0")), "Incorrect array counterexample");
   }
 
   void check_array_bounds() {
@@ -295,8 +334,10 @@ namespace {
       z3::context z3_context;
       ice::DatapointManager manager(z3_context);
       ice::Teacher teacher(problem, manager);
-      auto examples = teacher.check({{predicate, {predicate, candidate}}});
-      check(examples.empty() == !override_signed, "Ignored the argument signedness override");
+      auto result = teacher.check({{predicate, {predicate, candidate}}});
+      check(override_signed ? std::holds_alternative<ice::DatapointConstraints>(result)
+                            : std::holds_alternative<ice::Valid>(result),
+            "Ignored the argument signedness override");
     }
   }
 

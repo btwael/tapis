@@ -1,11 +1,12 @@
 //
-// Copyright (c) 2022 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once
 
 #include <variant>
-#include "tapis/engines/hornice/teacher.hh"
+#include "tapis/engines/hornice/datapoint.hh"
+#include "tapis/engines/hornice/hypothesis.hh"
 
 namespace tapis::HornICE {
 

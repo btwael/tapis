@@ -155,6 +155,12 @@ namespace tapis {
     }
 
     auto result = verify(pipeline);
+    if(options.output.statistics) {
+      const auto &stats = get_statistics();
+      std::cerr << "ICE iterations " << stats.ice.iterations << "\nTeacher SMT queries " << stats.smt.queries
+                << "\nConcrete datapoints " << stats.ice.datapoints << "\nCounterexamples " << stats.ice.counterexamples
+                << "\n";
+    }
     if(auto solution = std::get_if<Solution>(&result)) {
       if(options.print_invs) {
         for(const auto &predicate: pipeline.source_problem().predicates()) {

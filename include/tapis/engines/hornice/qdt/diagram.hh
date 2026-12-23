@@ -10,7 +10,7 @@
 #include <vector>
 #include "tapis/engines/buckets.hh"
 #include "tapis/engines/hornice/datapoint.hh"
-#include "tapis/engines/hornice/teacher.hh"
+#include "tapis/engines/hornice/hypothesis.hh"
 
 namespace tapis::HornICE::qdt {
 

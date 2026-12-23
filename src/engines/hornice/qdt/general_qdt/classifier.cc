@@ -10,7 +10,6 @@
 #include <list>
 #include <utility>
 #include "rope.hh"
-#include "tapis/engines/attributes/new_attr_synthesizer.hh"
 
 namespace tapis::HornICE::qdt::GeneralQDT {
 

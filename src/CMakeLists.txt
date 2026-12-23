@@ -25,6 +25,9 @@ target_link_libraries(tapis_equality_tests PRIVATE tapis_problem tapislib termfa
 add_executable(tapis_engine_tests EXCLUDE_FROM_ALL ../tests/engine.cc)
 target_link_libraries(tapis_engine_tests PRIVATE tapislib tapis_frontend)
 
+add_executable(tapis_teacher_tests EXCLUDE_FROM_ALL ../tests/teacher.cc)
+target_link_libraries(tapis_teacher_tests PRIVATE tapislib)
+
 add_library(tapis_preprocessing STATIC
         options.cc
         statistics.cc
@@ -46,13 +49,15 @@ add_library(tapis_preprocessing STATIC
 target_link_libraries(tapis_preprocessing PUBLIC tapis_problem termface::solver::z3 PRIVATE tapis_apron)
 
 add_library(tapislib STATIC
-        engines/bounds.cc
         engines/engine.cc
 
         engines/hornice/datapoint.cc
         engines/hornice/hornice.cc
         engines/hornice/learner.cc
-        engines/hornice/teacher.cc
+        engines/hornice/hypothesis.cc
+        engines/hornice/teacher/clause_query.cc
+        engines/hornice/teacher/datapoint_extractor.cc
+        engines/hornice/teacher/teacher.cc
 
         engines/attributes/attribute.cc
         engines/hornice/qdt/classifier.cc

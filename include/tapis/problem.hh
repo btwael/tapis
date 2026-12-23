@@ -60,6 +60,9 @@ namespace tapis {
 
     termface::core::Expr apply(std::vector<termface::core::Expr> arguments) const;
 
+    /// Apply a definition over the canonical parameters to the arguments of an occurrence.
+    termface::core::Expr instantiate(const termface::core::Expr &body, const termface::core::Expr &atom) const;
+
     /// Only this declaration's canonical parameters may occur free in a definition.
     bool accepts_definition(const termface::core::Expr &body) const;
 

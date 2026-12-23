@@ -18,10 +18,10 @@
 namespace tapis::HornICE {
 
   //*-- DatapointValues
-  struct DatapointValues {
-    std::unordered_map<termface::core::Expr, termface::core::Value> scalars;
-    std::unordered_map<termface::core::Expr, std::vector<termface::core::Value>> arrays;
-  };
+  using DatapointValues = std::unordered_map<termface::core::Expr, termface::core::Value>;
+
+  /// Read a dimension, deriving size(a) from a concrete array before projection.
+  termface::core::Value dimension_value(const DatapointValues &values, const termface::core::Expr &dimension);
 
   //*-- Datapoint
   /// A concrete sample or a projection. The Boolean represents membership in
@@ -90,7 +90,14 @@ namespace tapis::HornICE {
 
     DatapointManager &operator=(const DatapointManager &) = delete;
 
+    //*- properties
+
+    std::size_t size() const;
+
     //*- methods
+
+    const Datapoint *get_concrete_datapoint(const Predicate *predicate,
+                                            const std::vector<termface::core::Value> &arguments);
 
     const Datapoint *get_datapoint(const Predicate *predicate, const DatapointValues &values);
 

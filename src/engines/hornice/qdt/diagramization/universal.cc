@@ -44,13 +44,13 @@ namespace tapis::HornICE::qdt {
       }
 
       auto qi = quantifiers[depth];
-      const auto &elements = source.arrays.at(qi->array);
+      auto array = std::static_pointer_cast<termface::core::SizedArrayValue>(source.at(qi->array));
       auto &lower = lower_bounds[qi->array];
       const auto first = lower;
-      for(std::size_t index = first; index < elements.size(); ++index) {
+      for(std::size_t index = first; index < array->size(); ++index) {
         lower = index;
-        values.scalars[qi->quantifier] = _quantifier_manager.context().Int.value(std::to_string(index));
-        values.scalars[qi->accessor] = elements[index];
+        values[qi->quantifier] = _quantifier_manager.context().Int.value(std::to_string(index));
+        values[qi->accessor] = array->elements()[index];
         self(self, depth + 1);
       }
       lower = first;

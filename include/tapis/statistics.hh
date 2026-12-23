@@ -10,7 +10,9 @@ namespace tapis {
   class Statistics {
     class ICEStatistics {
     public:
-      unsigned long iterations = 0; // number of ICE iterations
+      unsigned long iterations = 0;
+      unsigned long counterexamples = 0;
+      unsigned long datapoints = 0;
     };
 
     class SMTStatistics {

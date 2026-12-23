@@ -79,7 +79,7 @@ namespace tapis::HornICE::qdt {
       return;
     }
     auto reduced = values;
-    for(const auto &[variable, representative]: found->second) { reduced.scalars.erase(variable); }
+    for(const auto &[variable, representative]: found->second) { reduced.erase(variable); }
     emit(reduced);
   }
 
@@ -93,8 +93,11 @@ namespace tapis::HornICE::qdt {
       for(auto point: constraint->datapoints()) {
         auto found = _aliases.find(point->predicate());
         if(found == _aliases.end()) { continue; }
-        const auto &values = point->values().scalars;
-        auto agrees = [&](const auto &alias) { return values.at(alias.first)->equals(values.at(alias.second)); };
+        // Observation precedes diagramization, so size(a) may still be implicit in a.
+        const auto &values = point->values();
+        auto agrees = [&](const auto &alias) {
+          return dimension_value(values, alias.first)->equals(dimension_value(values, alias.second));
+        };
         if(!std::all_of(found->second.begin(), found->second.end(), agrees)) {
           _aliases.erase(found);
           changed = true;

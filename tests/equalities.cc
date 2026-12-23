@@ -87,9 +87,7 @@ namespace {
     auto zero = source.Int.value("0");
     auto one = source.Int.value("1");
     auto sample = [&](const tf::Value &a, const tf::Value &b) {
-      ice::DatapointValues values;
-      values.scalars = {{x, a}, {y, b}, {z, one}};
-      return manager.get_datapoint(&p, values);
+      return manager.get_concrete_datapoint(&p, {a, b, one});
     };
     auto first = sample(zero, zero);
     auto second = sample(one, one);
@@ -97,7 +95,7 @@ namespace {
     check(!pipeline.observe({implication}), "Rejected agreeing samples");
     auto reduced = pipeline.reduce(ice::DatapointConstraints{implication});
     const auto &points = reduced.front()->datapoints();
-    check(points.size() == 2 && points[0]->values().scalars.size() == 2 && !points[0]->values().scalars.count(y),
+    check(points.size() == 2 && points[0]->values().size() == 2 && !points[0]->values().count(y),
           "Concrete projection disagrees with the learning view");
     check(z3::eq(reduced.front()->formula(), z3::implies(points[0]->constant(), points[1]->constant())),
           "Projection changed an implication into independent labels");

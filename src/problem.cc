@@ -66,6 +66,17 @@ namespace tapis {
     return _symbol->context().apply(_symbol, std::move(arguments));
   }
 
+  tf::Expr Predicate::instantiate(const tf::Expr &body, const tf::Expr &atom) const {
+    const auto &arguments = arguments_of(atom);
+    if(arguments.size() != _parameters.size()) {
+      throw std::invalid_argument("Wrong number of arguments for " + name());
+    }
+    if(arguments.empty() || body->is_literal()) return body;
+    std::unordered_map<tf::Expr, tf::Expr> substitution;
+    for(std::size_t i = 0; i < arguments.size(); ++i) { substitution.emplace(_parameters[i], arguments[i]); }
+    return _symbol->context().substitute_free_constants(body, std::move(substitution));
+  }
+
   bool Predicate::accepts_definition(const tf::Expr &body) const {
     if(!body || !body->sort()->is_bool() || &body->context() != &_symbol->context()) return false;
     for(const auto &variable: symbols::free_variables(body)) {
@@ -230,12 +241,7 @@ namespace tapis {
 
   tf::Expr instantiate(const Problem &problem, const Solution &solution, const tf::Expr &atom) {
     const auto &predicate = problem.predicate_of(atom);
-    const auto &body = solution.at(predicate.symbol());
-    const auto &arguments = arguments_of(atom);
-    if(arguments.empty() || body->is_literal()) return body;
-    std::unordered_map<tf::Expr, tf::Expr> substitution;
-    for(std::size_t i = 0; i < arguments.size(); ++i) { substitution.emplace(predicate.parameters()[i], arguments[i]); }
-    return problem.context().substitute_free_constants(body, std::move(substitution));
+    return predicate.instantiate(solution.at(predicate.symbol()), atom);
   }
 
 } // namespace tapis

@@ -9,7 +9,6 @@
 #include <iostream>
 #include <limits>
 #include <utility>
-#include "tapis/engines/bounds.hh"
 #include "termface/solvers/z3/solver.hh"
 
 namespace tapis::HornICE::qdt {
@@ -49,7 +48,7 @@ namespace tapis::HornICE::qdt {
     public:
       //*- methods
 
-      void analyze(const Problem &problem) {
+      unsigned long analyze(const Problem &problem) {
         for(const auto &assertion: problem.assertions()) {
           if(!assertion.chc()) { continue; }
           const auto &clause = *assertion.chc();
@@ -59,7 +58,7 @@ namespace tapis::HornICE::qdt {
           if(!clause.is_query()) { _bind(problem, clause.head); }
           _visit(clause.guard);
         }
-        if(_max_literal > get_bounds()._max_array_value) { get_bounds()._max_array_value = _max_literal + 1; }
+        return _max_literal > 0 ? _max_literal + 1 : 0;
       }
 
       Terms indices(const Predicate *predicate, const LearningView &view) const {
@@ -332,7 +331,7 @@ namespace tapis::HornICE::qdt {
 
   void NewAttributeSynthesizer::setup(const LearningViews &views) {
     ProgramTermAnalyzer analyzer;
-    analyzer.analyze(_quantifier_manager.problem());
+    _initial_value_bound = analyzer.analyze(_quantifier_manager.problem());
     for(auto predicate: _predicates) {
       const auto &view = views.at(predicate);
       analyzer.add_properties(predicate, view, _quantifier_manager, attribute_manager(),

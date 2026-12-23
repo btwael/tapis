@@ -5,7 +5,6 @@
 #pragma once
 
 #include <unordered_map>
-#include "tapis/engines/hornice/datapoint.hh"
 #include "tapis/problem.hh"
 
 namespace tapis::HornICE {
@@ -33,27 +32,5 @@ namespace tapis::HornICE {
 
   //*-- Hypothesis
   using Hypothesis = std::unordered_map<const Predicate *, LambdaDefinition>;
-
-  //*-- Teacher
-  class Teacher {
-  public:
-    Teacher(const Problem &problem, DatapointManager &datapoints);
-
-    //*- methods
-
-    DatapointConstraints check(const Hypothesis &hypothesis);
-
-  private:
-    const Problem &_problem;
-    DatapointManager &_datapoints;
-
-    //*- methods
-
-    const DatapointConstraint *_check(const CHCClause &clause, const Hypothesis &hypothesis, bool bound_values);
-
-    DatapointConstraints _check(const Hypothesis &hypothesis, bool bound_values);
-
-    bool _is_inductive(const Hypothesis &hypothesis);
-  };
 
 } // namespace tapis::HornICE

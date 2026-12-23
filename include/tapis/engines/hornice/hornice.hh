@@ -6,15 +6,14 @@
 
 #include "tapis/engines/engine.hh"
 #include "tapis/engines/hornice/learner.hh"
-#include "tapis/engines/hornice/teacher.hh"
-#include "tapis/engines/hornice/qdt/quantifier.hh"
+#include "tapis/engines/hornice/teacher/teacher.hh"
 
 namespace tapis::HornICE {
 
   //*-- HornICE
   class HornICE {
   public:
-    HornICE(const Problem &problem, Learner &learner);
+    HornICE(const Problem &problem, Learner &learner, unsigned long initial_value_bound = 0);
 
     //*- methods
 

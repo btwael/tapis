@@ -8,22 +8,51 @@
 
 namespace tapis::HornICE {
 
+  namespace tf = termface::core;
+
+  //*-- dimension_value()
+  tf::Value dimension_value(const DatapointValues &values, const tf::Expr &dimension) {
+    if(auto it = values.find(dimension); it != values.end()) { return it->second; }
+    auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(dimension);
+    if(app && app->$operator() == dimension->context().SizedArray.operators.size.get()) {
+      return app->$operator()->evaluate({values.at(app->arguments().front())}).value();
+    }
+    throw std::out_of_range("Missing datapoint dimension");
+  }
+
   //*-- DatapointManager
+  std::size_t DatapointManager::size() const {
+    std::size_t count = 0;
+    for(const auto &[predicate, points]: _points) { count += points.size(); }
+    return count;
+  }
+
+  const Datapoint *DatapointManager::get_concrete_datapoint(const Predicate *predicate,
+                                                            const std::vector<tf::Value> &arguments) {
+    const auto &parameters = predicate->parameters();
+    if(arguments.size() != parameters.size()) {
+      throw std::invalid_argument("Wrong number of datapoint arguments for " + predicate->name());
+    }
+    DatapointValues values;
+    values.reserve(parameters.size());
+    for(std::size_t i = 0; i < parameters.size(); ++i) {
+      const auto &value = arguments[i];
+      if(!value || &value->context() != &parameters[i]->context() || !parameters[i]->sort()->equals(value->sort())) {
+        throw std::invalid_argument("Invalid datapoint argument for " + predicate->name());
+      }
+      values.emplace(parameters[i], value);
+    }
+    return get_datapoint(predicate, values);
+  }
+
   const Datapoint *DatapointManager::get_datapoint(const Predicate *predicate, const DatapointValues &values) {
     auto &points = _points[predicate];
     // Distinct constants may have identical source names. Intern dimensions
     // by identity and serialize their concrete values in a stable order.
     std::map<std::size_t, std::string> entries;
-    auto entry = [&](const termface::core::Expr &dimension) -> std::string & {
+    for(const auto &[dimension, value]: values) {
       auto id = _dimensions.try_emplace(dimension, _dimensions.size()).first->second;
-      return entries[id];
-    };
-    for(const auto &[variable, value]: values.scalars) { entry(variable) = value->to_string(); }
-    for(const auto &[variable, elements]: values.arrays) {
-      auto &array = entry(variable);
-      array += "[";
-      for(const auto &element: elements) { array += element->to_string() + ","; }
-      array += "]";
+      entries.emplace(id, value->to_string());
     }
     std::string hash = "(" + predicate->name();
     for(const auto &[id, value]: entries) { hash += ", " + std::to_string(id) + "=" + value; }
