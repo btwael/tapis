@@ -4,6 +4,8 @@
 
 #include <memory>
 #include <stdexcept>
+#include <string>
+#include <utility>
 #include <vector>
 #include "termface/core/context.hh"
 #include "tapis/analysis/buckets.hh"
@@ -30,7 +32,7 @@ namespace {
     } catch(const std::invalid_argument &) {
       return;
     }
-    throw std::runtime_error("Expected an invalid bucket count to be rejected");
+    throw std::runtime_error("Expected invalid input to be rejected");
   }
 
   void check_roles(tf::Context &context) {
@@ -162,6 +164,41 @@ namespace {
           "Changed source buckets");
   }
 
+  void check_domain_names(tf::Context &context) {
+    namespace qdt = tapis::HornICE::qdt;
+    using Domain = tapis::AttributeDomain;
+    auto parse = [](std::string domains) {
+      tapis::Options options;
+      char tool[] = "tapis", flag[] = "--ice.learner.index_domains", file[] = "test.c";
+      char *argv[] = {tool, flag, domains.data(), file};
+      check(options.parse(4, argv), "Could not parse an attribute domain");
+      return options.ice.learner.index_domains;
+    };
+    const std::pair<const char *, const char *> aliases[] = {
+        {"emp", "empty"}, {"eq", "int.eq"}, {"ub", "int.le"}, {"sub", "int.lt"}, {"int", "int.interval"},
+        {"db", "int.diff"}, {"int+db", "int.dbm"}, {"int+oct", "int.oct"}, {"oct", "int.diff+int.same-sign"},
+        {"octh", "int.octh"}, {"poly", "int.poly"}, {"ub+kmod0", "int.le+int.kmod0"}
+    };
+    for(auto [legacy, current]: aliases) {
+      check(parse(legacy) == parse(current), "Changed the set of enumerators when renaming a domain");
+    }
+    check(parse("oct") != parse("int.oct"), "A pairwise octagon gained unary intervals");
+    check(parse("int.interval+int.same-sign+int.diff") == parse("int.oct"), "Incorrect octagon expansion");
+    expect_invalid([&] { parse("int.le+int.unknown"); });
+
+    auto integer = context.Int.sort();
+    tapis::Predicate p(context.UF.constant("pairs", {integer, integer}, context.Bool.sort()));
+    qdt::AttributeManager manager;
+    auto same_sign = [&](const std::vector<tf::Expr> &terms) {
+      auto enumerator = qdt::create_enumerator(Domain::SameSignBound, &p, terms, manager, context);
+      return std::unique_ptr<qdt::Enumerator>(enumerator);
+    };
+    auto pairs = same_sign(p.parameters());
+    pairs->enumerate();
+    check(pairs->attributes().size() == 2, "Expected both same-sign bounds and no differences");
+    check(same_sign({p.parameters()[0]})->has_terminated(), "A same-sign bound needs two terms");
+  }
+
   void check_enumeration(tf::Context &source) {
     namespace qdt = tapis::HornICE::qdt;
     using Domain = tapis::AttributeDomain;
@@ -234,5 +271,6 @@ int main() {
   check_sized_arrays(context);
   check_projection(context);
   check_diagramization(context);
+  check_domain_names(context);
   check_enumeration(context);
 }

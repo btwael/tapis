@@ -79,6 +79,9 @@ namespace tapis {
 
     termface::core::Expr apply(std::vector<termface::core::Expr> arguments) const;
 
+    /// Only this declaration's canonical parameters may occur free in a definition.
+    bool accepts_definition(const termface::core::Expr &body) const;
+
     void set_parameter_buckets(std::vector<BucketId> buckets);
 
     void set_view(View view);
@@ -169,6 +172,8 @@ namespace tapis {
   struct Preanalysis {
     Solution invariants;
     bool converged = false;
+    bool certified = false;
+    bool strengthened = false;
   };
 
   //*-- Problem
@@ -204,6 +209,10 @@ namespace tapis {
       return _preanalysis;
     }
 
+    inline const ArgumentSignedness &argument_signedness() const {
+      return _signedness;
+    }
+
     /// Look up a declaration by symbol identity, independently of local variable names.
     const Predicate *find_predicate(const termface::core::Expr &symbol) const;
 
@@ -230,5 +239,8 @@ namespace tapis {
     std::optional<Preanalysis> _preanalysis;
     std::unordered_map<termface::core::Expr, std::size_t> _positions;
   };
+
+  /// Instantiate a solution formula on the actual arguments of a predicate occurrence.
+  termface::core::Expr instantiate(const Problem &problem, const Solution &solution, const termface::core::Expr &atom);
 
 }

@@ -32,6 +32,9 @@ namespace tapis::fe::c {
     std::set<Weakness> weaknesses{Weakness::assertion_violation, Weakness::specification_violation};
   };
 
+  /// Materialize the C verification assumptions before rewriting predicate occurrences.
+  Problem with_domain_constraints(const Problem &problem);
+
   /// The caller owns the Termface context. The problem retains no Clang nodes.
   Problem compile(termface::core::Context &context, const std::string &source, const std::string &filename,
                   const Options &options = {});

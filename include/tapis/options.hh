@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <list>
 #include <set>
 #include <string>
@@ -21,21 +22,23 @@ namespace tapis {
   enum class AbsIntDomain {
     Box,
     Octagon,
-    Polka
+    Polka,
+    Bool
   };
 
   //*-- AttributeDomain
   enum class AttributeDomain {
-    Empty, // emp
-    Equality, // eq
-    UpperBound, // ub
-    StrictUpperBound, // sub
-    Interval, // int
-    DifferenceBound, // db
-    Octagon, // oct
-    Octahedron, // octh
-    Polyhedra, // poly
-    Kmod0, // k % c = 0 (c is an integer literal)
+    Empty, // empty
+    Equality, // int.eq
+    UpperBound, // int.le
+    StrictUpperBound, // int.lt
+    Interval, // int.interval
+    DifferenceBound, // int.diff
+    Octagon, // int.diff + int.same-sign
+    Octahedron, // int.octh
+    Polyhedra, // int.poly
+    Kmod0, // int.kmod0
+    SameSignBound, // int.same-sign
   };
 
   //*-- OutputMode
@@ -45,9 +48,31 @@ namespace tapis {
 
   //*-- Options
   class Options {
+    struct AnalysisOptions {
+      bool boolean_correspondence = true;
+      unsigned boolean_correspondence_timeout_ms = 50;
+      unsigned boolean_correspondence_budget_ms = 1000;
+    };
+
+    struct PreprocessingOptions {
+      bool predicate_pruning = true;
+      bool predicate_argument_slicing = true;
+      bool predicate_argument_merging = true;
+      bool shared_predicate_factoring = false;
+      bool acyclic_predicate_elimination = true;
+      bool invariant_strengthening = true;
+      bool boolean_relations = true;
+      unsigned boolean_relations_timeout_ms = 20;
+      unsigned boolean_relations_budget_ms = 1000;
+      unsigned acyclic_predicate_elimination_qe_timeout_ms = 1000;
+    };
+
     class AbsIntOptions {
     public:
       bool perform = true; // perform abstract interpretation pre-analysis
+      std::size_t iterations = 0;
+      unsigned timeout_ms = 1000;
+      bool early_check = true;
       AbsIntDomain domain = AbsIntDomain::Octagon;
     };
 
@@ -88,14 +113,22 @@ namespace tapis {
     };
 
   public:
+    AnalysisOptions analysis;
+    PreprocessingOptions preprocessing;
     AbsIntOptions absint;
     ICEOptions ice;
     OutputOptions output;
 
     EngineKind engine = EngineKind::horn_ice_qdt;
     bool chc_quantify_for_assert = true;
+    bool sanity_check = false;
+    bool trace_passes = false;
     bool print_invs = false;
     std::string path;
+
+    //*- methods
+
+    bool parse(int argc, char *argv[]);
   };
 
   //*-- get_options()

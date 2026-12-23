@@ -1,3 +1,7 @@
+#
+# Copyright (c) 2022-2026 Wael-Amine Boutglay
+#
+
 include(ExternalProject)
 
 find_program(APRON_MAKE NAMES gmake make)
@@ -21,12 +25,11 @@ get_filename_component(gmpxx_libdir "${APRON_GMPXX_LIBRARY}" DIRECTORY)
 get_filename_component(mpfr_libdir "${APRON_MPFR_LIBRARY}" DIRECTORY)
 
 set(apron_libraries)
-foreach(library IN ITEMS apronxx boxD octD polkaMPQ apron)
+foreach(library IN ITEMS boxD octD polkaMPQ apron)
     list(APPEND apron_libraries "${apron_prefix}/lib/lib${library}.a")
 endforeach()
 
-# APRON's C++ build uses the C libraries. Run the two Make targets in order.
-# Stage the install in the build step so CMake 3.17 can track the archives.
+# Box and Octagon use double precision. Polka uses GMP rationals.
 ExternalProject_Add(tapis_apron_external
     PREFIX "${apron_prefix}"
     GIT_REPOSITORY https://github.com/antoinemine/apron.git
@@ -35,14 +38,11 @@ ExternalProject_Add(tapis_apron_external
     BUILD_IN_SOURCE TRUE
     CONFIGURE_COMMAND "${CMAKE_COMMAND}" -E env
         "CC=${CMAKE_C_COMPILER}"
-        "CXX=${CMAKE_CXX_COMPILER}"
         "CFLAGS=${CMAKE_C_FLAGS} ${apron_include_flags}"
-        "CXXFLAGS=${CMAKE_CXX_FLAGS} -std=c++17 ${apron_include_flags}"
         "LDFLAGS=-L${gmp_libdir} -L${gmpxx_libdir} -L${mpfr_libdir}"
         <SOURCE_DIR>/configure -prefix <INSTALL_DIR>
-        -no-ocaml -no-java -no-ppl -no-pplite -no-glpk -no-strip
+        -no-cxx -no-ocaml -no-java -no-ppl -no-pplite -no-glpk -no-strip
     BUILD_COMMAND "${APRON_MAKE}" -j4 c
-        COMMAND "${APRON_MAKE}" -j4 cxx
         COMMAND "${APRON_MAKE}" install
     INSTALL_COMMAND ""
     BUILD_BYPRODUCTS ${apron_libraries}

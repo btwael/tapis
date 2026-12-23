@@ -134,25 +134,81 @@ Once Tapis is built, it can be run from the command line to verify C programs. T
 At a minimum, you must provide the path to a C source file as input.
 Tapis accepts a subset of the C language with support for procedure calls. For examples of supported programs, see the files in `./benchmarking/tapis`.
 
-### Options:
+### Options
+
+- `--engine [qdt|info|c2smt2]`
+  Verify the program with `qdt` (default), inspect the preprocessed clauses with `info`, or export SMT-LIB with `c2smt2`.
+
+- `--stats`
+  Show learning dimensions with `--engine info`.
+
+- `--trace-passes`
+  Print the runtime and predicate, argument and clause counts for each pass.
 
 - `--print-invs`
   If the program is verified as safe, this option prints the inferred loop invariants and procedure pre-/post-conditions.
 
-- `--absint-domain [box|oct|polka]`  
-  Select the abstract domain used in the optional abstract interpretation pre-analysis (requires APRON with the corresponding domain support).  
-  **Default:** `oct`
+- `--sanity-check`
+  Recheck the lifted solution against the original clauses. This additional check is disabled by default.
+  If it fails or is inconclusive, Tapis reports `UNKNOWN`.
+
+- `--absint-domain [bool|box|oct|polka]`
+  Select Boolean equality alone or combine it with an APRON numeric domain.
+  The default `oct` and `box` use double precision. `polka` uses exact rationals.
+
+- `--analysis.absint-iterations N`
+  Limit abstract interpretation to N iterations. The default of 0 uses twice the number of clauses.
+
+- `--analysis.absint-timeout N`
+  Set the timeout in milliseconds per SMT check during invariant filtering and the early query check.
+  The default is 1000.
 
 - `--no-absint.perform`  
   Disable abstract interpretation pre-analysis entirely.
 
+- `--no-absint.early-check`
+  Skip the check for a complete proof from abstract invariants before learning.
+
+- `--no-preprocessing.predicate-pruning`
+  Keep unreachable predicates and clauses unrelated to queries.
+
+- `--no-preprocessing.predicate-argument-slicing`
+  Keep unused predicate arguments.
+
+- `--no-preprocessing.invariant-strengthening`
+  Disable clause strengthening with certified invariants and the argument merging that depends on it.
+
+- `--no-preprocessing.predicate-argument-merging`
+  Disable merging of equal, complementary or constant predicate arguments.
+
+- `--no-analysis.boolean-correspondence`
+  Disable inference of constants, equalities and complements among Boolean parameters.
+
+- `--analysis.boolean-correspondence-budget N` and `--analysis.boolean-correspondence-timeout N`
+  Set the total time budget and per-check timeout in milliseconds. The defaults are 1000 and 50.
+
+- `--no-preprocessing.boolean-relations`
+  Disable simplification of Boolean relations in clause guards.
+
+- `--preprocessing.boolean-relations-budget N` and `--preprocessing.boolean-relations-timeout N`
+  Set the total time budget and per-check timeout in milliseconds. The defaults are 1000 and 20.
+
+- `--no-preprocessing.acyclic-predicate-elimination`
+  Keep eligible nonrecursive predicates.
+
+- `--preprocessing.acyclic-predicate-elimination-qe-timeout N`
+  Set the quantifier elimination timeout in milliseconds. The default is 1000.
+
+- `--preprocessing.shared-predicate-factoring`
+  Factor stable parameter tuples into shared predicates. This pass is disabled by default.
+
 - `--ice.learner.index_domains [domains]`  
   Set the attribute domains for index variables.  
-  **Default:** `int+ub`
+  The default is `int.dbm`.
 
 - `--ice.learner.data_domains [domains]`  
   Set the attribute domains for data variables.  
-  **Default:** `int+ub`
+  The default is `int.dbm`.
 
 - `--no-ice.learner.attr_from_program`  
   Disable automatic extraction of attribute patterns from the input program.
@@ -169,16 +225,24 @@ Tapis accepts a subset of the C language with support for procedure calls. For e
 - `--no-qdt.bounded_data_values`  
   Disable bounding of data values in generated counterexamples.
 
-Attribute domains specify the types of predicates enumerated for learning invariants.  
-They can be combined using `+` (e.g., `int+ub+eq`). The supported domain keywords are:
+Attribute domains select the predicates enumerated for learning invariants.
+Combine them with `+`, as in `int.le+int.interval`. See [`benchmarking/info.py`](benchmarking/info.py) for examples.
 
-- `emp` — Empty domain (no attributes)  
-- `eq` — Equality  
-- `ub` — Upper bound  
-- `int` — Intervals  
-- `db` — Difference bounds  
-- `oct` — Octagon  
-- `poly` — Polyhedra
+| Attribute domain | Predicates |
+| --- | --- |
+| `empty` | No numeric attributes |
+| `int.eq` | Equality |
+| `int.le` | Non-strict ordering |
+| `int.lt` | Strict ordering |
+| `int.interval` | Bounds on a single term |
+| `int.diff` | Bounds on differences |
+| `int.same-sign` | Bounds on sums and their negations |
+| `int.dbm` | Intervals and differences |
+| `int.diff+int.same-sign` | Pairwise octagonal bounds |
+| `int.oct` | Intervals and pairwise octagonal bounds |
+| `int.octh` | Octahedron |
+| `int.poly` | Polyhedra |
+| `int.kmod0` | Divisibility by integer constants |
 
 Tapis will output `SAFE` if the program satisfies its specification and no counterexamples are found.
 If a violation is detected, it will output `UNSAFE`.

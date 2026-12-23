@@ -1,3 +1,7 @@
+#
+# Copyright (c) 2022-2026 Wael-Amine Boutglay
+#
+
 benchmarks = [
     # sv-comp/array-cav19
     {
@@ -20,8 +24,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "emp",
+                "index_domain": "int.le",
+                "data_domain": "empty",
                 "absint_domain": "polka",
                 "quantifiers": 1
             }
@@ -48,8 +52,8 @@ benchmarks = [
         "parameters": {
             "tapis": {  # DOABLE
                 "mix_data_indexes": True,
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -75,8 +79,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -102,8 +106,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "emp",
-                "data_domain": "oct",
+                "index_domain": "empty",
+                "data_domain": "int.diff+int.same-sign",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -129,8 +133,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "emp",
-                "data_domain": "ub",
+                "index_domain": "empty",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -156,8 +160,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -183,8 +187,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -210,8 +214,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int",
-                "data_domain": "emp",
+                "index_domain": "int.interval",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -238,8 +242,8 @@ benchmarks = [
         "parameters": {
             "tapis": {  # TIMEOUT
                 "mix_data_indexes": True,
-                "index_domain": "int+oct",
-                "data_domain": "int+oct",
+                "index_domain": "int.oct",
+                "data_domain": "int.oct",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -265,8 +269,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "emp",
+                "index_domain": "int.le",
+                "data_domain": "empty",
                 "absint_domain": "polka",
                 "quantifiers": 1
             }
@@ -292,8 +296,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "polka",
                 "quantifiers": 1
             }
@@ -319,8 +323,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "polka",
                 "quantifiers": 1
             }
@@ -347,8 +351,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT # TODO: debug why we get the same counterexample
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -375,8 +379,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int+oct",
-                "data_domain": "int+oct",
+                "index_domain": "int.oct",
+                "data_domain": "int.oct",
                 "absint_domain": "polka",
                 "quantifiers": 1
             }
@@ -402,8 +406,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int+oct",
-                "data_domain": "int+oct",
+                "index_domain": "int.oct",
+                "data_domain": "int.oct",
                 "absint_domain": "polka",
                 "quantifiers": 1
             }
@@ -429,8 +433,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -456,8 +460,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -483,8 +487,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -510,8 +514,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -538,8 +542,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -565,8 +569,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -593,8 +597,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 2
             }
@@ -620,8 +624,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -648,8 +652,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -676,8 +680,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -704,8 +708,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -732,8 +736,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -760,8 +764,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -787,8 +791,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -814,8 +818,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -842,8 +846,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2  # TODO: automatic quantifier number incrementation
@@ -870,8 +874,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -898,8 +902,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -926,8 +930,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -954,8 +958,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -982,8 +986,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1010,8 +1014,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1038,8 +1042,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1066,8 +1070,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1094,8 +1098,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1122,8 +1126,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1150,8 +1154,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1178,8 +1182,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1206,8 +1210,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1234,8 +1238,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1262,8 +1266,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1290,8 +1294,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1318,8 +1322,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -1345,8 +1349,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -1372,8 +1376,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -1399,8 +1403,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1427,8 +1431,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -1454,8 +1458,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1482,8 +1486,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -1509,8 +1513,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1537,8 +1541,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -1564,8 +1568,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1592,8 +1596,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -1619,8 +1623,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -1646,8 +1650,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1674,8 +1678,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1702,8 +1706,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -1729,8 +1733,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1757,8 +1761,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -1784,8 +1788,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1812,8 +1816,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -1839,8 +1843,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1867,8 +1871,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -1894,8 +1898,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -1921,8 +1925,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -1949,8 +1953,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -1976,8 +1980,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -2004,8 +2008,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2031,8 +2035,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -2059,8 +2063,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "int",
+                "index_domain": "int.le",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -2087,8 +2091,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "int",
+                "index_domain": "int.le",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -2115,8 +2119,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2142,8 +2146,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2169,8 +2173,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -2197,8 +2201,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2224,8 +2228,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -2252,8 +2256,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2279,8 +2283,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 2
             }
@@ -2306,8 +2310,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2333,8 +2337,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2360,8 +2364,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "int+eq",
+                "index_domain": "int.le",
+                "data_domain": "int.interval+int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -2388,8 +2392,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2415,8 +2419,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2442,8 +2446,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2469,8 +2473,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2496,8 +2500,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2523,8 +2527,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2550,8 +2554,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2577,8 +2581,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2604,8 +2608,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2631,8 +2635,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "int",
+                "index_domain": "int.le",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2660,8 +2664,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -2688,8 +2692,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "kmod0",
-                "data_domain": "emp",
+                "index_domain": "int.kmod0",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2715,8 +2719,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2743,8 +2747,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -2772,8 +2776,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -2800,8 +2804,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2828,8 +2832,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -2856,8 +2860,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -2885,8 +2889,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -2914,8 +2918,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -2943,8 +2947,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -2972,8 +2976,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3001,8 +3005,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "int",
-                "data_domain": "int",
+                "index_domain": "int.interval",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3030,8 +3034,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub+kmod0",
-                "data_domain": "int",
+                "index_domain": "int.le+int.kmod0",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3058,8 +3062,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub+kmod0",
-                "data_domain": "int",
+                "index_domain": "int.le+int.kmod0",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3086,8 +3090,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub+kmod0",
-                "data_domain": "int",
+                "index_domain": "int.le+int.kmod0",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3114,8 +3118,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub+kmod0",
-                "data_domain": "int",
+                "index_domain": "int.le+int.kmod0",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3143,8 +3147,8 @@ benchmarks = [
         "parameters": {
             "tapis": {  # TIMEOUT
                 "mix_data_indexes": True,
-                "index_domain": "ub+kmod0",
-                "data_domain": "int",
+                "index_domain": "int.le+int.kmod0",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3172,8 +3176,8 @@ benchmarks = [
         "parameters": {
             "tapis": {  # TIMEOUT
                 "mix_data_indexes": True,
-                "index_domain": "ub+kmod0",
-                "data_domain": "int",
+                "index_domain": "int.le+int.kmod0",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3201,8 +3205,8 @@ benchmarks = [
         "parameters": {
             "tapis": {  # TIMEOUT
                 "mix_data_indexes": True,
-                "index_domain": "ub+kmod0",
-                "data_domain": "int",
+                "index_domain": "int.le+int.kmod0",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3230,8 +3234,8 @@ benchmarks = [
         "parameters": {
             "tapis": {  # TIMEOUT
                 "mix_data_indexes": True,
-                "index_domain": "ub+kmod0",
-                "data_domain": "int",
+                "index_domain": "int.le+int.kmod0",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3258,8 +3262,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub+kmod0",
-                "data_domain": "int",
+                "index_domain": "int.le+int.kmod0",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3286,8 +3290,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub+kmod0",
-                "data_domain": "int",
+                "index_domain": "int.le+int.kmod0",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3314,8 +3318,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub+kmod0",
-                "data_domain": "int",
+                "index_domain": "int.le+int.kmod0",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3342,8 +3346,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub+kmod0",
-                "data_domain": "int",
+                "index_domain": "int.le+int.kmod0",
+                "data_domain": "int.interval",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3368,8 +3372,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -3393,8 +3397,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -3418,8 +3422,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "polka",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3443,8 +3447,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3468,8 +3472,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "int",
+                "index_domain": "int.le",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3493,8 +3497,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int+ub",
-                "data_domain": "ub",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -3518,8 +3522,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -3543,8 +3547,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "polka",
                 "quantifiers": 2
             }
@@ -3567,8 +3571,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int+ub",
-                "data_domain": "ub",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3592,8 +3596,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "int",
+                "index_domain": "int.le",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3617,8 +3621,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3642,8 +3646,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int+ub",
-                "data_domain": "eq",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3667,8 +3671,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3692,8 +3696,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -3717,8 +3721,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3742,8 +3746,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "int",
+                "index_domain": "int.le",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3767,8 +3771,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -3792,8 +3796,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "attr_from_spec": False,
@@ -3818,8 +3822,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub+int",
-                "data_domain": "ub",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3843,8 +3847,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3868,8 +3872,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -3893,8 +3897,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3918,8 +3922,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -3943,8 +3947,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -3968,8 +3972,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -3993,8 +3997,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int+ub",
-                "data_domain": "eq",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4018,8 +4022,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4043,8 +4047,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -4068,8 +4072,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub+int",
-                "data_domain": "ub",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -4093,8 +4097,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -4118,8 +4122,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub+int",
-                "data_domain": "eq",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4143,8 +4147,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4168,8 +4172,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub+int",
-                "data_domain": "eq",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -4193,8 +4197,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4218,8 +4222,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -4243,8 +4247,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "int",
+                "index_domain": "int.le",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4268,8 +4272,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4293,8 +4297,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "prophic3", "updria"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -4318,8 +4322,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4343,8 +4347,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4368,8 +4372,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -4393,8 +4397,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # TIMEOUT
-                "index_domain": "ub+int",
-                "data_domain": "ub",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -4418,8 +4422,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4443,8 +4447,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "vajra", "diffy", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4468,8 +4472,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "int",
+                "index_domain": "int.le",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4493,8 +4497,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -4518,8 +4522,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "freqhorn", "ultimate-automizer", "vajra", "diffy", "prophic3", "rapid"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "emp",
-                "data_domain": "emp",
+                "index_domain": "empty",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "quantifiers": 1
             }
@@ -4543,8 +4547,8 @@ benchmarks = [
         "parameters": {
             "tapis": {  # DOABLE
                 "mix_data_indexes": True,
-                "index_domain": "ub",
-                "data_domain": "emp",
+                "index_domain": "int.le",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4569,8 +4573,8 @@ benchmarks = [
         "parameters": {
             "tapis": {  # DOABLE
                 "mix_data_indexes": True,
-                "index_domain": "ub",
-                "data_domain": "emp",
+                "index_domain": "int.le",
+                "data_domain": "empty",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4595,8 +4599,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4620,8 +4624,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4645,8 +4649,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4670,8 +4674,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub+int",
-                "data_domain": "eq",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -4695,8 +4699,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "int",
+                "index_domain": "int.le",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4720,8 +4724,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -4745,8 +4749,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "int",
+                "index_domain": "int.le",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "abstract_summary_input_arrays": True,
@@ -4771,8 +4775,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -4796,8 +4800,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4821,8 +4825,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "attr_from_spec": False,
@@ -4847,8 +4851,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "quantifiers": 2
             }
@@ -4871,8 +4875,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4896,8 +4900,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int+ub",
-                "data_domain": "eq",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4921,8 +4925,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int+ub",
-                "data_domain": "eq",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4946,8 +4950,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -4971,8 +4975,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -4996,8 +5000,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -5021,8 +5025,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -5046,8 +5050,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -5071,8 +5075,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -5096,8 +5100,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int+ub",
-                "data_domain": "eq",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -5121,8 +5125,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "int",
+                "index_domain": "int.le",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -5146,8 +5150,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int+ub",
-                "data_domain": "eq",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -5171,8 +5175,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -5196,8 +5200,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -5221,8 +5225,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -5246,8 +5250,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -5271,8 +5275,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -5296,8 +5300,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "int+ub",
-                "data_domain": "eq",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -5321,8 +5325,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -5346,8 +5350,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "int",
+                "index_domain": "int.le",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -5371,8 +5375,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -5396,8 +5400,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "attr_from_spec": False,
@@ -5422,8 +5426,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -5447,8 +5451,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -5472,8 +5476,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "int",
+                "index_domain": "int.le",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "abstract_summary_input_arrays": True,
@@ -5498,8 +5502,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -5524,8 +5528,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -5549,8 +5553,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -5574,8 +5578,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "eq",
+                "index_domain": "int.le",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -5599,8 +5603,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub+int",
-                "data_domain": "eq",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -5624,8 +5628,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub+int",
-                "data_domain": "eq",
+                "index_domain": "int.le+int.interval",
+                "data_domain": "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 2
@@ -5649,8 +5653,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "int",
+                "index_domain": "int.le",
+                "data_domain": "int.interval",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -5674,8 +5678,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1
@@ -5699,8 +5703,8 @@ benchmarks = [
         "supported_by": ["tapis", "spacer", "ultimate-automizer", "monocera"],
         "parameters": {
             "tapis": {  # DOABLE
-                "index_domain": "ub",
-                "data_domain": "ub",
+                "index_domain": "int.le",
+                "data_domain": "int.le",
                 "absint_domain": "oct",
                 "attr_from_program": False,
                 "quantifiers": 1

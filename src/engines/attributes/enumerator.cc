@@ -264,8 +264,9 @@ namespace tapis::HornICE::qdt {
   OctagonEnumerator::OctagonEnumerator(const Predicate *predicate,
                                        const std::vector<tf::Expr> &terms,
                                        AttributeManager &attribute_manager,
-                                       tf::Context &context)
+                                       tf::Context &context, bool same_sign_only)
       : Enumerator(predicate, terms, attribute_manager, context),
+        _same_sign_only(same_sign_only),
         _has_started(false),
         _bound(0) {}
 
@@ -290,11 +291,14 @@ namespace tapis::HornICE::qdt {
         const auto &symboli = terms()[i];
         for(std::size_t j = i + 1; j < terms().size(); ++j) {
           const auto &symbolj = terms()[j];
-          for(const auto &x: {symboli, context().neg(symboli)}) {
-            for(const auto &y: {symbolj, context().neg(symbolj)}) {
-              _bases.push_back(context().add(x, y));
-            }
+          auto negative_i = context().neg(symboli);
+          auto negative_j = context().neg(symbolj);
+          _bases.push_back(context().add(symboli, symbolj));
+          if(!_same_sign_only) {
+            _bases.push_back(context().add(symboli, negative_j));
+            _bases.push_back(context().add(negative_i, symbolj));
           }
+          _bases.push_back(context().add(negative_i, negative_j));
         }
       }
     }
@@ -448,7 +452,7 @@ namespace tapis::HornICE::qdt {
     // A small bucket may have no tuples for a domain, even in an infinite enumeration.
     bool binary = domain == AttributeDomain::Equality || domain == AttributeDomain::UpperBound ||
                   domain == AttributeDomain::StrictUpperBound || domain == AttributeDomain::DifferenceBound ||
-                  domain == AttributeDomain::Octagon;
+                  domain == AttributeDomain::SameSignBound || domain == AttributeDomain::Octagon;
     if(domain == AttributeDomain::Empty || terms.empty() || (binary && terms.size() < 2) ||
        (domain == AttributeDomain::Octahedron && terms.size() < 3)) {
       return new EmptyEnumerator(predicate, terms, attribute_manager, context);
@@ -462,8 +466,9 @@ namespace tapis::HornICE::qdt {
       return new IntervalEnumerator(predicate, terms, attribute_manager, context);
     } else if(domain == AttributeDomain::DifferenceBound) {
       return new DifferenceBoundEnumerator(predicate, terms, attribute_manager, context);
-    } else if(domain == AttributeDomain::Octagon) {
-      return new OctagonEnumerator(predicate, terms, attribute_manager, context);
+    } else if(domain == AttributeDomain::Octagon || domain == AttributeDomain::SameSignBound) {
+      bool same_sign_only = domain == AttributeDomain::SameSignBound;
+      return new OctagonEnumerator(predicate, terms, attribute_manager, context, same_sign_only);
     } else if(domain == AttributeDomain::Octahedron) {
       return new OctahedronEnumerator(predicate, terms, attribute_manager, context);
     } else if(domain == AttributeDomain::Polyhedra) {

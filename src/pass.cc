@@ -4,112 +4,43 @@
 
 #include "tapis/pass.hh"
 
+#include <chrono>
 #include <stdexcept>
 #include <utility>
-#include "termface/core/visitor.hh"
 
 namespace tapis {
 
-  namespace tf = termface::core;
-
-  namespace {
-
-    //*-- TheoryCollector
-    class TheoryCollector: public tf::ExprVisitor {
-    public:
-      explicit TheoryCollector(std::set<Theory> &theories)
-          : _theories(theories) {}
-
-      //*- methods
-
-      void collect(const tf::Sort &sort) {
-        if(sort->is_bool()) {
-          _theories.insert(Theory::boolean);
-        } else if(sort->is_int()) {
-          _theories.insert(Theory::integer);
-        } else if(auto array = std::dynamic_pointer_cast<tf::ArraySort>(sort)) {
-          _theories.insert(Theory::array);
-          collect(array->index());
-          collect(array->element());
-        } else if(auto array = std::dynamic_pointer_cast<tf::SizedArraySort>(sort)) {
-          _theories.insert(Theory::array);
-          _theories.insert(Theory::integer);
-          collect(array->element());
-        }
-      }
-
-      void visit(const tf::ExprR &expression) override {
-        collect(expression.sort());
-      }
-
-      void visit(const tf::AppExpr &application) override {
-        collect(application.sort());
-        for(const auto &argument: application.arguments()) {
-          argument->accept(*this);
-        }
-      }
-
-      void visit(const tf::QuantifiedExpr &quantified) override {
-        for(const auto &variable: quantified.variables()) {
-          collect(variable->sort());
-        }
-        quantified.formula()->accept(*this);
-      }
-
-    private:
-      std::set<Theory> &_theories;
-    };
-
-  }
-
-  //*-- ProblemAnalysis
-  void ProblemAnalysis::run(Problem &problem) const {
-    ProblemInfo info;
-    TheoryCollector collector(info.theories);
-    for(const auto &predicate: problem.predicates()) {
-      info.theories.insert(Theory::boolean);
-      for(const auto &parameter: predicate.parameters()) {
-        collector.collect(parameter->sort());
-      }
-    }
-    for(const auto &assertion: problem.assertions()) {
-      assertion.formula()->accept(collector);
-      const auto &clause = assertion.chc();
-      if(!clause) {
-        info.is_chc = false;
-        info.is_linear = false;
-        continue;
-      }
-      info.is_linear = info.is_linear && clause->is_linear();
-      if(clause->is_query()) {
-        ++info.queries;
-      } else if(clause->is_fact()) {
-        ++info.facts;
-      } else {
-        ++info.rules;
-      }
-    }
-    problem.set_info(std::move(info));
-  }
-
   //*-- ProblemPipeline
   ProblemPipeline::ProblemPipeline(Problem problem)
-      : _problem(std::move(problem)) {}
+      : _source(std::move(problem)), _problem(_source) {}
 
-  void ProblemPipeline::analyze(const AnalysisPass &pass) {
+  void ProblemPipeline::analyze(const AnalysisPass &pass, std::string_view name) {
+    auto start = std::chrono::steady_clock::now();
     pass.run(_problem);
+    record(name, start);
   }
 
-  void ProblemPipeline::transform(std::unique_ptr<TransformationPass> pass) {
+  void ProblemPipeline::transform(std::unique_ptr<TransformationPass> pass, std::string_view name) {
     if(!pass) {
       throw std::invalid_argument("Expected a problem transformation");
     }
+    auto start = std::chrono::steady_clock::now();
     auto transformed = pass->transform(_problem);
     if(&transformed.context() != &_problem.context()) {
       throw std::invalid_argument("Problem transformation changed the Termface context");
     }
     _transformations.push_back(std::move(pass));
     _problem = std::move(transformed);
+    record(name, start);
+  }
+
+  void ProblemPipeline::record(std::string_view name, std::chrono::steady_clock::time_point start) {
+    if(name.empty()) return;
+    auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start);
+    std::size_t arguments = 0;
+    for(const auto &predicate: _problem.predicates()) arguments += predicate.parameters().size();
+    _executions.push_back({std::string(name), elapsed.count(), _problem.predicates().size(),
+                           _problem.assertions().size(), arguments});
   }
 
   Solution ProblemPipeline::lift(Solution solution) const {

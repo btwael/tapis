@@ -6,7 +6,7 @@
 
 #include <list>
 #include <memory>
-#include "tapis/engines/options.hh"
+#include "tapis/options.hh"
 #include "attribute.hh"
 
 namespace tapis::HornICE::qdt {
@@ -237,7 +237,7 @@ namespace tapis::HornICE::qdt {
   class OctagonEnumerator: public Enumerator {
   public:
     OctagonEnumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
-                      AttributeManager &attribute_manager, tf::Context &context);
+                      AttributeManager &attribute_manager, tf::Context &context, bool same_sign_only = false);
 
     ~OctagonEnumerator() override;
 
@@ -254,6 +254,7 @@ namespace tapis::HornICE::qdt {
     void enumerate() override;
 
   private:
+    bool _same_sign_only;
     bool _has_started;
     long _bound;
     std::list<tf::Expr> _bases;

@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <unordered_set>
 #include <utility>
+#include "variables.hh"
 
 namespace tapis {
 
@@ -73,6 +74,14 @@ namespace tapis {
       }
     }
     return _symbol->context().apply(_symbol, std::move(arguments));
+  }
+
+  bool Predicate::accepts_definition(const tf::Expr &body) const {
+    if(!body || !body->sort()->is_bool() || &body->context() != &_symbol->context()) return false;
+    for(const auto &variable: symbols::free_variables(body)) {
+      if(std::find(_parameters.begin(), _parameters.end(), variable) == _parameters.end()) return false;
+    }
+    return true;
   }
 
   void Predicate::set_parameter_buckets(std::vector<BucketId> buckets) {
@@ -191,7 +200,7 @@ namespace tapis {
       }
       if(const auto &clause = assertion.chc()) {
         // After universal closure only the declared predicate symbols are free.
-        for(const auto &symbol: context.free_variables(assertion.formula())) {
+        for(const auto &symbol: symbols::free_variables(assertion.formula())) {
           if(!find_predicate(symbol)) {
             throw std::invalid_argument("Unbound symbol in CHC: " + context.to_string(symbol));
           }
@@ -227,16 +236,13 @@ namespace tapis {
     if(result.invariants.size() != _predicates.size()) {
       throw std::invalid_argument("Expected one invariant per predicate");
     }
+    if(result.strengthened && !result.certified) {
+      throw std::invalid_argument("Only certified invariants can strengthen a problem");
+    }
     for(const auto &[symbol, invariant]: result.invariants) {
       auto predicate = find_predicate(symbol);
-      if(!predicate || !invariant || &invariant->context() != _context || !invariant->sort()->is_bool()) {
+      if(!predicate || !predicate->accepts_definition(invariant)) {
         throw std::invalid_argument("Invalid preanalysis invariant");
-      }
-      const auto &parameters = predicate->parameters();
-      for(const auto &variable: context().free_variables(invariant)) {
-        if(std::find(parameters.begin(), parameters.end(), variable) == parameters.end()) {
-          throw std::invalid_argument("Unexpected variable in invariant for " + predicate->name());
-        }
       }
     }
     _preanalysis = std::move(result);
@@ -249,6 +255,18 @@ namespace tapis {
   const Predicate *Problem::find_predicate(const tf::Expr &symbol) const {
     auto it = _positions.find(symbol);
     return it == _positions.end() ? nullptr : &_predicates.at(it->second);
+  }
+
+  tf::Expr instantiate(const Problem &problem, const Solution &solution, const tf::Expr &atom) {
+    const auto &predicate = problem.predicate_of(atom);
+    const auto &body = solution.at(predicate.symbol());
+    const auto &arguments = arguments_of(atom);
+    if(arguments.empty() || body->is_literal()) return body;
+    std::unordered_map<tf::Expr, tf::Expr> substitution;
+    for(std::size_t i = 0; i < arguments.size(); ++i) {
+      substitution.emplace(predicate.parameters()[i], arguments[i]);
+    }
+    return problem.context().substitute_free_constants(body, std::move(substitution));
   }
 
 }

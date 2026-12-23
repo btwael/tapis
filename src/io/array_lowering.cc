@@ -2,7 +2,7 @@
 // Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
-#include "tapis/array_lowering.hh"
+#include "tapis/io/array_lowering.hh"
 
 #include <stdexcept>
 #include <utility>

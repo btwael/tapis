@@ -6,7 +6,7 @@
 
 #include <algorithm>
 #include <unordered_map>
-#include "tapis/engines/options.hh"
+#include "tapis/options.hh"
 
 namespace tapis::HornICE::qdt {
 

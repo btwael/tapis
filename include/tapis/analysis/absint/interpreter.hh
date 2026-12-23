@@ -4,10 +4,10 @@
 
 #pragma once
 
-#include "tapis/engines/options.hh"
+#include "tapis/options.hh"
 #include "tapis/pass.hh"
 
-namespace tapis::ai {
+namespace tapis::analysis::absint {
 
   //*-- AbstractInterpreter
   class AbstractInterpreter final: public AnalysisPass {
@@ -16,6 +16,7 @@ namespace tapis::ai {
 
     //*- methods
 
+    /// Publish only certified invariants over the canonical predicate parameters.
     void run(Problem &problem) const override;
 
   private:

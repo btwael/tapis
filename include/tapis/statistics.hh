@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2023 Wael-Amine Boutglay
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
 #pragma once

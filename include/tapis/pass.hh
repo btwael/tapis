@@ -4,7 +4,9 @@
 
 #pragma once
 
+#include <chrono>
 #include <memory>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 #include "tapis/problem.hh"
@@ -42,18 +44,11 @@ namespace tapis {
     virtual Solution lift(Solution solution) const = 0;
   };
 
-  //*-- QuerySlice
-  /// Keep the rules needed by the queries, dropping guards that are literally false.
-  class QuerySlice: public TransformationPass {
-  public:
-    //*- methods
-
-    Problem transform(const Problem &problem) override;
-
-    Solution lift(Solution solution) const override;
-
-  private:
-    std::vector<termface::core::Expr> _removed;
+  //*-- PassExecution
+  struct PassExecution {
+    std::string name;
+    double seconds;
+    std::size_t predicates, assertions, arguments;
   };
 
   //*-- ProblemPipeline
@@ -63,22 +58,35 @@ namespace tapis {
 
     //*- properties
 
+    inline const Problem &source_problem() const {
+      return _source;
+    }
+
+    inline const std::vector<PassExecution> &executions() const {
+      return _executions;
+    }
+
     inline const Problem &problem() const {
       return _problem;
     }
 
     //*- methods
 
-    void analyze(const AnalysisPass &pass);
+    void analyze(const AnalysisPass &pass, std::string_view name = {});
 
-    void transform(std::unique_ptr<TransformationPass> pass);
+    void transform(std::unique_ptr<TransformationPass> pass, std::string_view name = {});
 
     /// Reconstruct the original interpretations in reverse transformation order.
     Solution lift(Solution solution) const;
 
   private:
-    Problem _problem;
+    Problem _source, _problem;
+    std::vector<PassExecution> _executions;
     std::vector<std::unique_ptr<TransformationPass>> _transformations;
+
+    //*- methods
+
+    void record(std::string_view name, std::chrono::steady_clock::time_point start);
   };
 
 }

@@ -5,7 +5,8 @@
 #include <sstream>
 #include <stdexcept>
 #include "tapis/pass.hh"
-#include "tapis/problem_io.hh"
+#include "tapis/preprocessing/predicate_pruning.hh"
+#include "tapis/io/smtlib.hh"
 
 namespace {
 
@@ -59,6 +60,9 @@ namespace {
     expect_invalid([&] { predicate.apply({other.Int.constant("x")}); });
     expect_invalid([&] { tapis::Problem(context, {predicate}, {query}); });
     expect_invalid([&] {
+      problem.set_preanalysis({{{symbol, context.Bool.True()}, {flag, context.Bool.True()}}, true, false, true});
+    });
+    expect_invalid([&] {
       tapis::Assertion open(tapis::CHCClause{{}, context.Bool.True(), {}, atom});
       tapis::Problem(context, {predicate}, {open});
     });
@@ -82,7 +86,7 @@ namespace {
     expect_invalid([&] { tapis::write_smtlib(tapis::Problem(context, {}, {tapis::Assertion(guard)}), out); });
   }
 
-  void check_query_slice(tf::Context &context) {
+  void check_pruning(tf::Context &context) {
     auto p = context.Bool.constant("p");
     auto q = context.Bool.constant("q");
     auto unused = context.Bool.constant("unused");
@@ -96,15 +100,40 @@ namespace {
     rules.emplace_back(tapis::CHCClause{{}, yes, {}, unused});
     rules.emplace_back(tapis::CHCClause{{}, no, {unused}, p});
     tapis::ProblemPipeline pipeline(tapis::Problem(context, std::move(predicates), std::move(rules)));
-    pipeline.transform(std::make_unique<tapis::QuerySlice>());
+    pipeline.transform(std::make_unique<tapis::preprocessing::PredicatePruning>());
     check(pipeline.problem().assertions().size() == 4 && pipeline.problem().predicates().size() == 2 &&
           !pipeline.problem().find_predicate(unused), "Incorrect slice for mutually recursive clauses");
     auto solution = pipeline.lift({{p, yes}, {q, yes}});
     check(solution.at(unused)->sy_equals(yes), "Missing interpretation for a discarded predicate");
 
-    tapis::QuerySlice slice;
+    tapis::preprocessing::PredicatePruning slice;
     tapis::Problem raw(context, {}, {tapis::Assertion(yes)});
     expect_invalid([&] { slice.transform(raw); });
+  }
+
+  void check_forward_pruning(tf::Context &context) {
+    auto ready = context.Bool.constant("ready"), done = context.Bool.constant("done");
+    auto blocked = context.Bool.constant("blocked");
+    auto yes = context.Bool.True(), no = context.Bool.False();
+    std::vector<tapis::Predicate> predicates{tapis::Predicate(ready), tapis::Predicate(done), tapis::Predicate(blocked)};
+    std::vector<tapis::Assertion> rules;
+    rules.emplace_back(tapis::CHCClause{{}, yes, {}, ready});
+    rules.emplace_back(tapis::CHCClause{{}, yes, {ready, ready}, done});
+    rules.emplace_back(tapis::CHCClause{{}, no, {}, blocked});
+    rules.emplace_back(tapis::CHCClause{{}, yes, {blocked}, blocked});
+    rules.emplace_back(tapis::CHCClause{{}, yes, {ready, blocked}, no});
+    rules.emplace_back(tapis::CHCClause{{}, yes, {done}, no});
+    rules.emplace_back(tapis::CHCClause{{}, yes, {}, no});
+    tapis::ProblemPipeline pipeline(tapis::Problem(context, std::move(predicates), std::move(rules)));
+    pipeline.transform(std::make_unique<tapis::preprocessing::PredicatePruning>());
+    pipeline.analyze(tapis::ProblemAnalysis());
+    const auto &problem = pipeline.problem();
+    check(problem.info()->queries == 2 && problem.assertions().size() == 4 && !problem.find_predicate(blocked),
+          "Lost a repeated premise or kept a query with an unreachable premise");
+    check(pipeline.source_problem().assertions().size() == 7 && pipeline.source_problem().find_predicate(blocked),
+          "Pruning modified the input problem");
+    check(pipeline.lift({{ready, yes}, {done, yes}}).at(blocked)->sy_equals(no),
+          "An unseeded cycle must lift to false");
   }
 
   //*-- Rename
@@ -154,7 +183,8 @@ namespace {
 int main() {
   tf::Context context;
   check_problem(context);
-  check_query_slice(context);
+  check_pruning(context);
+  check_forward_pruning(context);
   check_pipeline(context);
   check_export(context);
 }

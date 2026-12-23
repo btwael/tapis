@@ -17,7 +17,7 @@ namespace tapis {
 
     //*- methods
 
-    void solve() override;
+    VerificationResult solve() override;
   };
 
 }

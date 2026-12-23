@@ -2,14 +2,14 @@
 // Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
-#include "tapis/problem_io.hh"
+#include "tapis/io/smtlib.hh"
 
 #include <algorithm>
 #include <ostream>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_set>
-#include "tapis/array_lowering.hh"
+#include "tapis/io/array_lowering.hh"
 #include "tapis/problem.hh"
 #include "termface/core/printer.hh"
 

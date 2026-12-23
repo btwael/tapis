@@ -9,7 +9,6 @@
 #include <stdexcept>
 #include "clang/Tooling/Tooling.h"
 #include "compiler.hh"
-#include "tapis/pass.hh"
 
 namespace tapis::fe::c {
 
@@ -26,7 +25,7 @@ namespace tapis::fe::c {
       throw std::runtime_error("Could not compile " + filename);
     }
     CompilerSession session(ast->getASTContext(), context, options);
-    return QuerySlice().transform(compile_program(session));
+    return compile_program(session);
   }
 
   Problem compile_file(tf::Context &context, const std::string &filename, const Options &options) {

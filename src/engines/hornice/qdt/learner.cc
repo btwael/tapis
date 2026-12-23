@@ -12,7 +12,7 @@
 #include "tapis/engines/hornice/qdt/diagramization/array_elimination.hh"
 #include "tapis/engines/hornice/qdt/diagramization/equality.hh"
 #include "tapis/engines/hornice/qdt/diagramization/universal.hh"
-#include "tapis/engines/options.hh"
+#include "tapis/options.hh"
 
 namespace tapis::HornICE::qdt {
 
@@ -20,7 +20,7 @@ namespace tapis::HornICE::qdt {
     pipeline.add(std::make_unique<UniversalDiagramization>(manager, quantify));
     pipeline.add(std::make_unique<ArrayEliminationDiagramization>());
     const auto &analysis = manager.problem().preanalysis();
-    if(get_options().ice.qdt.eliminate_equalities && analysis && analysis->converged) {
+    if(get_options().ice.qdt.eliminate_equalities && analysis && analysis->certified && analysis->strengthened) {
       pipeline.add(std::make_unique<EqualityDiagramization>(manager.problem(), analysis->invariants));
     }
   }

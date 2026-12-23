@@ -4,9 +4,15 @@
 
 #pragma once
 
+#include <variant>
 #include "tapis/problem.hh"
 
 namespace tapis {
+
+  //*-- VerificationResult
+  struct Unsafe {};
+  struct Unknown {};
+  using VerificationResult = std::variant<Solution, Unsafe, Unknown>;
 
   //*-- Engine
   class Engine {
@@ -23,7 +29,7 @@ namespace tapis {
 
     //*- methods
 
-    virtual void solve() = 0;
+    virtual VerificationResult solve() = 0;
 
   private:
     const Problem &_problem;

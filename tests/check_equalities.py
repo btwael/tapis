@@ -63,10 +63,15 @@ def check_scalars(tapis, directory):
               return 0;
             }}
         """)
-        rows = dimensions(tapis, source)
+        # Exercise view projection independently of the earlier signature reduction.
+        rows = dimensions(tapis, source, "--no-preprocessing.predicate-argument-merging")
         if len(rows) != 1 or not rows[0].endswith(shape):
             raise AssertionError(f"{name} expected {shape}, got {rows}")
-        for options in ((), ("--no-diagramization.equality",)):
+        merged = dimensions(tapis, source)
+        expected_shape = "2 -> 2" if name in ("equal", "violation") else shape
+        if len(merged) != 1 or not merged[0].endswith(expected_shape):
+            raise AssertionError(f"{name} expected merged dimensions {expected_shape}, got {merged}")
+        for options in ((), ("--no-diagramization.equality",), ("--no-preprocessing.predicate-argument-merging",)):
             lines = run(tapis, source, *options)
             if not lines or lines[-1] != expected:
                 raise AssertionError(f"{name} expected {expected}, got {lines[-1:]}")
@@ -88,7 +93,7 @@ def check_refinement(tapis, directory):
           return 0;
         }
     """)
-    rows = dimensions(tapis, source)
+    rows = dimensions(tapis, source, "--no-preprocessing.predicate-argument-merging")
     if len(rows) != 1 or not rows[0].endswith("6 -> 5 [j = i]"):
         raise AssertionError(f"Missing scalar projection in refinement case, got {rows}")
     lines = run(tapis, source, "--print-invs", "--qdt.quantifiers", "1",

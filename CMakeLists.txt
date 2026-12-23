@@ -45,5 +45,5 @@ separate_arguments(llvm_compile_options NATIVE_COMMAND "${LLVM_DEFINITIONS}")
 
 add_subdirectory(src)
 
-add_executable(tapis src/bin/tapis.cc)
+add_executable(tapis src/bin/tapis.cc src/driver.cc)
 target_link_libraries(tapis PRIVATE tapis_frontend tapislib)

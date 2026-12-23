@@ -2,18 +2,15 @@
 # Copyright (c) 2022-2026 Wael-Amine Boutglay
 #
 
-# APRON's C++ headers require C++17. Termface raises its consumers to C++23.
-add_library(tapis_ai OBJECT engines/ai/apron.cc)
-target_link_libraries(tapis_ai PRIVATE tapis_apron)
-
 add_library(tapis_problem STATIC
         problem.cc
-        array_lowering.cc
+        io/array_lowering.cc
+        analysis/chc.cc
         analysis/buckets.cc
         analysis/parameter_equalities.cc
-        problem_io.cc
+        io/smtlib.cc
         pass.cc
-        query_slice.cc)
+        preprocessing/predicate_pruning.cc)
 target_link_libraries(tapis_problem PUBLIC termface::core)
 
 add_executable(tapis_problem_tests EXCLUDE_FROM_ALL ../tests/problem.cc)
@@ -26,14 +23,31 @@ add_executable(tapis_equality_tests EXCLUDE_FROM_ALL ../tests/equalities.cc)
 target_link_libraries(tapis_equality_tests PRIVATE tapis_problem tapislib termface::solver::z3)
 
 add_executable(tapis_engine_tests EXCLUDE_FROM_ALL ../tests/engine.cc)
-target_link_libraries(tapis_engine_tests PRIVATE tapislib)
+target_link_libraries(tapis_engine_tests PRIVATE tapislib tapis_frontend)
+
+add_library(tapis_preprocessing STATIC
+        options.cc
+        statistics.cc
+        validation.cc
+        analysis/absint/interpreter.cc
+        analysis/absint/domain.cc
+        analysis/absint/domains/apron.cc
+        analysis/absint/domains/bool_equality.cc
+        analysis/absint/domains/product.cc
+        analysis/absint/invariants.cc
+        analysis/boolean_correspondence.cc
+        analysis/stable_parameters.cc
+        preprocessing/invariant_strengthening.cc
+        preprocessing/shared_predicate_factoring.cc
+        preprocessing/predicate_argument_slicing.cc
+        preprocessing/predicate_argument_merging.cc
+        preprocessing/acyclic_predicate_elimination.cc
+        preprocessing/boolean_relations.cc)
+target_link_libraries(tapis_preprocessing PUBLIC tapis_problem termface::solver::z3 PRIVATE tapis_apron)
 
 add_library(tapislib STATIC
-        engines/ai/ai.cc
         engines/bounds.cc
         engines/engine.cc
-        engines/options.cc
-        engines/statistics.cc
 
         engines/hornice/datapoint.cc
         engines/hornice/hornice.cc
@@ -54,7 +68,7 @@ add_library(tapislib STATIC
         engines/horn_ice_qdt.cc
         engines/hornice/qdt/general_qdt/classifier.cc)
 target_include_directories(tapislib PRIVATE ../external/rope.hh/include)
-target_link_libraries(tapislib PUBLIC tapis_problem termface::solver::z3 PRIVATE tapis_ai tapis_apron)
+target_link_libraries(tapislib PUBLIC tapis_preprocessing)
 
 add_library(tapis_frontend STATIC
         ../external/sexpresso/sexpresso/sexpresso.cpp
@@ -68,6 +82,7 @@ add_library(tapis_frontend STATIC
         fe/c/path.cc
         fe/c/path_set.cc
         fe/c/quantified_loop.cc
+        fe/c/semantics.cc
         fe/c/spec_parser.cc
         fe/c/stmt_compiler.cc
         fe/c/symbolic_store.cc)
@@ -80,3 +95,8 @@ target_link_libraries(tapis_frontend PUBLIC tapis_problem PRIVATE clangTooling)
 
 add_executable(tapis_frontend_tests EXCLUDE_FROM_ALL ../tests/frontend.cc)
 target_link_libraries(tapis_frontend_tests PRIVATE tapis_frontend)
+
+foreach(suite IN ITEMS absint relations signatures)
+    add_executable(tapis_${suite}_tests EXCLUDE_FROM_ALL ../tests/${suite}.cc)
+    target_link_libraries(tapis_${suite}_tests PRIVATE tapis_preprocessing)
+endforeach()

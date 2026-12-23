@@ -4,18 +4,12 @@
 
 #pragma once
 
+#include "tapis/engines/engine.hh"
 #include "tapis/engines/hornice/learner.hh"
 #include "tapis/engines/hornice/teacher.hh"
 #include "tapis/engines/hornice/qdt/quantifier.hh"
 
 namespace tapis::HornICE {
-
-  //*-- VerifierResponse
-  enum class VerifierResponse {
-    SAFE,
-    UNSAFE,
-    UNKNOWN
-  };
 
   //*-- HornICE
   class HornICE {
@@ -24,7 +18,7 @@ namespace tapis::HornICE {
 
     //*- methods
 
-    VerifierResponse verify();
+    VerificationResult verify();
 
   private:
     Teacher _teacher;

@@ -7,13 +7,15 @@
 #include <string>
 #include <vector>
 #include "termface/solvers/z3/solver.hh"
-#include "tapis/array_lowering.hh"
-#include "tapis/engines/ai/ai.hh"
+#include "tapis/io/array_lowering.hh"
+#include "tapis/analysis/absint/interpreter.hh"
+#include "tapis/fe/c/frontend.hh"
 #include "tapis/engines/attributes/attribute.hh"
 #include "tapis/engines/hornice/qdt/diagramization/array_elimination.hh"
 #include "tapis/engines/hornice/qdt/diagramization/equality.hh"
 #include "tapis/engines/hornice/qdt/diagramization/universal.hh"
 #include "tapis/engines/hornice/teacher.hh"
+#include "tapis/validation.hh"
 
 namespace {
 
@@ -59,7 +61,7 @@ namespace {
 
     using Domain = tapis::AbsIntDomain;
     for(auto domain: {Domain::Box, Domain::Octagon, Domain::Polka}) {
-      tapis::ai::AbstractInterpreter(domain).run(problem);
+      tapis::analysis::absint::AbstractInterpreter(domain).run(problem);
       auto invariant = problem.preanalysis()->invariants.at(predicate.symbol());
       check(problem.preanalysis()->converged, "Preanalysis failed to converge");
       for(const auto &variable: context.free_variables(invariant)) {
@@ -91,7 +93,7 @@ namespace {
     auto guard = context.eq(context.SizedArray.size(a), context.SizedArray.size(b));
     tapis::Assertion fact(tapis::CHCClause{{a, b}, guard, {}, atom});
     tapis::ProblemPipeline pipeline(tapis::Problem(context, {arrays}, {fact}));
-    pipeline.analyze(tapis::ai::AbstractInterpreter(tapis::AbsIntDomain::Octagon));
+    pipeline.analyze(tapis::analysis::absint::AbstractInterpreter(tapis::AbsIntDomain::Octagon));
     const auto &problem = pipeline.problem();
     const auto &predicate = problem.predicate_of(atom);
     const auto &length = predicate.length(0);
@@ -134,7 +136,7 @@ namespace {
     auto atom = arrays.apply({a, b, n});
     tapis::Assertion fact(tapis::CHCClause{{a, b, n}, guard, {}, atom});
     tapis::Problem problem(context, {arrays}, {fact});
-    tapis::ai::AbstractInterpreter(tapis::AbsIntDomain::Octagon).run(problem);
+    tapis::analysis::absint::AbstractInterpreter(tapis::AbsIntDomain::Octagon).run(problem);
     const auto *predicate = &problem.predicate_of(atom);
     const auto &args = predicate->parameters();
     check(args.size() == 3 && problem.preanalysis()->converged, "Unexpected SizedArray signature or analysis");
@@ -231,7 +233,7 @@ namespace {
     const auto *flag = &problem.predicate_of(ready);
     const auto *predicate = &problem.predicate_of(initial);
     const auto &args = predicate->parameters();
-    tapis::ai::AbstractInterpreter(tapis::AbsIntDomain::Octagon).run(problem);
+    tapis::analysis::absint::AbstractInterpreter(tapis::AbsIntDomain::Octagon).run(problem);
     check(problem.preanalysis()->invariants.at(ready)->sy_equals(context.Bool.True()), "Lost a nullary fact");
 
     z3::context z3_context;
@@ -252,6 +254,28 @@ namespace {
           array.front()->equals(context.Int.value("0")), "Incorrect array counterexample");
   }
 
+  void check_array_bounds() {
+    tf::Context context;
+    auto array = context.SizedArray.sort(context.Int.sort());
+    auto a = context.constant("a", array);
+    auto zero = context.Int.value("0")->expr();
+    auto empty = context.eq(context.SizedArray.size(a), zero);
+    tapis::Predicate p(context.UF.constant("P", {array}, context.Bool.sort()));
+    auto atom = p.apply({a});
+    tapis::Assertion fact(tapis::CHCClause{{a}, empty, {}, atom});
+    tapis::Assertion query(tapis::CHCClause{{a}, empty, {atom}, context.Bool.False()});
+    auto problem = tapis::fe::c::with_domain_constraints(tapis::Problem(context, {p}, {fact, query}));
+    for(auto interpretation: {context.Bool.True(), context.Bool.False()}) {
+      check(tapis::validate_solution(problem, {{p.symbol(), interpretation}}, 2000) == tapis::Validation::valid,
+            "A zero-length argument reached a C predicate");
+    }
+
+    tapis::Assertion local(tapis::CHCClause{{a}, empty, {}, context.Bool.False()});
+    auto standalone = tapis::fe::c::with_domain_constraints(tapis::Problem(context, {}, {local}));
+    check(tapis::validate_solution(standalone, {}, 2000) == tapis::Validation::invalid,
+          "A C predicate bound was applied to a local array");
+  }
+
   void check_signedness() {
     tf::Context context;
     auto x = context.Int.constant("x");
@@ -265,7 +289,7 @@ namespace {
       if(override_signed) {
         flags.emplace(atom, std::vector<bool>{false});
       }
-      tapis::Problem problem(context, {p}, {fact}, flags);
+      auto problem = tapis::fe::c::with_domain_constraints(tapis::Problem(context, {p}, {fact}, flags));
       const auto *predicate = &problem.predicate_of(atom);
       auto candidate = context.ge(predicate->parameters()[0], context.Int.value("0")->expr());
       z3::context z3_context;
@@ -284,5 +308,6 @@ int main() {
   check_sized_arrays();
   check_array_lowering();
   check_teacher();
+  check_array_bounds();
   check_signedness();
 }

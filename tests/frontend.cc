@@ -7,7 +7,8 @@
 #include <stdexcept>
 #include "tapis/fe/c/frontend.hh"
 #include "tapis/pass.hh"
-#include "tapis/problem_io.hh"
+#include "tapis/preprocessing/predicate_pruning.hh"
+#include "tapis/io/smtlib.hh"
 
 namespace {
 
@@ -179,10 +180,14 @@ namespace {
     tf::Context context;
     const std::string source = "int main() { int a[3]; int x = a[1]; }";
     auto defaults = tapis::fe::c::compile(context, source, "read.c");
+    check(!defaults.predicates().empty(), "Compiler pruned the original problem");
+    tapis::preprocessing::PredicatePruning prune;
+    defaults = prune.transform(defaults);
     check(defaults.assertions().empty() && defaults.predicates().empty(), "Unexpected default bounds query");
     tapis::fe::c::Options options;
     options.weaknesses = {tapis::fe::c::Weakness::buffer_over_read};
     auto reads = tapis::fe::c::compile(context, source, "read.c", options);
+    reads = prune.transform(reads);
     check(reads.assertions().size() == 1 && reads.assertions().front().chc()->is_query(),
           "Expected one upper bound query for the array read");
 
@@ -196,6 +201,7 @@ namespace {
     )", "guarded.c", options);
     auto i = context.Int.constant("i@0");
     auto three = context.Int.value("3")->expr();
+    guarded = prune.transform(guarded);
     const auto &queries = guarded.assertions();
     check(queries.size() == 2 && has_conjunct(queries[0].chc()->guard, context.lt(i, three)) &&
           has_conjunct(queries[1].chc()->guard, context.Not(context.ge(i, three))),
