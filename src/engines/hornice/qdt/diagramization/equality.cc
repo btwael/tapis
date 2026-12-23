@@ -17,9 +17,7 @@ namespace tapis::HornICE::qdt {
       const auto &invariant = invariants.at(predicate->symbol());
       const auto &dimensions = predicate->view().dimensions;
       auto &context = invariant->context();
-      if(invariant->sy_equals(context.Bool.True()) || invariant->sy_equals(context.Bool.False())) {
-        continue;
-      }
+      if(invariant->sy_equals(context.Bool.True()) || invariant->sy_equals(context.Bool.False())) { continue; }
 
       auto classes = analysis::parameter_equalities(dimensions, invariant);
       // Prefer a source scalar to size(a) or a synthetic length. Use the
@@ -32,24 +30,18 @@ namespace tapis::HornICE::qdt {
       auto representatives = classes;
       for(std::size_t i = 0; i < classes.size(); ++i) {
         auto &representative = representatives[classes[i]];
-        if(i != representative && !source_scalar(representative) && source_scalar(i)) {
-          representative = i;
-        }
+        if(i != representative && !source_scalar(representative) && source_scalar(i)) { representative = i; }
       }
       for(std::size_t i = 0; i < classes.size(); ++i) {
         auto representative = representatives[classes[i]];
-        if(i != representative) {
-          _aliases[predicate].emplace(dimensions[i], dimensions[representative]);
-        }
+        if(i != representative) { _aliases[predicate].emplace(dimensions[i], dimensions[representative]); }
       }
     }
   }
 
   void EqualityDiagramization::project_view(const Predicate *predicate, LearningView &view) const {
     auto found = _aliases.find(predicate);
-    if(found == _aliases.end()) {
-      return;
-    }
+    if(found == _aliases.end()) { return; }
 
     LearningView reduced;
     reduced.aliases = found->second;
@@ -69,9 +61,7 @@ namespace tapis::HornICE::qdt {
       auto position = positions.at(alias == reduced.aliases.end() ? variable : alias->second);
       auto &role = reduced.buckets.at(position);
       const auto &incoming = view.buckets.at(i);
-      if(incoming == ordinary_bucket) {
-        continue;
-      }
+      if(incoming == ordinary_bucket) { continue; }
       if(is_mixed_bucket(incoming) || (role != ordinary_bucket && role != incoming)) {
         role = mixed_bucket(position);
       } else {
@@ -89,9 +79,7 @@ namespace tapis::HornICE::qdt {
       return;
     }
     auto reduced = values;
-    for(const auto &[variable, representative]: found->second) {
-      reduced.scalars.erase(variable);
-    }
+    for(const auto &[variable, representative]: found->second) { reduced.scalars.erase(variable); }
     emit(reduced);
   }
 
@@ -99,20 +87,14 @@ namespace tapis::HornICE::qdt {
     // The teacher restricts clause antecedents. A consequent can still lie
     // outside that space. Restore its predicate's full view and replay the
     // concrete sample instead of identifying distinct points.
-    if(_aliases.empty()) {
-      return false;
-    }
+    if(_aliases.empty()) { return false; }
     bool changed = false;
     for(auto constraint: constraints) {
       for(auto point: constraint->datapoints()) {
         auto found = _aliases.find(point->predicate());
-        if(found == _aliases.end()) {
-          continue;
-        }
+        if(found == _aliases.end()) { continue; }
         const auto &values = point->values().scalars;
-        auto agrees = [&](const auto &alias) {
-          return values.at(alias.first)->equals(values.at(alias.second));
-        };
+        auto agrees = [&](const auto &alias) { return values.at(alias.first)->equals(values.at(alias.second)); };
         if(!std::all_of(found->second.begin(), found->second.end(), agrees)) {
           _aliases.erase(found);
           changed = true;
@@ -122,4 +104,4 @@ namespace tapis::HornICE::qdt {
     return changed;
   }
 
-}
+} // namespace tapis::HornICE::qdt

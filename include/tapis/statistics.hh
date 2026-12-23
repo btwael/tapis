@@ -26,4 +26,4 @@ namespace tapis {
   //*-- get_statistics()
   Statistics &get_statistics();
 
-}
+} // namespace tapis

@@ -19,13 +19,9 @@ namespace tapis {
   inline constexpr const char *ordinary_bucket = "ordinary";
 
   /// Conflicting roles get a private bucket within the predicate.
-  inline BucketId mixed_bucket(std::size_t position) {
-    return "mixed:" + std::to_string(position);
-  }
+  inline BucketId mixed_bucket(std::size_t position) { return "mixed:" + std::to_string(position); }
 
-  inline bool is_mixed_bucket(const BucketId &bucket) {
-    return bucket.compare(0, 6, "mixed:") == 0;
-  }
+  inline bool is_mixed_bucket(const BucketId &bucket) { return bucket.compare(0, 6, "mixed:") == 0; }
 
   /// Ordinary scalars and mixed roles can still bound a quantified index.
   inline bool is_index_candidate(const BucketId &bucket) {
@@ -40,4 +36,4 @@ namespace tapis {
     std::vector<BucketId> buckets;
   };
 
-}
+} // namespace tapis

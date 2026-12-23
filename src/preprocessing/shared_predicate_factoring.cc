@@ -46,7 +46,7 @@ namespace tapis::preprocessing {
       return predicate;
     }
 
-  }
+  } // namespace
 
   //*-- SharedPredicateFactoring
   Problem SharedPredicateFactoring::transform(const Problem &problem) {
@@ -128,4 +128,4 @@ namespace tapis::preprocessing {
     return solution;
   }
 
-}
+} // namespace tapis::preprocessing

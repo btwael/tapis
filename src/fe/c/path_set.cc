@@ -9,13 +9,9 @@
 namespace tapis::fe::c {
 
   //*-- PathSet
-  PathSet::PathSet(Path path) {
-    add(std::move(path));
-  }
+  PathSet::PathSet(Path path) { add(std::move(path)); }
 
-  void PathSet::add(Path path) {
-    _paths.push_back(std::move(path));
-  }
+  void PathSet::add(Path path) { _paths.push_back(std::move(path)); }
 
   void PathSet::extend(PathSet other) {
     _paths.insert(_paths.end(), std::make_move_iterator(other.begin()), std::make_move_iterator(other.end()));
@@ -33,4 +29,4 @@ namespace tapis::fe::c {
     for(const auto &path: _paths) path.emit(predicate);
   }
 
-}
+} // namespace tapis::fe::c

@@ -30,4 +30,4 @@ namespace tapis::analysis {
   /// Discover tuples carried unchanged between related predicates.
   StableParameters stable_parameters(const Problem &problem);
 
-}
+} // namespace tapis::analysis

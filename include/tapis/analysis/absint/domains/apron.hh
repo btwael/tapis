@@ -53,4 +53,4 @@ namespace tapis::analysis::absint {
     termface::core::Context &_context;
   };
 
-}
+} // namespace tapis::analysis::absint

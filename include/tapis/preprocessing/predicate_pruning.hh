@@ -21,4 +21,4 @@ namespace tapis::preprocessing {
     Solution _removed;
   };
 
-}
+} // namespace tapis::preprocessing

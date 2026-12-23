@@ -252,16 +252,14 @@ namespace tapis::analysis::absint {
     auto zero = _context.Int.value("0")->expr();
     for(const auto &variable: variables) {
       // Sized arrays have nonnegative length, including guard-only locals.
-      if(variable->sort()->is_sized_array()) {
-        terms.push_back(_context.ge(_context.SizedArray.size(variable), zero));
-      }
+      if(variable->sort()->is_sized_array()) { terms.push_back(_context.ge(_context.SizedArray.size(variable), zero)); }
     }
     auto guard = terms.size() == 1 ? terms.front() : _context.And(std::move(terms));
     return _abstract(_context.simplify(guard), variables, false);
   }
 
   AbstractDomain::Value ApronDomain::_abstract(const tf::Expr &formula, const Variables &variables,
-                                              bool negative) const {
+                                               bool negative) const {
     std::vector<Implementation::Constraint> atoms;
     std::vector<Value> disjunctions;
     std::vector<std::pair<tf::Expr, bool>> pending{{formula, negative}};
@@ -454,4 +452,4 @@ namespace tapis::analysis::absint {
     return {formulas.empty() ? _context.Bool.True() : _context.eval(_context.And(std::move(formulas))), exact};
   }
 
-}
+} // namespace tapis::analysis::absint

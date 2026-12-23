@@ -42,15 +42,14 @@ namespace tapis::fe::c {
     return &_signatures.emplace_back(std::move(symbol), std::move(parameters), kind);
   }
 
-  void CompilerSession::declare_function(const std::string &name, std::vector<Variable *> parameters, Type result_type) {
+  void CompilerSession::declare_function(const std::string &name, std::vector<Variable *> parameters,
+                                         Type result_type) {
     auto precondition = signature(name + "@pre", parameters, PredicateKind::precondition);
     Variable *result = result_type.sort ? &_variables.emplace_back("!return", result_type, true) : nullptr;
 
     // Entry values, optional return value, and final values of modified arrays.
     std::vector<Variable *> outputs;
-    for(auto parameter: parameters) {
-      outputs.push_back(parameter->modified ? parameter->entry : parameter);
-    }
+    for(auto parameter: parameters) { outputs.push_back(parameter->modified ? parameter->entry : parameter); }
     if(result) outputs.push_back(result);
     for(auto parameter: parameters) {
       if(parameter->modified) outputs.push_back(parameter);
@@ -107,8 +106,6 @@ namespace tapis::fe::c {
     return _unsigned.contains(term);
   }
 
-  void CompilerSession::set_unsigned(const Expr &term) {
-    _unsigned.insert(term);
-  }
+  void CompilerSession::set_unsigned(const Expr &term) { _unsigned.insert(term); }
 
-}
+} // namespace tapis::fe::c

@@ -25,4 +25,4 @@ namespace tapis::HornICE {
     Learner &_learner;
   };
 
-}
+} // namespace tapis::HornICE

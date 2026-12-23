@@ -23,9 +23,7 @@ namespace tapis::HornICE {
 
   //*-- LambdaDefinition
   LambdaDefinition::LambdaDefinition(const Predicate *predicate, tf::Expr body, bool guarded_indices)
-      : _predicate(predicate),
-        _body(std::move(body)),
-        _guarded_indices(guarded_indices) {}
+      : _predicate(predicate), _body(std::move(body)), _guarded_indices(guarded_indices) {}
 
   tf::Expr LambdaDefinition::bounded_body(unsigned long max_size) const {
     // QDT guards every quantified index by 0 <= k < length. Only the bounded
@@ -40,9 +38,7 @@ namespace tapis::HornICE {
     constexpr std::size_t max_instances = 256;
     std::size_t count = 1;
     for(std::size_t i = 0; i < variables.size(); ++i) {
-      if(max_size > max_instances / count) {
-        return _body;
-      }
+      if(max_size > max_instances / count) { return _body; }
       count *= max_size;
     }
     auto &context = _body->context();
@@ -66,21 +62,13 @@ namespace tapis::HornICE {
   namespace {
 
     //*-- QueryMode
-    enum class QueryMode {
-      bounded_values,
-      bounded_size,
-      unbounded
-    };
+    enum class QueryMode { bounded_values, bounded_size, unbounded };
 
     //*-- Clause instantiation
     tf::Expr conjoin(const tf::Expr &lhs, const tf::Expr &rhs) {
       auto &context = lhs->context();
-      if(lhs->sy_equals(context.Bool.False()) || rhs->sy_equals(context.Bool.True())) {
-        return lhs;
-      }
-      if(rhs->sy_equals(context.Bool.False()) || lhs->sy_equals(context.Bool.True())) {
-        return rhs;
-      }
+      if(lhs->sy_equals(context.Bool.False()) || rhs->sy_equals(context.Bool.True())) { return lhs; }
+      if(rhs->sy_equals(context.Bool.False()) || lhs->sy_equals(context.Bool.True())) { return rhs; }
       return context.And(lhs, rhs);
     }
 
@@ -89,17 +77,13 @@ namespace tapis::HornICE {
     // universal quantifier even for a simple SSA update a' = store(a, i, v).
     tf::Expr bounded_guard(const tf::Expr &guard) {
       auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(guard);
-      if(!app) {
-        return guard;
-      }
+      if(!app) { return guard; }
       auto &context = guard->context();
       const auto &args = app->arguments();
       if(app->$operator() == context.Bool.operators.And.get()) {
         std::vector<tf::Expr> terms;
         bool changed = false;
-        for(const auto &arg: args) {
-          changed |= terms.emplace_back(bounded_guard(arg)) != arg;
-        }
+        for(const auto &arg: args) { changed |= terms.emplace_back(bounded_guard(arg)) != arg; }
         return changed ? context.And(std::move(terms)) : guard;
       }
       if(app->$operator() != context.Bool.operators.eq.get() || args.size() != 2 ||
@@ -127,32 +111,24 @@ namespace tapis::HornICE {
         const auto &parameters = predicate.parameters();
         const auto &arguments = arguments_of(atom);
         std::unordered_map<tf::Expr, tf::Expr> substitutions;
-        for(std::size_t i = 0; i < parameters.size(); ++i) {
-          substitutions.emplace(parameters[i], arguments[i]);
-        }
+        for(std::size_t i = 0; i < parameters.size(); ++i) { substitutions.emplace(parameters[i], arguments[i]); }
 
         // Certified invariants have already been added to the clause guards.
         const auto &definition = hypothesis.at(&predicate);
-        auto body = antecedent && mode != QueryMode::unbounded
-                        ? definition.bounded_body(get_bounds()._max_array_size)
-                        : definition.body();
+        auto body = antecedent && mode != QueryMode::unbounded ? definition.bounded_body(get_bounds()._max_array_size)
+                                                               : definition.body();
         return context.substitute_free_constants(body, std::move(substitutions));
       };
 
       auto lhs = mode == QueryMode::unbounded ? clause.guard : bounded_guard(clause.guard);
-      for(const auto &antecedent: clause.body) {
-        lhs = conjoin(lhs, instance(antecedent, true));
-      }
+      for(const auto &antecedent: clause.body) { lhs = conjoin(lhs, instance(antecedent, true)); }
       auto rhs = clause.is_query() ? context.Bool.False() : instance(clause.head, false);
       return {lhs, rhs};
     }
 
     //*-- ClauseQuery
     struct ClauseQuery {
-      ClauseQuery(const Problem &problem, QueryMode mode)
-          : problem(problem),
-            mode(mode),
-            context(problem.context()) {}
+      ClauseQuery(const Problem &problem, QueryMode mode) : problem(problem), mode(mode), context(problem.context()) {}
 
       const Problem &problem;
       const QueryMode mode;
@@ -172,9 +148,7 @@ namespace tapis::HornICE {
       void constrain_array(const tf::Expr &array, const tf::Sort &element_type) {
         // Sized arrays carry their own immutable length, so the SSA symbol
         // alone identifies repeated arguments.
-        if(!bounded_arrays.insert(array).second) {
-          return;
-        }
+        if(!bounded_arrays.insert(array).second) { return; }
         auto length = context.SizedArray.size(array);
         auto zero = context.Int.value("0")->expr();
         auto limit = context.Int.value(std::to_string(get_bounds()._max_array_size))->expr();
@@ -205,9 +179,7 @@ namespace tapis::HornICE {
         auto zero = context.Int.value("0");
         for(const auto &element: elements) {
           preferred.push_back(context.eq(element, zero->expr()));
-          if(model->eval(element)->equals(zero)) {
-            continue;
-          }
+          if(model->eval(element)->equals(zero)) { continue; }
           get_statistics().smt.queries++;
           if(solver.check(preferred) == tf::CheckResult::sat) {
             model = solver.model();
@@ -249,9 +221,7 @@ namespace tapis::HornICE {
     //*-- Model extraction
     tf::Value scalar_value(const tf::Model &model, const tf::Expr &expr) {
       auto value = model->eval(expr);
-      if((expr->sort()->is_bool() && value->is_bool()) || (expr->sort()->is_int() && value->is_int())) {
-        return value;
-      }
+      if((expr->sort()->is_bool() && value->is_bool()) || (expr->sort()->is_int() && value->is_int())) { return value; }
       throw tf::ModelEvaluationError("Unexpected scalar value in a counterexample");
     }
 
@@ -268,9 +238,7 @@ namespace tapis::HornICE {
         const auto &argument = arguments[i];
         if(parameter->sort()->is_sized_array()) {
           auto array = std::dynamic_pointer_cast<tf::SizedArrayValue>(model->eval(argument));
-          if(!array) {
-            throw tf::ModelEvaluationError("Expected a sized array in a counterexample");
-          }
+          if(!array) { throw tf::ModelEvaluationError("Expected a sized array in a counterexample"); }
           values.scalars.emplace(predicate.length(i), context.Int.value(std::to_string(array->size())));
           values.arrays.emplace(parameter, array->elements());
         } else {
@@ -278,16 +246,12 @@ namespace tapis::HornICE {
         }
       }
       return datapoints.get_datapoint(&predicate, values);
-    } catch(const tf::ModelEvaluationError &error) {
-      throw SolverUnknown(error.what());
-    }
+    } catch(const tf::ModelEvaluationError &error) { throw SolverUnknown(error.what()); }
 
-  }
+  } // namespace
 
   //*-- Teacher
-  Teacher::Teacher(const Problem &problem, DatapointManager &datapoints)
-      : _problem(problem),
-        _datapoints(datapoints) {
+  Teacher::Teacher(const Problem &problem, DatapointManager &datapoints) : _problem(problem), _datapoints(datapoints) {
     for(const auto &predicate: _problem.predicates()) {
       for(const auto &parameter: predicate.parameters()) {
         if(parameter->sort()->is_array()) {
@@ -296,9 +260,7 @@ namespace tapis::HornICE {
       }
     }
     for(const auto &assertion: _problem.assertions()) {
-      if(!assertion.chc()) {
-        throw std::invalid_argument("HornICE requires constrained Horn clauses");
-      }
+      if(!assertion.chc()) { throw std::invalid_argument("HornICE requires constrained Horn clauses"); }
     }
   }
 
@@ -306,9 +268,7 @@ namespace tapis::HornICE {
     while(true) {
       if(get_options().ice.qdt.bounded_data_values) {
         auto counterexamples = _check(hypothesis, true);
-        if(!counterexamples.empty()) {
-          return counterexamples;
-        }
+        if(!counterexamples.empty()) { return counterexamples; }
       }
 
       auto res = _check(hypothesis, false);
@@ -320,9 +280,7 @@ namespace tapis::HornICE {
         return res;
       }
 
-      if(_is_inductive(hypothesis)) {
-        return res;
-      }
+      if(_is_inductive(hypothesis)) { return res; }
 #ifndef NDEBUG
       std::cout << "=======" << get_bounds()._max_array_size << "\n";
 #endif
@@ -334,13 +292,9 @@ namespace tapis::HornICE {
     auto mode = bound_values ? QueryMode::bounded_values : QueryMode::bounded_size;
     auto [lhs, rhs] = instantiate(_problem, clause, hypothesis, mode);
     auto &context = _problem.context();
-    if(rhs->sy_equals(context.Bool.True()) || lhs->sy_equals(context.Bool.False())) {
-      return nullptr;
-    }
+    if(rhs->sy_equals(context.Bool.True()) || lhs->sy_equals(context.Bool.False())) { return nullptr; }
     ClauseQuery query(_problem, mode);
-    if(!query.has_counterexample(clause, lhs, rhs)) {
-      return nullptr;
-    }
+    if(!query.has_counterexample(clause, lhs, rhs)) { return nullptr; }
 
     auto model = query.counterexample();
     Datapoints antecedents;
@@ -348,16 +302,12 @@ namespace tapis::HornICE {
     for(const auto &antecedent: clause.body) {
       antecedents.push_back(extract(_problem, antecedent, model, _datapoints));
     }
-    if(!clause.is_query()) {
-      consequent = extract(_problem, clause.head, model, _datapoints);
-    }
+    if(!clause.is_query()) { consequent = extract(_problem, clause.head, model, _datapoints); }
 #ifndef NDEBUG
     std::cout << "    - ";
     if(!antecedents.empty()) {
       for(std::size_t i = 0; i < antecedents.size(); ++i) {
-        if(i) {
-          std::cout << ", ";
-        }
+        if(i) { std::cout << ", "; }
         std::cout << antecedents[i]->hash();
       }
     } else {
@@ -379,9 +329,7 @@ namespace tapis::HornICE {
       auto cex = _check(*assertion.chc(), hypothesis, bound_values);
       if(cex != nullptr) {
         counterexamples.push_back(cex);
-        if(!get_options().ice.teacher.multiple_counterexamples) {
-          return counterexamples;
-        }
+        if(!get_options().ice.teacher.multiple_counterexamples) { return counterexamples; }
       }
     }
     return counterexamples;
@@ -392,11 +340,9 @@ namespace tapis::HornICE {
       const auto &clause = *assertion.chc();
       auto [lhs, rhs] = instantiate(_problem, clause, hypothesis, QueryMode::unbounded);
       ClauseQuery query(_problem, QueryMode::unbounded);
-      if(query.has_counterexample(clause, lhs, rhs)) {
-        return false;
-      }
+      if(query.has_counterexample(clause, lhs, rhs)) { return false; }
     }
     return true;
   }
 
-}
+} // namespace tapis::HornICE

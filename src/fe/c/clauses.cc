@@ -97,4 +97,4 @@ namespace tapis::fe::c {
     return Problem(_context, std::move(predicates), std::move(_assertions), std::move(_signedness));
   }
 
-}
+} // namespace tapis::fe::c

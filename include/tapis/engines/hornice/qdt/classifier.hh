@@ -16,20 +16,15 @@ namespace tapis::HornICE::qdt {
   //*-- Classifier
   class Classifier {
   public:
-    Classifier(std::set<const Predicate *> predicates,
-               QuantifierManager &quantifier_manager);
+    Classifier(std::set<const Predicate *> predicates, QuantifierManager &quantifier_manager);
 
     virtual ~Classifier();
 
     //*- properties
 
-    inline std::set<const Predicate *> predicates() const {
-      return _predicates;
-    }
+    inline std::set<const Predicate *> predicates() const { return _predicates; }
 
-    inline QuantifierManager &quantifier_manager() const {
-      return _quantifier_manager;
-    }
+    inline QuantifierManager &quantifier_manager() const { return _quantifier_manager; }
 
     //*- methods
 
@@ -43,4 +38,4 @@ namespace tapis::HornICE::qdt {
     QuantifierManager &_quantifier_manager;
   };
 
-}
+} // namespace tapis::HornICE::qdt

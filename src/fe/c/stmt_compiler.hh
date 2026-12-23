@@ -15,7 +15,7 @@ namespace clang {
   class IfStmt;
   class ForStmt;
   class ReturnStmt;
-}
+} // namespace clang
 
 namespace tapis::fe::c {
 
@@ -56,4 +56,4 @@ namespace tapis::fe::c {
     PathSet loop(clang::Expr *condition, clang::Stmt *body, clang::Expr *increment, PathSet paths);
   };
 
-}
+} // namespace tapis::fe::c

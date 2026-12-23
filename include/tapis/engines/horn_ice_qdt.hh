@@ -20,4 +20,4 @@ namespace tapis {
     VerificationResult solve() override;
   };
 
-}
+} // namespace tapis

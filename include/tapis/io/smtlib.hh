@@ -14,4 +14,4 @@ namespace tapis {
 
   void print_problem_info(const Problem &problem, std::ostream &out);
 
-}
+} // namespace tapis

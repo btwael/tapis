@@ -23,4 +23,4 @@ namespace tapis::analysis::absint {
     AbsIntDomain _domain;
   };
 
-}
+} // namespace tapis::analysis::absint

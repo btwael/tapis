@@ -30,28 +30,17 @@ namespace tapis::HornICE {
   public:
     //*- properties
 
-    inline const Predicate *predicate() const {
-      return _predicate;
-    }
+    inline const Predicate *predicate() const { return _predicate; }
 
-    inline const DatapointValues &values() const {
-      return _values;
-    }
+    inline const DatapointValues &values() const { return _values; }
 
-    inline const std::string &hash() const {
-      return _hash;
-    }
+    inline const std::string &hash() const { return _hash; }
 
-    inline const z3::expr &constant() const {
-      return _constant;
-    }
+    inline const z3::expr &constant() const { return _constant; }
 
   private:
     Datapoint(const Predicate *predicate, DatapointValues values, std::string hash, z3::expr constant)
-        : _predicate(predicate),
-          _values(std::move(values)),
-          _hash(std::move(hash)),
-          _constant(std::move(constant)) {}
+        : _predicate(predicate), _values(std::move(values)), _hash(std::move(hash)), _constant(std::move(constant)) {}
 
     const Predicate *_predicate;
     DatapointValues _values;
@@ -71,18 +60,13 @@ namespace tapis::HornICE {
   public:
     //*- properties
 
-    inline const Datapoints &datapoints() const {
-      return _datapoints;
-    }
+    inline const Datapoints &datapoints() const { return _datapoints; }
 
-    inline const z3::expr &formula() const {
-      return _formula;
-    }
+    inline const z3::expr &formula() const { return _formula; }
 
   private:
     DatapointConstraint(Datapoints points, z3::expr formula)
-        : _datapoints(std::move(points)),
-          _formula(std::move(formula)) {}
+        : _datapoints(std::move(points)), _formula(std::move(formula)) {}
 
     Datapoints _datapoints;
     z3::expr _formula;
@@ -100,8 +84,7 @@ namespace tapis::HornICE {
   /// projected samples use separate managers in the same Z3 context.
   class DatapointManager {
   public:
-    explicit DatapointManager(z3::context &context)
-        : _context(context) {}
+    explicit DatapointManager(z3::context &context) : _context(context) {}
 
     DatapointManager(const DatapointManager &) = delete;
 
@@ -126,11 +109,7 @@ namespace tapis::HornICE {
   };
 
   //*-- Classification
-  enum class Classification {
-    negative,
-    unknown,
-    positive
-  };
+  enum class Classification { negative, unknown, positive };
 
   //*-- ForceResult
   struct ForceResult {
@@ -147,8 +126,7 @@ namespace tapis::HornICE {
   //*-- DatapointSet
   class DatapointSet {
   public:
-    explicit DatapointSet(z3::context &context)
-        : _solver(context) {}
+    explicit DatapointSet(z3::context &context) : _solver(context) {}
 
     DatapointSet(const DatapointSet &) = delete;
 
@@ -158,25 +136,17 @@ namespace tapis::HornICE {
 
     //*- properties
 
-    inline const Datapoints &datapoints() const {
-      return _datapoints;
-    }
+    inline const Datapoints &datapoints() const { return _datapoints; }
 
-    inline const DatapointConstraints &constraints() const {
-      return _constraints;
-    }
+    inline const DatapointConstraints &constraints() const { return _constraints; }
 
-    inline bool is_consistent() const {
-      return _consistent;
-    }
+    inline bool is_consistent() const { return _consistent; }
 
     Classification classification(const Datapoint *point) const;
 
     //*- methods
 
-    inline bool add_constraint(const DatapointConstraint *constraint) {
-      return add_constraints({constraint});
-    }
+    inline bool add_constraint(const DatapointConstraint *constraint) { return add_constraints({constraint}); }
 
     bool add_constraints(const DatapointConstraints &constraints);
 
@@ -218,4 +188,4 @@ namespace tapis::HornICE {
     z3::expr_vector assumptions(const Datapoints &points, Classification label) const;
   };
 
-}
+} // namespace tapis::HornICE

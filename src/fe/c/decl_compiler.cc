@@ -117,9 +117,7 @@ namespace tapis::fe::c {
     };
     if(auto vla = llvm::dyn_cast<clang::VariableArrayType>(array)) {
       for(auto &path: paths) {
-        for(auto &[size, next]: _expressions.compile(vla->getSizeExpr(), std::move(path))) {
-          declare(next, size);
-        }
+        for(auto &[size, next]: _expressions.compile(vla->getSizeExpr(), std::move(path))) { declare(next, size); }
       }
     } else if(auto fixed = llvm::dyn_cast<clang::ConstantArrayType>(array)) {
       auto size = context.Int.value(llvm::toString(fixed->getSize(), 10, false))->expr();
@@ -130,4 +128,4 @@ namespace tapis::fe::c {
     return result;
   }
 
-}
+} // namespace tapis::fe::c

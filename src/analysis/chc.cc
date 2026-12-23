@@ -17,8 +17,7 @@ namespace tapis {
     //*-- TheoryCollector
     class TheoryCollector: public tf::ExprVisitor {
     public:
-      explicit TheoryCollector(std::set<Theory> &theories)
-          : _theories(theories) {}
+      explicit TheoryCollector(std::set<Theory> &theories) : _theories(theories) {}
 
       //*- methods
 
@@ -38,21 +37,15 @@ namespace tapis {
         }
       }
 
-      void visit(const tf::ExprR &expression) override {
-        collect(expression.sort());
-      }
+      void visit(const tf::ExprR &expression) override { collect(expression.sort()); }
 
       void visit(const tf::AppExpr &application) override {
         collect(application.sort());
-        for(const auto &argument: application.arguments()) {
-          argument->accept(*this);
-        }
+        for(const auto &argument: application.arguments()) { argument->accept(*this); }
       }
 
       void visit(const tf::QuantifiedExpr &quantified) override {
-        for(const auto &variable: quantified.variables()) {
-          collect(variable->sort());
-        }
+        for(const auto &variable: quantified.variables()) { collect(variable->sort()); }
         quantified.formula()->accept(*this);
       }
 
@@ -60,7 +53,7 @@ namespace tapis {
       std::set<Theory> &_theories;
     };
 
-  }
+  } // namespace
 
   //*-- ProblemAnalysis
   void ProblemAnalysis::run(Problem &problem) const {
@@ -68,9 +61,7 @@ namespace tapis {
     TheoryCollector collector(info.theories);
     for(const auto &predicate: problem.predicates()) {
       info.theories.insert(Theory::boolean);
-      for(const auto &parameter: predicate.parameters()) {
-        collector.collect(parameter->sort());
-      }
+      for(const auto &parameter: predicate.parameters()) { collector.collect(parameter->sort()); }
     }
     for(const auto &assertion: problem.assertions()) {
       assertion.formula()->accept(collector);
@@ -92,4 +83,4 @@ namespace tapis {
     problem.set_info(std::move(info));
   }
 
-}
+} // namespace tapis

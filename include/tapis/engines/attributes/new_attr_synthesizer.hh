@@ -36,4 +36,4 @@ namespace tapis::HornICE::qdt {
     QuantifierManager &_quantifier_manager;
   };
 
-}
+} // namespace tapis::HornICE::qdt

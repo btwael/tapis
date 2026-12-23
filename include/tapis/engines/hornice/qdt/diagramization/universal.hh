@@ -29,4 +29,4 @@ namespace tapis::HornICE::qdt {
     bool _quantify;
   };
 
-}
+} // namespace tapis::HornICE::qdt

@@ -95,8 +95,8 @@ namespace tapis::preprocessing {
     // Only unconditional class equalities bind variables. For (= a b c), inspect
     // the pairs a = b and a = c, but keep the whole equality during substitution.
     // Prefer the earlier clause variable when both sides are variables.
-    std::optional<std::pair<tf::Expr, tf::Expr>>
-    binding(const tf::Expr &guard, const std::unordered_map<tf::Expr, std::size_t> &variables) {
+    std::optional<std::pair<tf::Expr, tf::Expr>> binding(const tf::Expr &guard,
+                                                         const std::unordered_map<tf::Expr, std::size_t> &variables) {
       auto &context = guard->context();
       std::vector<tf::Expr> pending{guard};
       while(!pending.empty()) {
@@ -146,7 +146,7 @@ namespace tapis::preprocessing {
       signatures::remove_unused_variables(clause);
     }
 
-  }
+  } // namespace
 
   //*-- PredicateArgumentMerging
   Problem PredicateArgumentMerging::transform(const Problem &problem) {
@@ -246,4 +246,4 @@ namespace tapis::preprocessing {
     return signatures::lift(_merges, std::move(solution));
   }
 
-}
+} // namespace tapis::preprocessing

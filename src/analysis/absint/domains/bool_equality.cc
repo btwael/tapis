@@ -253,10 +253,11 @@ namespace tapis::analysis::absint {
       }
       auto [root, parity] = state.find(i);
       if(root != i) {
-        formulas.push_back(_context.eq(variable, parity ? _context.Not(state.variables.at(root)) : state.variables.at(root)));
+        formulas.push_back(
+                _context.eq(variable, parity ? _context.Not(state.variables.at(root)) : state.variables.at(root)));
       }
     }
     return {formulas.empty() ? _context.Bool.True() : _context.eval(_context.And(std::move(formulas))), true};
   }
 
-}
+} // namespace tapis::analysis::absint

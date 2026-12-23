@@ -17,4 +17,4 @@ namespace tapis::analysis::absint {
   Solution filter_candidates(const Problem &problem, const Solution &proposed, const Solution &known,
                              termface::core::Solver &solver);
 
-}
+} // namespace tapis::analysis::absint

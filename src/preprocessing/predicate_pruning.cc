@@ -17,9 +17,7 @@ namespace tapis::preprocessing {
     const auto &predicates = problem.predicates();
     const auto &assertions = problem.assertions();
     const auto query = predicates.size();
-    auto index = [&](const tf::Expr &atom) -> std::size_t {
-      return &problem.predicate_of(atom) - predicates.data();
-    };
+    auto index = [&](const tf::Expr &atom) -> std::size_t { return &problem.predicate_of(atom) - predicates.data(); };
 
     std::vector<std::vector<std::size_t>> uses(query + 1), definitions(query + 1);
     std::vector<std::size_t> heads(assertions.size()), pending(assertions.size());
@@ -100,4 +98,4 @@ namespace tapis::preprocessing {
     return solution;
   }
 
-}
+} // namespace tapis::preprocessing

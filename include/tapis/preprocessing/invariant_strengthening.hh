@@ -21,4 +21,4 @@ namespace tapis::preprocessing {
     Solution _invariants;
   };
 
-}
+} // namespace tapis::preprocessing

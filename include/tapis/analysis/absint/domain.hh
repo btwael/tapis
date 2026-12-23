@@ -77,4 +77,4 @@ namespace tapis::analysis::absint {
   /// Combine Boolean equalities with the selected numerical domain.
   std::unique_ptr<AbstractDomain> make_domain(AbsIntDomain kind, termface::core::Context &context);
 
-}
+} // namespace tapis::analysis::absint

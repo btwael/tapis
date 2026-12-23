@@ -35,4 +35,4 @@ namespace tapis::analysis::absint {
     return std::make_unique<ProductDomain>(std::move(domains), context);
   }
 
-}
+} // namespace tapis::analysis::absint

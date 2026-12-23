@@ -21,33 +21,25 @@ namespace tapis {
       return element;
     }
 
-  }
+  } // namespace
 
   //*-- ArrayLowering
-  ArrayLowering::ArrayLowering(tf::Context &context)
-      : _context(context),
-        _zero(context.Int.value("0")->expr()) {}
+  ArrayLowering::ArrayLowering(tf::Context &context) : _context(context), _zero(context.Int.value("0")->expr()) {}
 
   tf::Expr ArrayLowering::lower(const tf::Expr &expression) {
     reserve(expression);
     auto term = translate(expression);
-    if(term.length) {
-      throw std::invalid_argument("Use expand to obtain the data and length of a sized array");
-    }
+    if(term.length) { throw std::invalid_argument("Use expand to obtain the data and length of a sized array"); }
     return term.value;
   }
 
   std::vector<tf::Expr> ArrayLowering::expand(const std::vector<tf::Expr> &terms) {
-    for(const auto &expression: terms) {
-      reserve(expression);
-    }
+    for(const auto &expression: terms) { reserve(expression); }
     std::vector<tf::Expr> result;
     for(const auto &expression: terms) {
       auto term = translate(expression);
       result.push_back(term.value);
-      if(term.length) {
-        result.push_back(term.length);
-      }
+      if(term.length) { result.push_back(term.length); }
     }
     return result;
   }
@@ -59,24 +51,16 @@ namespace tapis {
     if(auto constant = std::dynamic_pointer_cast<tf::Constant>(expression)) {
       _names.insert(constant->name());
     } else if(auto app = std::dynamic_pointer_cast<tf::AppExpr>(expression)) {
-      for(const auto &argument: app->arguments()) {
-        reserve(argument);
-      }
-      if(auto function = std::dynamic_pointer_cast<tf::UFAppExpr>(app)) {
-        reserve(function->uf());
-      }
+      for(const auto &argument: app->arguments()) { reserve(argument); }
+      if(auto function = std::dynamic_pointer_cast<tf::UFAppExpr>(app)) { reserve(function->uf()); }
     } else if(auto quantified = std::dynamic_pointer_cast<tf::QuantifiedExpr>(expression)) {
-      for(const auto &variable: quantified->variables()) {
-        reserve(variable);
-      }
+      for(const auto &variable: quantified->variables()) { reserve(variable); }
       reserve(quantified->formula());
     }
   }
 
   ArrayLowering::Term ArrayLowering::translate(const tf::Expr &expression) {
-    if(auto entry = _cache.find(expression); entry != _cache.end()) {
-      return entry->second;
-    }
+    if(auto entry = _cache.find(expression); entry != _cache.end()) { return entry->second; }
     Term result{expression, nullptr};
     if(expression->is_constant()) {
       result = translate_constant(expression);
@@ -136,13 +120,9 @@ namespace tapis {
     const auto &arrays = _context.SizedArray.operators;
     auto op = operation.$operator();
     std::vector<Term> args;
-    for(const auto &argument: operation.arguments()) {
-      args.push_back(translate(argument));
-    }
+    for(const auto &argument: operation.arguments()) { args.push_back(translate(argument)); }
 
-    if(op == arrays.size.get()) {
-      return {args[0].length, nullptr};
-    }
+    if(op == arrays.size.get()) { return {args[0].length, nullptr}; }
     if(op == arrays.select.get() || op == arrays.store.get()) {
       const auto &[data, length] = args[0];
       const auto &index = args[1].value;
@@ -164,9 +144,7 @@ namespace tapis {
         if(op == boolean.eq.get()) {
           conditions.push_back(equal(args[0], args[i]));
         } else {
-          for(std::size_t j = 0; j < i; ++j) {
-            conditions.push_back(_context.Not(equal(args[j], args[i])));
-          }
+          for(std::size_t j = 0; j < i; ++j) { conditions.push_back(_context.Not(equal(args[j], args[i]))); }
         }
       }
       return {_context.And(std::move(conditions)), nullptr};
@@ -174,9 +152,7 @@ namespace tapis {
 
     std::vector<tf::Expr> operands;
     for(const auto &argument: args) {
-      if(argument.length) {
-        throw std::invalid_argument("Unsupported SizedArray operator " + op->name());
-      }
+      if(argument.length) { throw std::invalid_argument("Unsupported SizedArray operator " + op->name()); }
       operands.push_back(argument.value);
     }
     return {_context.apply(*op, std::move(operands)), nullptr};
@@ -236,4 +212,4 @@ namespace tapis {
     return _context.And(_context.eq(left.length, right.length), elements);
   }
 
-}
+} // namespace tapis

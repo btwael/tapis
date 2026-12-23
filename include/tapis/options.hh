@@ -19,32 +19,25 @@ namespace tapis {
   };
 
   //*-- AbsIntDomain
-  enum class AbsIntDomain {
-    Box,
-    Octagon,
-    Polka,
-    Bool
-  };
+  enum class AbsIntDomain { Box, Octagon, Polka, Bool };
 
   //*-- AttributeDomain
   enum class AttributeDomain {
-    Empty, // empty
-    Equality, // int.eq
-    UpperBound, // int.le
+    Empty,            // empty
+    Equality,         // int.eq
+    UpperBound,       // int.le
     StrictUpperBound, // int.lt
-    Interval, // int.interval
-    DifferenceBound, // int.diff
-    Octagon, // int.diff + int.same-sign
-    Octahedron, // int.octh
-    Polyhedra, // int.poly
-    Kmod0, // int.kmod0
-    SameSignBound, // int.same-sign
+    Interval,         // int.interval
+    DifferenceBound,  // int.diff
+    Octagon,          // int.diff + int.same-sign
+    Octahedron,       // int.octh
+    Polyhedra,        // int.poly
+    Kmod0,            // int.kmod0
+    SameSignBound,    // int.same-sign
   };
 
   //*-- OutputMode
-  enum class OutputMode {
-    Default
-  };
+  enum class OutputMode { Default };
 
   //*-- Options
   class Options {
@@ -134,4 +127,4 @@ namespace tapis {
   //*-- get_options()
   Options &get_options();
 
-}
+} // namespace tapis

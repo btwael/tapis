@@ -27,17 +27,11 @@ namespace tapis::HornICE::qdt {
 
     //*- properties
 
-    inline tf::Expr constraint() const {
-      return _constraint;
-    }
+    inline tf::Expr constraint() const { return _constraint; }
 
-    inline const Predicate *predicate() const {
-      return _predicate;
-    }
+    inline const Predicate *predicate() const { return _predicate; }
 
-    inline std::size_t order() const {
-      return _order;
-    }
+    inline std::size_t order() const { return _order; }
 
     mutable unsigned long _level = 0;
 
@@ -75,19 +69,13 @@ namespace tapis::HornICE::qdt {
 
     //*- properties
 
-    inline AttributeManager &attribute_manager() {
-      return _attr_manager;
-    }
+    inline AttributeManager &attribute_manager() { return _attr_manager; }
 
-    inline tf::Context &context() const {
-      return *_context;
-    }
+    inline tf::Context &context() const { return *_context; }
 
     //*- methods
 
-    inline void set_context(tf::Context *context) {
-      _context = context;
-    }
+    inline void set_context(tf::Context *context) { _context = context; }
 
     virtual void set_predicate(const std::set<const Predicate *> &predicates) = 0;
 
@@ -103,4 +91,4 @@ namespace tapis::HornICE::qdt {
     tf::Context *_context = nullptr;
   };
 
-}
+} // namespace tapis::HornICE::qdt

@@ -149,8 +149,7 @@ namespace tapis::preprocessing {
     // Flatten predicate positions into vertices. Positions occupied by one
     // clause variable move together, including across predicate boundaries.
     std::vector<bool> required_positions(const Problem &problem,
-                                         const std::unordered_map<tf::Expr, std::size_t> &offsets,
-                                         std::size_t count) {
+                                         const std::unordered_map<tf::Expr, std::size_t> &offsets, std::size_t count) {
       if(auto functional = functional_requirements(problem)) return std::move(*functional);
       std::vector<std::vector<std::size_t>> dependencies(count);
       std::vector<bool> required(count);
@@ -222,7 +221,7 @@ namespace tapis::preprocessing {
       return required;
     }
 
-  }
+  } // namespace
 
   //*-- PredicateArgumentSlicing
   Problem PredicateArgumentSlicing::transform(const Problem &problem) {
@@ -296,4 +295,4 @@ namespace tapis::preprocessing {
     return signatures::lift(_slices, std::move(solution));
   }
 
-}
+} // namespace tapis::preprocessing

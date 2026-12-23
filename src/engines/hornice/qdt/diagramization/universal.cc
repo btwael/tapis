@@ -14,8 +14,7 @@ namespace tapis::HornICE::qdt {
 
   //*-- UniversalDiagramization
   UniversalDiagramization::UniversalDiagramization(QuantifierManager &quantifier_manager, bool quantify)
-      : _quantifier_manager(quantifier_manager),
-        _quantify(quantify) {}
+      : _quantifier_manager(quantifier_manager), _quantify(quantify) {}
 
   void UniversalDiagramization::project_view(const Predicate *predicate, LearningView &view) const {
     for(auto qi: _quantifier_manager.quantifiers(predicate)) {
@@ -73,4 +72,4 @@ namespace tapis::HornICE::qdt {
     return true;
   }
 
-}
+} // namespace tapis::HornICE::qdt

@@ -11,21 +11,14 @@
 namespace tapis::HornICE::qdt {
 
   //*-- Diagramization
-  LambdaDefinition Diagramization::lift(const LambdaDefinition &definition) const {
-    return definition;
-  }
+  LambdaDefinition Diagramization::lift(const LambdaDefinition &definition) const { return definition; }
 
-  bool Diagramization::observe(const DatapointConstraints &) {
-    return false;
-  }
+  bool Diagramization::observe(const DatapointConstraints &) { return false; }
 
-  bool Diagramization::refine() {
-    return false;
-  }
+  bool Diagramization::refine() { return false; }
 
   //*-- DiagramPipeline
-  DiagramPipeline::DiagramPipeline(z3::context &context)
-      : _manager(context) {}
+  DiagramPipeline::DiagramPipeline(z3::context &context) : _manager(context) {}
 
   void DiagramPipeline::add(std::unique_ptr<Diagramization> pass) {
     if(!pass || !_cache.empty()) {
@@ -39,9 +32,7 @@ namespace tapis::HornICE::qdt {
     for(const auto &predicate: problem.predicates()) {
       const auto &source = predicate.view();
       auto &view = views.try_emplace(&predicate, source.dimensions, source.buckets).first->second;
-      for(const auto &pass: _passes) {
-        pass->project_view(&predicate, view);
-      }
+      for(const auto &pass: _passes) { pass->project_view(&predicate, view); }
     }
     return views;
   }
@@ -49,17 +40,13 @@ namespace tapis::HornICE::qdt {
   bool DiagramPipeline::observe(const DatapointConstraints &constraints) {
     bool changed = false;
     for(auto &pass: _passes) {
-      if(pass->observe(constraints)) {
-        changed = true;
-      }
+      if(pass->observe(constraints)) { changed = true; }
     }
     return changed;
   }
 
   const Datapoints &DiagramPipeline::get_diagrams(const Datapoint *source) {
-    if(auto it = _cache.find(source); it != _cache.end()) {
-      return it->second;
-    }
+    if(auto it = _cache.find(source); it != _cache.end()) { return it->second; }
 
     Datapoints diagrams;
     auto project = [&](auto &self, std::size_t stage, const DatapointValues &values) -> void {
@@ -67,9 +54,8 @@ namespace tapis::HornICE::qdt {
         diagrams.push_back(_manager.get_datapoint(source->predicate(), values));
         return;
       }
-      _passes[stage]->project(source->predicate(), values, [&](const DatapointValues &next) {
-        self(self, stage + 1, next);
-      });
+      _passes[stage]->project(source->predicate(), values,
+                              [&](const DatapointValues &next) { self(self, stage + 1, next); });
     };
     project(project, 0, source->values());
     return _cache.emplace(source, std::move(diagrams)).first->second;
@@ -85,9 +71,7 @@ namespace tapis::HornICE::qdt {
       z3::expr_vector terms(context);
       for(auto diagram: get_diagrams(source)) {
         terms.push_back(diagram->constant());
-        if(seen.insert(diagram).second) {
-          projected.push_back(diagram);
-        }
+        if(seen.insert(diagram).second) { projected.push_back(diagram); }
       }
       from.push_back(source->constant());
       if(terms.empty()) {
@@ -102,17 +86,13 @@ namespace tapis::HornICE::qdt {
   DatapointConstraints DiagramPipeline::reduce(const DatapointConstraints &constraints) {
     DatapointConstraints reduced;
     reduced.reserve(constraints.size());
-    for(auto constraint: constraints) {
-      reduced.push_back(reduce(constraint));
-    }
+    for(auto constraint: constraints) { reduced.push_back(reduce(constraint)); }
     return reduced;
   }
 
   void DiagramPipeline::lift(Hypothesis &hypothesis) const {
     for(auto it = _passes.rbegin(); it != _passes.rend(); ++it) {
-      for(auto &[predicate, definition]: hypothesis) {
-        definition = (*it)->lift(definition);
-      }
+      for(auto &[predicate, definition]: hypothesis) { definition = (*it)->lift(definition); }
     }
   }
 
@@ -120,18 +100,12 @@ namespace tapis::HornICE::qdt {
     // The empty conjunction is true for every number of quantified indices.
     Datapoints empty;
     for(auto point: sample.datapoints()) {
-      if(get_diagrams(point).empty()) {
-        empty.push_back(point);
-      }
+      if(get_diagrams(point).empty()) { empty.push_back(point); }
     }
-    if(!empty.empty() && !sample.sat(empty, Classification::positive)) {
-      return false;
-    }
+    if(!empty.empty() && !sample.sat(empty, Classification::positive)) { return false; }
 
     for(auto &pass: _passes) {
-      if(pass->refine()) {
-        return true;
-      }
+      if(pass->refine()) { return true; }
     }
     return false;
   }
@@ -141,4 +115,4 @@ namespace tapis::HornICE::qdt {
     _manager.clear();
   }
 
-}
+} // namespace tapis::HornICE::qdt

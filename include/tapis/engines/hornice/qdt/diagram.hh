@@ -74,4 +74,4 @@ namespace tapis::HornICE::qdt {
     const DatapointConstraint *reduce(const DatapointConstraint *constraint);
   };
 
-}
+} // namespace tapis::HornICE::qdt

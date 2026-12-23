@@ -17,13 +17,9 @@ namespace tapis::HornICE {
 
     //*- properties
 
-    inline const Predicate *predicate() const {
-      return _predicate;
-    }
+    inline const Predicate *predicate() const { return _predicate; }
 
-    inline const termface::core::Expr &body() const {
-      return _body;
-    }
+    inline const termface::core::Expr &body() const { return _body; }
 
     //*- methods
 
@@ -60,4 +56,4 @@ namespace tapis::HornICE {
     bool _is_inductive(const Hypothesis &hypothesis);
   };
 
-}
+} // namespace tapis::HornICE

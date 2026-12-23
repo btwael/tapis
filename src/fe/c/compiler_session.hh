@@ -11,7 +11,7 @@
 namespace clang {
   class ASTContext;
   class QualType;
-}
+} // namespace clang
 
 namespace tapis::fe::c {
 
@@ -56,21 +56,13 @@ namespace tapis::fe::c {
 
     //*- properties
 
-    clang::ASTContext &ast() const {
-      return _ast;
-    }
+    clang::ASTContext &ast() const { return _ast; }
 
-    tf::Context &context() const {
-      return _context;
-    }
+    tf::Context &context() const { return _context; }
 
-    const Options &options() const {
-      return _options;
-    }
+    const Options &options() const { return _options; }
 
-    Function *function() const {
-      return _function;
-    }
+    Function *function() const { return _function; }
 
     //*- methods
 
@@ -124,4 +116,4 @@ namespace tapis::fe::c {
     Signature *signature(const std::string &name, std::vector<Variable *> parameters, PredicateKind kind);
   };
 
-}
+} // namespace tapis::fe::c

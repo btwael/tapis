@@ -18,20 +18,15 @@ namespace tapis::fe::c {
     //*-- SpecParser
     class SpecParser {
     public:
-      SpecParser(const SymbolicStore &store, tf::Context &context)
-          : _store(store), _context(context) {}
+      SpecParser(const SymbolicStore &store, tf::Context &context) : _store(store), _context(context) {}
 
       //*- methods
 
       Expr parse(const sexpresso::Sexp &node, const std::map<std::string, Expr> &scope) const {
-        if(node.isString()) {
-          return parse_atom(node.value.str, scope);
-        }
+        if(node.isString()) { return parse_atom(node.value.str, scope); }
 
         const auto &items = node.value.sexp;
-        if(items.size() == 1) {
-          return parse(items.front(), scope);
-        }
+        if(items.size() == 1) { return parse(items.front(), scope); }
         if(items.empty() || !items.front().isString()) {
           throw std::invalid_argument("Expected an operator in specification string.");
         }
@@ -55,8 +50,8 @@ namespace tapis::fe::c {
             // Specification names can contain the characters reserved for
             // SSA versions and temporaries. Keep those binders disjoint.
             auto variable = name.find_first_of("@!") == std::string::npos
-                            ? _context.Int.constant(name)
-                            : _context.fresh_constant("!bound", _context.Int.sort());
+                                    ? _context.Int.constant(name)
+                                    : _context.fresh_constant("!bound", _context.Int.sort());
             inner_scope[name] = variable;
             variables.push_back(variable);
           }
@@ -67,13 +62,9 @@ namespace tapis::fe::c {
         }
 
         std::vector<Expr> arguments;
-        for(std::size_t i = 1; i < items.size(); i++) {
-          arguments.push_back(parse(items[i], scope));
-        }
+        for(std::size_t i = 1; i < items.size(); i++) { arguments.push_back(parse(items[i], scope)); }
         auto term = apply_operator(_context, op, std::move(arguments));
-        if(!term) {
-          throw std::invalid_argument("Unknown operator '" + op + "' in specification string.");
-        }
+        if(!term) { throw std::invalid_argument("Unknown operator '" + op + "' in specification string."); }
         return term;
       }
 
@@ -84,29 +75,21 @@ namespace tapis::fe::c {
       //*- methods
 
       Expr parse_atom(const std::string &value, const std::map<std::string, Expr> &scope) const {
-        if(value == "true") {
-          return _context.Bool.True();
-        }
-        if(value == "false") {
-          return _context.Bool.False();
-        }
+        if(value == "true") { return _context.Bool.True(); }
+        if(value == "false") { return _context.Bool.False(); }
         if(!value.empty() && value.find_first_not_of("0123456789") == std::string::npos) {
           return _context.Int.value(value)->expr();
         }
-        if(auto it = scope.find(value); it != scope.end()) {
-          return it->second;
-        }
-        if(auto symbol = _store.lookup(value)) {
-          return symbol;
-        }
+        if(auto it = scope.find(value); it != scope.end()) { return it->second; }
+        if(auto symbol = _store.lookup(value)) { return symbol; }
         throw std::invalid_argument("Unknown identifier '" + value + "' in specification string.");
       }
     };
 
-  }
+  } // namespace
 
   Expr parse_specification(const std::string &text, const SymbolicStore &store, tf::Context &context) {
     return SpecParser(store, context).parse(sexpresso::parse(text), {});
   }
 
-}
+} // namespace tapis::fe::c

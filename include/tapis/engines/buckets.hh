@@ -25,4 +25,4 @@ namespace tapis {
 
   using LearningViews = std::map<const Predicate *, LearningView>;
 
-}
+} // namespace tapis

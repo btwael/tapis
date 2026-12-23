@@ -62,9 +62,8 @@ namespace tapis {
       pipeline.analyze(analysis::absint::AbstractInterpreter(options.absint.domain), "absint");
     }
     const auto &analysis = problem.preanalysis();
-    if(options.engine == EngineKind::horn_ice_qdt && options.absint.early_check && analysis &&
-       analysis->certified && validate_solution(problem, analysis->invariants, options.absint.timeout_ms, true)
-                              == Validation::valid) {
+    if(options.engine == EngineKind::horn_ice_qdt && options.absint.early_check && analysis && analysis->certified &&
+       validate_solution(problem, analysis->invariants, options.absint.timeout_ms, true) == Validation::valid) {
       if(options.trace_passes) std::cerr << "Certified invariants discharge all queries\n";
       return analysis->invariants;
     }
@@ -169,4 +168,4 @@ namespace tapis {
     return 0;
   }
 
-}
+} // namespace tapis

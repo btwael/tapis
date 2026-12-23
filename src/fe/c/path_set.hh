@@ -18,21 +18,13 @@ namespace tapis::fe::c {
 
     //*- properties
 
-    bool empty() const {
-      return _paths.empty();
-    }
+    bool empty() const { return _paths.empty(); }
 
-    Path &front() {
-      return _paths.front();
-    }
+    Path &front() { return _paths.front(); }
 
-    auto begin() {
-      return _paths.begin();
-    }
+    auto begin() { return _paths.begin(); }
 
-    auto end() {
-      return _paths.end();
-    }
+    auto end() { return _paths.end(); }
 
     //*- methods
 
@@ -50,4 +42,4 @@ namespace tapis::fe::c {
     std::vector<Path> _paths;
   };
 
-}
+} // namespace tapis::fe::c

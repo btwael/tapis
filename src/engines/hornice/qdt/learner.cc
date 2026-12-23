@@ -29,12 +29,8 @@ namespace tapis::HornICE::qdt {
     for(std::size_t i = 0; i < predicate.parameters().size(); ++i) {
       const auto &name = predicate.parameter_info(i).name;
       if(!name.empty()) {
-        if(dimension == predicate.parameters()[i]) {
-          return name;
-        }
-        if(dimension == predicate.length(i)) {
-          return "size(" + name + ")";
-        }
+        if(dimension == predicate.parameters()[i]) { return name; }
+        if(dimension == predicate.length(i)) { return "size(" + name + ")"; }
       }
     }
     return dimension->context().to_string(dimension);
@@ -47,9 +43,7 @@ namespace tapis::HornICE::qdt {
     configure(pipeline, manager, true);
     auto views = pipeline.project_views(manager.problem());
     std::vector<const Predicate *> predicates;
-    for(const auto &[predicate, view]: views) {
-      predicates.push_back(predicate);
-    }
+    for(const auto &[predicate, view]: views) { predicates.push_back(predicate); }
     std::sort(predicates.begin(), predicates.end(), [](auto a, auto b) { return a->name() < b->name(); });
     for(auto predicate: predicates) {
       const auto &view = views.at(predicate);
@@ -67,9 +61,7 @@ namespace tapis::HornICE::qdt {
 
   //*-- Learner
   Learner::Learner(QuantifierManager &quantifier_manager, Classifier &classifier, bool quantify)
-      : _problem(quantifier_manager.problem()),
-        _source_set(_context),
-        _diagramization(_context),
+      : _problem(quantifier_manager.problem()), _source_set(_context), _diagramization(_context),
         _decision_tree(classifier, _context) {
     configure(_diagramization, quantifier_manager, quantify);
     reset_diagrams();
@@ -83,9 +75,7 @@ namespace tapis::HornICE::qdt {
 
   LearningResult Learner::synthesize(const DatapointConstraints &counterexamples) {
     // Only a contradiction in the concrete sample establishes unsafety.
-    if(!_source_set.add_constraints(counterexamples)) {
-      return LearningFailure::inconsistent;
-    }
+    if(!_source_set.add_constraints(counterexamples)) { return LearningFailure::inconsistent; }
 
     auto pending = &counterexamples;
     if(_diagramization.observe(counterexamples)) {
@@ -93,30 +83,27 @@ namespace tapis::HornICE::qdt {
       pending = &_source_set.constraints();
     }
     while(!_decision_tree.add_constraints(_diagramization.reduce(*pending))) {
-      if(!_diagramization.refine(_source_set)) {
-        return LearningFailure::insufficient;
-      }
+      if(!_diagramization.refine(_source_set)) { return LearningFailure::insufficient; }
 
       reset_diagrams();
       pending = &_source_set.constraints();
     }
 
 #ifndef NDEBUG
-    std::cout << "Datapoints: " << _source_set.datapoints().size() << " - Diagrams: "
-              << _decision_tree.sample().datapoints().size() << "\n";
+    std::cout << "Datapoints: " << _source_set.datapoints().size()
+              << " - Diagrams: " << _decision_tree.sample().datapoints().size() << "\n";
 #endif
     auto hypothesis = _decision_tree.learn();
-    if(!hypothesis) {
-      return LearningFailure::insufficient;
-    }
+    if(!hypothesis) { return LearningFailure::insufficient; }
 
     _diagramization.lift(*hypothesis);
 #ifndef NDEBUG
     for(const auto &[predicate, definition]: *hypothesis) {
-      std::cout << "    -" << predicate->name() << ": " << definition.body()->context().to_string(definition.body()) << "\n";
+      std::cout << "    -" << predicate->name() << ": " << definition.body()->context().to_string(definition.body())
+                << "\n";
     }
 #endif
     return std::move(*hypothesis);
   }
 
-}
+} // namespace tapis::HornICE::qdt

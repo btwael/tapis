@@ -9,8 +9,6 @@ namespace tapis {
   BoundManager _bound_manager;
 
   //*-- get_bounds()
-  BoundManager &get_bounds() {
-    return _bound_manager;
-  }
+  BoundManager &get_bounds() { return _bound_manager; }
 
-}
+} // namespace tapis

@@ -28,4 +28,4 @@ namespace tapis::preprocessing {
     std::unordered_map<termface::core::Expr, Slice> _slices;
   };
 
-}
+} // namespace tapis::preprocessing

@@ -107,4 +107,4 @@ namespace tapis::fe::c {
     return result;
   }
 
-}
+} // namespace tapis::fe::c

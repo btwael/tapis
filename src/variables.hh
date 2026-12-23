@@ -16,8 +16,7 @@ namespace tapis::symbols {
 
   // Termface's syntactic free-variable collector compares names and sorts.
   // Here an inner binder hides only occurrences of its own declaration.
-  inline void collect(const tf::Expr &expression, std::vector<tf::Expr> &bound, Variables &free,
-                      Variables &visited) {
+  inline void collect(const tf::Expr &expression, std::vector<tf::Expr> &bound, Variables &free, Variables &visited) {
     if(!visited.insert(expression).second) return;
     if(expression->is_constant()) {
       if(std::ranges::find(bound, expression) == bound.end()) free.insert(expression);
@@ -40,4 +39,4 @@ namespace tapis::symbols {
     return result;
   }
 
-}
+} // namespace tapis::symbols

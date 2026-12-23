@@ -28,4 +28,4 @@ namespace tapis {
     void print_passes(const ProblemPipeline &pipeline) const;
   };
 
-}
+} // namespace tapis

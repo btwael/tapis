@@ -68,8 +68,7 @@ namespace tapis::analysis::absint {
 
   bool ProductDomain::is_bottom(const AbstractValue &value) const { return _get(value).components.empty(); }
 
-  AbstractDomain::Value ProductDomain::abstract_formula(const tf::Expr &formula,
-                                                        const Variables &variables) const {
+  AbstractDomain::Value ProductDomain::abstract_formula(const tf::Expr &formula, const Variables &variables) const {
     std::vector<Value> components;
     for(const auto &domain: _implementation->domains) {
       components.push_back(domain->abstract_formula(formula, variables));
@@ -171,4 +170,4 @@ namespace tapis::analysis::absint {
     return {_context.eval(_context.And(std::move(formulas))), exact};
   }
 
-}
+} // namespace tapis::analysis::absint

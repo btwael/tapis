@@ -13,4 +13,4 @@ namespace tapis::fe::c {
 
   Expr parse_specification(const std::string &text, const SymbolicStore &store, tf::Context &context);
 
-}
+} // namespace tapis::fe::c

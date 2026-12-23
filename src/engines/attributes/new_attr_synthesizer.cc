@@ -51,34 +51,22 @@ namespace tapis::HornICE::qdt {
 
       void analyze(const Problem &problem) {
         for(const auto &assertion: problem.assertions()) {
-          if(!assertion.chc()) {
-            continue;
-          }
+          if(!assertion.chc()) { continue; }
           const auto &clause = *assertion.chc();
           _bindings.clear();
           _data_variables.clear();
-          for(const auto &atom: clause.body) {
-            _bind(problem, atom);
-          }
-          if(!clause.is_query()) {
-            _bind(problem, clause.head);
-          }
+          for(const auto &atom: clause.body) { _bind(problem, atom); }
+          if(!clause.is_query()) { _bind(problem, clause.head); }
           _visit(clause.guard);
         }
-        if(_max_literal > get_bounds()._max_array_value) {
-          get_bounds()._max_array_value = _max_literal + 1;
-        }
+        if(_max_literal > get_bounds()._max_array_value) { get_bounds()._max_array_value = _max_literal + 1; }
       }
 
       Terms indices(const Predicate *predicate, const LearningView &view) const {
         Terms result;
         for(const auto &[owner, term]: _indices) {
-          if(owner && owner != predicate) {
-            continue;
-          }
-          if(auto projected = project_term(view, term)) {
-            result.push_back(*projected);
-          }
+          if(owner && owner != predicate) { continue; }
+          if(auto projected = project_term(view, term)) { result.push_back(*projected); }
         }
         return result;
       }
@@ -86,20 +74,14 @@ namespace tapis::HornICE::qdt {
       void add_properties(const Predicate *predicate, const LearningView &view, QuantifierManager &quantifiers,
                           AttributeManager &manager, std::set<const Attribute *> &attributes) const {
         auto properties = _properties.find(predicate);
-        if(properties == _properties.end()) {
-          return;
-        }
+        if(properties == _properties.end()) { return; }
         auto &context = quantifiers.context();
         termface::solvers::z3::Solver solver(context);
         for(const auto &property: properties->second) {
           for(const auto *first: quantifiers.quantifiers(predicate)) {
-            if(first->array != property.array1) {
-              continue;
-            }
+            if(first->array != property.array1) { continue; }
             for(const auto *second: quantifiers.quantifiers(predicate)) {
-              if(second->array != property.array2) {
-                continue;
-              }
+              if(second->array != property.array2) { continue; }
               auto relation = context.And(context.eq(first->quantifier, property.index1),
                                           context.eq(second->quantifier, property.index2));
               tf::Expr constraint;
@@ -133,9 +115,7 @@ namespace tapis::HornICE::qdt {
         for(std::size_t i = 0; i < arguments.size(); ++i) {
           if(arguments[i]->is_constant()) {
             binding.emplace(arguments[i], predicate.parameters()[i]);
-            if(predicate.parameter_buckets()[i] == data_bucket) {
-              _data_variables.insert(arguments[i]);
-            }
+            if(predicate.parameter_buckets()[i] == data_bucket) { _data_variables.insert(arguments[i]); }
           }
         }
       }
@@ -148,25 +128,15 @@ namespace tapis::HornICE::qdt {
           return false;
         }
         auto left = sum->arguments()[0], right = sum->arguments()[1];
-        if(left->is_literal()) {
-          std::swap(left, right);
-        }
-        if(!left->is_constant() || !right->is_literal()) {
-          return false;
-        }
-        if(left == target) {
-          return true;
-        }
+        if(left->is_literal()) { std::swap(left, right); }
+        if(!left->is_constant() || !right->is_literal()) { return false; }
+        if(left == target) { return true; }
         for(const auto &[predicate, binding]: _bindings) {
           auto next = binding.find(target);
-          if(next == binding.end()) {
-            continue;
-          }
+          if(next == binding.end()) { continue; }
           for(const auto &[other, previous]: _bindings) {
             auto current = previous.find(left);
-            if(other == predicate && current != previous.end() && current->second == next->second) {
-              return true;
-            }
+            if(other == predicate && current != previous.end() && current->second == next->second) { return true; }
           }
         }
         return false;
@@ -178,36 +148,26 @@ namespace tapis::HornICE::qdt {
 
       tf::Expr _pattern(const tf::Expr &term, TermPattern &pattern) const {
         auto &context = term->context();
-        if(term->is_literal()) {
-          return term;
-        }
-        if(!term->sort()->is_int()) {
-          return nullptr;
-        }
+        if(term->is_literal()) { return term; }
+        if(!term->sort()->is_int()) { return nullptr; }
         if(term->is_constant()) {
           // A bound loop index is a placeholder too. Substituting zero here
           // would turn comparisons involving the index into constant tests.
           return pattern.parameter(context, _data_variables.count(term));
         }
         auto operation = std::dynamic_pointer_cast<tf::OpAppExpr>(term);
-        if(!operation) {
-          return nullptr;
-        }
+        if(!operation) { return nullptr; }
         if(operation->$operator() == context.Array.operators.select.get() ||
            operation->$operator() == context.SizedArray.operators.select.get()) {
           return pattern.parameter(context, true);
         }
         // Length equations inserted by the frontend are structural facts.
         // The size is already available as an index dimension in the view.
-        if(operation->$operator() == context.SizedArray.operators.size.get()) {
-          return nullptr;
-        }
+        if(operation->$operator() == context.SizedArray.operators.size.get()) { return nullptr; }
         Terms arguments;
         for(const auto &argument: operation->arguments()) {
           auto translated = _pattern(argument, pattern);
-          if(!translated) {
-            return nullptr;
-          }
+          if(!translated) { return nullptr; }
           arguments.push_back(translated);
         }
         return context.apply(*operation->$operator(), std::move(arguments));
@@ -219,33 +179,23 @@ namespace tapis::HornICE::qdt {
         TermPattern pattern;
         if(operation.$operator() == context.Array.operators.store.get() ||
            operation.$operator() == context.SizedArray.operators.store.get()) {
-          if(!args[2]->sort()->is_int()) {
-            return;
-          }
+          if(!args[2]->sort()->is_int()) { return; }
           auto data = pattern.parameter(context, true);
-          if(auto value = _pattern(args[2], pattern)) {
-            pattern.formula = context.eq(data, value);
-          }
+          if(auto value = _pattern(args[2], pattern)) { pattern.formula = context.eq(data, value); }
         } else if(is_comparison(operation.$operator()->name()) && args.front()->sort()->is_int()) {
           Terms arguments;
           for(const auto &argument: args) {
             auto translated = _pattern(argument, pattern);
-            if(!translated) {
-              return;
-            }
+            if(!translated) { return; }
             arguments.push_back(translated);
           }
           pattern.formula = context.apply(*operation.$operator(), std::move(arguments));
         }
-        if(pattern.formula) {
-          patterns.push_back(std::move(pattern));
-        }
+        if(pattern.formula) { patterns.push_back(std::move(pattern)); }
       }
 
       void _add_index(const tf::Expr &index) {
-        if(index->is_constant() || !index->sort()->is_int()) {
-          return;
-        }
+        if(index->is_constant() || !index->sort()->is_int()) { return; }
         auto &context = index->context();
         if(context.free_variables(index).empty()) {
           _indices.emplace_back(nullptr, index);
@@ -253,24 +203,18 @@ namespace tapis::HornICE::qdt {
         }
         for(const auto &[predicate, binding]: _bindings) {
           auto term = context.substitute_free_constants(index, binding);
-          if(term != index) {
-            _indices.emplace_back(predicate, term);
-          }
+          if(term != index) { _indices.emplace_back(predicate, term); }
         }
       }
 
       void _add_property(const tf::OpAppExpr &first, const tf::OpAppExpr &second) {
         const auto &a = first.arguments(), &b = second.arguments();
-        if(_is_bound(a[1]) && _is_bound(b[1])) {
-          return;
-        }
+        if(_is_bound(a[1]) && _is_bound(b[1])) { return; }
         auto &context = first.context();
         for(const auto &[predicate, binding]: _bindings) {
-          if(!binding.count(a[0]) || !binding.count(b[0])) {
-            continue;
-          }
+          if(!binding.count(a[0]) || !binding.count(b[0])) { continue; }
           _properties[predicate].push_back({_bound, binding.at(a[0]), context.substitute_free_constants(a[1], binding),
-                                           binding.at(b[0]), context.substitute_free_constants(b[1], binding)});
+                                            binding.at(b[0]), context.substitute_free_constants(b[1], binding)});
         }
       }
 
@@ -300,9 +244,7 @@ namespace tapis::HornICE::qdt {
           return;
         }
         auto operation = std::dynamic_pointer_cast<tf::OpAppExpr>(term);
-        if(!operation) {
-          return;
-        }
+        if(!operation) { return; }
         const auto &args = operation->arguments();
         const auto &name = operation->$operator()->name();
         if(name == "=" && args.size() == 2 && (_is_increment(args[0], args[1]) || _is_increment(args[1], args[0]))) {
@@ -310,13 +252,9 @@ namespace tapis::HornICE::qdt {
         }
 
         auto start = _accesses.size();
-        for(const auto &argument: args) {
-          _visit(argument);
-        }
+        for(const auto &argument: args) { _visit(argument); }
         bool read = name == "select" || name == "SizedArray.select";
-        if(read || name == "store" || name == "SizedArray.store") {
-          _add_index(args[1]);
-        }
+        if(read || name == "store" || name == "SizedArray.store") { _add_index(args[1]); }
         if(!_bound.empty() && get_options().ice.learner.attr_from_spec) {
           if(read) {
             _accesses.push_back(operation);
@@ -325,9 +263,7 @@ namespace tapis::HornICE::qdt {
             _accesses.resize(start);
           }
         }
-        if(get_options().ice.learner.attr_from_program) {
-          _add_pattern(*operation);
-        }
+        if(get_options().ice.learner.attr_from_program) { _add_pattern(*operation); }
       }
 
       std::vector<std::pair<const Predicate *, Substitutions>> _bindings;
@@ -344,24 +280,16 @@ namespace tapis::HornICE::qdt {
     public:
       PatternEnumerator(TermPattern pattern, const Predicate *predicate, const EnumerationTerms &terms,
                         AttributeManager &attribute_manager, tf::Context &context)
-          : Enumerator(predicate, {}, attribute_manager, context),
-            _pattern(std::move(pattern)),
-            _indices(terms.indices()),
-            _data(terms.data()) {}
+          : Enumerator(predicate, {}, attribute_manager, context), _pattern(std::move(pattern)),
+            _indices(terms.indices()), _data(terms.data()) {}
 
       //*- properties
 
-      bool has_terminated() const override {
-        return _has_terminated;
-      }
+      bool has_terminated() const override { return _has_terminated; }
 
-      bool is_finite() const override {
-        return true;
-      }
+      bool is_finite() const override { return true; }
 
-      bool is_incremental() const override {
-        return false;
-      }
+      bool is_incremental() const override { return false; }
 
       //*- methods
 
@@ -393,7 +321,7 @@ namespace tapis::HornICE::qdt {
       bool _has_terminated = false;
     };
 
-  }
+  } // namespace
 
   //*-- NewAttributeSynthesizer
   NewAttributeSynthesizer::~NewAttributeSynthesizer() = default;
@@ -417,7 +345,7 @@ namespace tapis::HornICE::qdt {
           continue;
         }
         _index_enumerators[predicate].emplace_back(
-            new PatternEnumerator(pattern, predicate, terms, attribute_manager(), context()));
+                new PatternEnumerator(pattern, predicate, terms, attribute_manager(), context()));
       }
     }
     generate_attributes();
@@ -451,4 +379,4 @@ namespace tapis::HornICE::qdt {
     return active;
   }
 
-}
+} // namespace tapis::HornICE::qdt

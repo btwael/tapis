@@ -22,16 +22,10 @@ namespace tapis {
       auto &context = clause.guard->context();
       for(auto &term: terms) {
         auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(term);
-        if(!app || app->$operator() != context.Bool.operators.eq.get() || app->arguments().size() != 2) {
-          continue;
-        }
+        if(!app || app->$operator() != context.Bool.operators.eq.get() || app->arguments().size() != 2) { continue; }
         auto variable = app->arguments()[0], value = app->arguments()[1];
-        if(!variable->sort()->is_sized_array()) {
-          continue;
-        }
-        if(!variable->is_constant()) {
-          std::swap(variable, value);
-        }
+        if(!variable->sort()->is_sized_array()) { continue; }
+        if(!variable->is_constant()) { std::swap(variable, value); }
         if(std::find(clause.variables.begin(), clause.variables.end(), variable) == clause.variables.end()) {
           continue;
         }
@@ -40,24 +34,19 @@ namespace tapis {
           continue;
         }
         // Check after each substitution so indirect cycles remain equations.
-        if(symbols::free_variables(value).contains(variable)) {
-          continue;
-        }
+        if(symbols::free_variables(value).contains(variable)) { continue; }
         term = context.Bool.True();
-        for(auto &other: terms) {
-          other = context.substitute_free_constants(other, {{variable, value}});
-        }
+        for(auto &other: terms) { other = context.substitute_free_constants(other, {{variable, value}}); }
       }
     }
 
-  }
+  } // namespace
 
   //*-- violation()
   tf::Expr violation(const CHCClause &clause, const tf::Expr &lhs, const tf::Expr &rhs) {
     auto &context = clause.guard->context();
-    if(std::none_of(clause.variables.begin(), clause.variables.end(), [](const auto &variable) {
-      return variable->sort()->is_sized_array();
-    })) {
+    if(std::none_of(clause.variables.begin(), clause.variables.end(),
+                    [](const auto &variable) { return variable->sort()->is_sized_array(); })) {
       return context.Not(context.implies(lhs, rhs));
     }
     std::vector<tf::Expr> terms;
@@ -76,7 +65,8 @@ namespace tapis {
   }
 
   //*-- validate_solution()
-  Validation validate_solution(const Problem &problem, const Solution &solution, unsigned timeout_ms, bool queries_only) {
+  Validation validate_solution(const Problem &problem, const Solution &solution, unsigned timeout_ms,
+                               bool queries_only) {
     // A clause-local constant must never escape into a learned interpretation.
     if(solution.size() != problem.predicates().size()) return Validation::invalid;
     for(const auto &predicate: problem.predicates()) {
@@ -105,4 +95,4 @@ namespace tapis {
     return Validation::valid;
   }
 
-}
+} // namespace tapis

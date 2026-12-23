@@ -34,4 +34,4 @@ namespace tapis::HornICE::qdt {
     void reset_diagrams();
   };
 
-}
+} // namespace tapis::HornICE::qdt

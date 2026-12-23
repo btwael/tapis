@@ -22,8 +22,7 @@ namespace tapis::analysis {
     // equalities from one clause from becoming assumptions in another clause.
     class Partition {
     public:
-      explicit Partition(std::size_t size = 0)
-          : _parents(size), _ranks(size, 0) {
+      explicit Partition(std::size_t size = 0) : _parents(size), _ranks(size, 0) {
         std::iota(_parents.begin(), _parents.end(), 0);
       }
 
@@ -116,7 +115,7 @@ namespace tapis::analysis {
       return false;
     }
 
-  }
+  } // namespace
 
   //*-- stable_parameters()
   StableParameters stable_parameters(const Problem &problem) {
@@ -127,9 +126,7 @@ namespace tapis::analysis {
       indices.emplace(predicates[p].symbol(), p);
       offsets.push_back(offsets.back() + predicates[p].parameters().size());
     }
-    auto index = [&](const tf::Expr &atom) {
-      return indices.at(problem.predicate_of(atom).symbol());
-    };
+    auto index = [&](const tf::Expr &atom) { return indices.at(problem.predicate_of(atom).symbol()); };
 
     // First connect equal argument positions across transitions. These connections
     // propose a common parameter, including permutations between signatures. They
@@ -280,4 +277,4 @@ namespace tapis::analysis {
     return groups;
   }
 
-}
+} // namespace tapis::analysis

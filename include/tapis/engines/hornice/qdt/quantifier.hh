@@ -27,13 +27,9 @@ namespace tapis::HornICE::qdt {
 
     //*- properties
 
-    inline const Problem &problem() const {
-      return _problem;
-    }
+    inline const Problem &problem() const { return _problem; }
 
-    inline termface::core::Context &context() const {
-      return _problem.context();
-    }
+    inline termface::core::Context &context() const { return _problem.context(); }
 
     inline const std::vector<QuantifierInfo *> &quantifiers(const Predicate *predicate) const {
       return _quantifiers.at(predicate);
@@ -62,4 +58,4 @@ namespace tapis::HornICE::qdt {
     void add_indices(unsigned long count, bool inject);
   };
 
-}
+} // namespace tapis::HornICE::qdt

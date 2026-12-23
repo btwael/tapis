@@ -31,7 +31,7 @@ namespace tapis::fe::c {
       return referenced_variable(target);
     }
 
-  }
+  } // namespace
 
   std::set<const clang::VarDecl *> modified_variables(const std::vector<clang::FunctionDecl *> &functions) {
     std::vector<const clang::VarDecl *> pending;
@@ -69,4 +69,4 @@ namespace tapis::fe::c {
     return modified;
   }
 
-}
+} // namespace tapis::fe::c

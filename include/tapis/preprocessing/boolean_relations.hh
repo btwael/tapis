@@ -17,9 +17,7 @@ namespace tapis::preprocessing {
 
     Problem transform(const Problem &problem) override;
 
-    Solution lift(Solution solution) const override {
-      return solution;
-    }
+    Solution lift(Solution solution) const override { return solution; }
   };
 
-}
+} // namespace tapis::preprocessing

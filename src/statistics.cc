@@ -9,8 +9,6 @@ namespace tapis {
   Statistics _statistics;
 
   //*-- get_statistics()
-  Statistics &get_statistics() {
-    return _statistics;
-  }
+  Statistics &get_statistics() { return _statistics; }
 
-}
+} // namespace tapis

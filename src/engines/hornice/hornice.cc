@@ -11,8 +11,7 @@ namespace tapis::HornICE {
 
   //*-- HornICE
   HornICE::HornICE(const Problem &problem, Learner &learner)
-      : _teacher(problem, learner.datapoint_manager()),
-        _learner(learner) {}
+      : _teacher(problem, learner.datapoint_manager()), _learner(learner) {}
 
   VerificationResult HornICE::verify() try {
     DatapointConstraints counterexamples;
@@ -38,4 +37,4 @@ namespace tapis::HornICE {
     return Unknown{};
   }
 
-}
+} // namespace tapis::HornICE

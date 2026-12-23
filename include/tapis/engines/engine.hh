@@ -23,9 +23,7 @@ namespace tapis {
 
     //*- properties
 
-    inline const Problem &problem() const {
-      return _problem;
-    }
+    inline const Problem &problem() const { return _problem; }
 
     //*- methods
 
@@ -35,4 +33,4 @@ namespace tapis {
     const Problem &_problem;
   };
 
-}
+} // namespace tapis

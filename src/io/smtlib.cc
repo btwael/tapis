@@ -23,9 +23,7 @@ namespace tapis {
     /// Retain the frontend's quoted SSA names and print SMT-LIB integer literals.
     class SMTLIBPrinter: public tf::Printer {
     public:
-      SMTLIBPrinter(const Problem &problem, ArrayLowering &lowering, std::ostream &out)
-          : tf::Printer(out),
-            _out(out) {
+      SMTLIBPrinter(const Problem &problem, ArrayLowering &lowering, std::ostream &out) : tf::Printer(out), _out(out) {
         for(const auto &predicate: problem.predicates()) {
           _predicates.insert(lowering.lower(predicate.symbol()).get());
         }
@@ -42,10 +40,9 @@ namespace tapis {
         if(name.find_first_of("|\\") != std::string::npos) {
           throw std::invalid_argument("Invalid SMT-LIB identifier " + name);
         }
-        static const std::unordered_set<std::string> reserved = {
-            "!", "_", "as", "let", "exists", "forall", "match", "par", "BINARY", "DECIMAL", "HEXADECIMAL",
-            "NUMERAL", "STRING"
-        };
+        static const std::unordered_set<std::string> reserved = {"!",           "_",       "as",    "let",    "exists",
+                                                                 "forall",      "match",   "par",   "BINARY", "DECIMAL",
+                                                                 "HEXADECIMAL", "NUMERAL", "STRING"};
         if(name.empty() || reserved.contains(name) || (name.front() >= '0' && name.front() <= '9') ||
            name.find_first_not_of(simple) != std::string::npos ||
            (!_predicates.contains(&constant) && name.find('@') != std::string::npos)) {
@@ -99,18 +96,14 @@ namespace tapis {
       std::unordered_set<const tf::ExprR *> _predicates;
     };
 
-  }
+  } // namespace
 
   //*-- write_smtlib()
   void write_smtlib(const Problem &problem, std::ostream &out) {
     ArrayLowering lowering(problem.context());
     for(const auto &assertion: problem.assertions()) {
-      if(!assertion.chc()) {
-        throw std::invalid_argument("HORN export requires a CHC for each assertion");
-      }
-      for(const auto &variable: assertion.chc()->variables) {
-        lowering.reserve(variable);
-      }
+      if(!assertion.chc()) { throw std::invalid_argument("HORN export requires a CHC for each assertion"); }
+      for(const auto &variable: assertion.chc()->variables) { lowering.reserve(variable); }
     }
     SMTLIBPrinter printer(problem, lowering, out);
     out << "(set-logic HORN)\n";
@@ -148,38 +141,38 @@ namespace tapis {
       out << "Theories:";
       for(auto theory: info->theories) {
         switch(theory) {
-          case Theory::boolean: out << " Bool"; break;
-          case Theory::integer: out << " Int"; break;
-          case Theory::array: out << " Array"; break;
+          case Theory::boolean:
+            out << " Bool";
+            break;
+          case Theory::integer:
+            out << " Int";
+            break;
+          case Theory::array:
+            out << " Array";
+            break;
         }
       }
       out << '\n';
     }
 
     std::vector<const Predicate *> predicates;
-    for(const auto &predicate: problem.predicates()) {
-      predicates.push_back(&predicate);
-    }
+    for(const auto &predicate: problem.predicates()) { predicates.push_back(&predicate); }
     std::sort(predicates.begin(), predicates.end(), [](auto a, auto b) { return a->name() < b->name(); });
     for(auto predicate: predicates) {
       out << predicate->name() << '(';
       const auto &parameters = predicate->parameters();
       for(std::size_t i = 0; i < parameters.size(); ++i) {
-        if(i > 0) {
-          out << ", ";
-        }
+        if(i > 0) { out << ", "; }
         const auto &info = predicate->parameter_info(i);
-        if(!info.name.empty()) {
-          out << info.name << ": ";
-        }
+        if(!info.name.empty()) { out << info.name << ": "; }
         out << problem.context().to_string(parameters[i]->sort());
         if(parameters[i]->sort()->is_int()) {
-          out << " [bucket=" << predicate->parameter_buckets()[i] << ", source-data="
-              << (info.is_data ? "yes" : "no") << ']';
+          out << " [bucket=" << predicate->parameter_buckets()[i] << ", source-data=" << (info.is_data ? "yes" : "no")
+              << ']';
         }
       }
       out << ")\n";
     }
   }
 
-}
+} // namespace tapis

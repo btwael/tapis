@@ -13,16 +13,13 @@
 namespace tapis {
 
   //*-- HornICEQDT
-  HornICEQDT::HornICEQDT(const Problem &problem)
-      : Engine(problem) {}
+  HornICEQDT::HornICEQDT(const Problem &problem) : Engine(problem) {}
 
   HornICEQDT::~HornICEQDT() = default;
 
   VerificationResult HornICEQDT::solve() {
     std::set<const Predicate *> predicates;
-    for(const auto &predicate: problem().predicates()) {
-      predicates.insert(&predicate);
-    }
+    for(const auto &predicate: problem().predicates()) { predicates.insert(&predicate); }
     HornICE::qdt::QuantifierManager quantifier_manager(problem(), get_options().ice.qdt.quantifier_numbers);
 
     HornICE::qdt::GeneralQDT::Classifier classifier(predicates, quantifier_manager);
@@ -32,4 +29,4 @@ namespace tapis {
     return hice.verify();
   }
 
-}
+} // namespace tapis

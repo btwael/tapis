@@ -21,15 +21,12 @@ namespace tapis::analysis {
     //*-- BucketInference
     class BucketInference {
     public:
-      explicit BucketInference(Problem &problem)
-          : _problem(problem) {}
+      explicit BucketInference(Problem &problem) : _problem(problem) {}
 
       //*- methods
 
       void run() {
-        for(const auto &assertion: _problem.assertions()) {
-          _visit(assertion.formula());
-        }
+        for(const auto &assertion: _problem.assertions()) { _visit(assertion.formula()); }
         _propagate();
         for(const auto &predicate: _problem.predicates()) {
           std::vector<BucketId> buckets;
@@ -46,32 +43,30 @@ namespace tapis::analysis {
 
       static BucketId _bucket(unsigned evidence, std::size_t position) {
         switch(evidence) {
-          case index: return index_bucket;
-          case data: return data_bucket;
-          case index | data: return mixed_bucket(position);
-          default: return ordinary_bucket;
+          case index:
+            return index_bucket;
+          case data:
+            return data_bucket;
+          case index | data:
+            return mixed_bucket(position);
+          default:
+            return ordinary_bucket;
         }
       }
 
       void _mark(const tf::Expr &expression, unsigned evidence) {
-        if(!expression->is_literal()) {
-          _evidence[expression] |= evidence;
-        }
+        if(!expression->is_literal()) { _evidence[expression] |= evidence; }
       }
 
       void _connect(const tf::Expr &left, const tf::Expr &right) {
         // A shared literal such as zero must never link unrelated parameters.
-        if(left->is_literal() || right->is_literal()) {
-          return;
-        }
+        if(left->is_literal() || right->is_literal()) { return; }
         _neighbors[left].push_back(right);
         _neighbors[right].push_back(left);
       }
 
       void _visit(const tf::Expr &expression) {
-        if(!_visited.insert(expression).second) {
-          return;
-        }
+        if(!_visited.insert(expression).second) { return; }
         if(auto quantified = std::dynamic_pointer_cast<tf::QuantifiedExpr>(expression)) {
           // Separate scopes even when two binders reuse the same constant object.
           auto &context = expression->context();
@@ -82,19 +77,13 @@ namespace tapis::analysis {
           _visit(context.substitute_free_constants(quantified->formula(), std::move(substitutions)));
         } else if(auto operation = std::dynamic_pointer_cast<tf::OpAppExpr>(expression)) {
           _visit_operation(operation);
-          for(const auto &argument: operation->arguments()) {
-            _visit(argument);
-          }
+          for(const auto &argument: operation->arguments()) { _visit(argument); }
         } else if(auto application = std::dynamic_pointer_cast<tf::UFAppExpr>(expression)) {
           const auto &arguments = application->arguments();
           if(auto predicate = _problem.find_predicate(application->uf())) {
-            for(std::size_t i = 0; i < arguments.size(); ++i) {
-              _connect(predicate->parameters().at(i), arguments[i]);
-            }
+            for(std::size_t i = 0; i < arguments.size(); ++i) { _connect(predicate->parameters().at(i), arguments[i]); }
           }
-          for(const auto &argument: arguments) {
-            _visit(argument);
-          }
+          for(const auto &argument: arguments) { _visit(argument); }
         }
       }
 
@@ -110,39 +99,27 @@ namespace tapis::analysis {
         } else if(name == "SizedArray.size") {
           _mark(operation, index);
         } else if((name == "+" || name == "-") && operation->sort()->is_int()) {
-          for(const auto &argument: arguments) {
-            _connect(operation, argument);
-          }
+          for(const auto &argument: arguments) { _connect(operation, argument); }
         } else if((name == "*" || name == "div" || name == "mod") && operation->sort()->is_int()) {
           // Only propagate through scaling when one operand is nonliteral.
           tf::Expr operand;
           for(const auto &argument: arguments) {
-            if(argument->is_literal()) {
-              continue;
-            }
-            if(operand) {
-              return;
-            }
+            if(argument->is_literal()) { continue; }
+            if(operand) { return; }
             operand = argument;
           }
-          if(operand) {
-            _connect(operation, operand);
-          }
+          if(operand) { _connect(operation, operand); }
         } else if(name == "=" || name == "<" || name == "<=" || name == ">" || name == ">=") {
           const auto &first = arguments.front();
           if(!first->sort()->is_array() && !first->sort()->is_sized_array()) {
-            for(std::size_t i = 1; i < arguments.size(); ++i) {
-              _connect(first, arguments[i]);
-            }
+            for(std::size_t i = 1; i < arguments.size(); ++i) { _connect(first, arguments[i]); }
           }
         }
       }
 
       void _propagate() {
         std::deque<tf::Expr> pending;
-        for(const auto &[expression, evidence]: _evidence) {
-          pending.push_back(expression);
-        }
+        for(const auto &[expression, evidence]: _evidence) { pending.push_back(expression); }
         // Each role can reach a given expression at most once.
         while(!pending.empty()) {
           auto current = pending.front();
@@ -164,11 +141,9 @@ namespace tapis::analysis {
       std::unordered_map<tf::Expr, std::vector<tf::Expr>> _neighbors;
     };
 
-  }
+  } // namespace
 
   //*-- BucketAnalysis
-  void BucketAnalysis::run(Problem &problem) const {
-    BucketInference(problem).run();
-  }
+  void BucketAnalysis::run(Problem &problem) const { BucketInference(problem).run(); }
 
-}
+} // namespace tapis::analysis

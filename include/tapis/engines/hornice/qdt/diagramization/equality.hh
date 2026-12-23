@@ -28,4 +28,4 @@ namespace tapis::HornICE::qdt {
     std::map<const Predicate *, LearningView::Aliases> _aliases;
   };
 
-}
+} // namespace tapis::HornICE::qdt

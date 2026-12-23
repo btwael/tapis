@@ -56,4 +56,4 @@ namespace tapis::fe::c {
     return Problem(context, problem.predicates(), std::move(assertions), problem.argument_signedness());
   }
 
-}
+} // namespace tapis::fe::c

@@ -22,9 +22,7 @@ namespace tapis::fe::c {
 
     //*- properties
 
-    std::size_t depth() const {
-      return _scopes.size();
-    }
+    std::size_t depth() const { return _scopes.size(); }
 
     std::vector<Variable *> variables() const;
 
@@ -61,4 +59,4 @@ namespace tapis::fe::c {
     std::unordered_map<const clang::VarDecl *, Variable *> _declarations;
   };
 
-}
+} // namespace tapis::fe::c

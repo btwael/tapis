@@ -56,4 +56,4 @@ namespace tapis::analysis::absint {
     std::shared_ptr<const Identity> _identity = std::make_shared<Identity>();
   };
 
-}
+} // namespace tapis::analysis::absint

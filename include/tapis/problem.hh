@@ -25,12 +25,7 @@ namespace tapis {
   };
 
   //*-- PredicateKind
-  enum class PredicateKind {
-    ordinary,
-    invariant,
-    precondition,
-    summary
-  };
+  enum class PredicateKind { ordinary, invariant, precondition, summary };
 
   //*-- View
   /// Learning dimensions may change without changing the predicate signature.
@@ -44,36 +39,22 @@ namespace tapis {
 
     //*- properties
 
-    inline const termface::core::Expr &symbol() const {
-      return _symbol;
-    }
+    inline const termface::core::Expr &symbol() const { return _symbol; }
 
     const std::string &name() const;
 
-    inline PredicateKind kind() const {
-      return _kind;
-    }
+    inline PredicateKind kind() const { return _kind; }
 
-    inline const std::vector<termface::core::Expr> &parameters() const {
-      return _parameters;
-    }
+    inline const std::vector<termface::core::Expr> &parameters() const { return _parameters; }
 
-    inline const ParameterInfo &parameter_info(std::size_t position) const {
-      return _info.at(position);
-    }
+    inline const ParameterInfo &parameter_info(std::size_t position) const { return _info.at(position); }
 
     /// Canonical size term for a SizedArray, empty for other sorts.
-    inline const termface::core::Expr &length(std::size_t position) const {
-      return _lengths.at(position);
-    }
+    inline const termface::core::Expr &length(std::size_t position) const { return _lengths.at(position); }
 
-    inline const std::vector<BucketId> &parameter_buckets() const {
-      return _parameter_buckets;
-    }
+    inline const std::vector<BucketId> &parameter_buckets() const { return _parameter_buckets; }
 
-    inline const View &view() const {
-      return _view;
-    }
+    inline const View &view() const { return _view; }
 
     //*- methods
 
@@ -111,13 +92,9 @@ namespace tapis {
 
     bool is_query() const;
 
-    inline bool is_fact() const {
-      return body.empty() && !is_query();
-    }
+    inline bool is_fact() const { return body.empty() && !is_query(); }
 
-    inline bool is_linear() const {
-      return body.size() <= 1;
-    }
+    inline bool is_linear() const { return body.size() <= 1; }
 
     //*- methods
 
@@ -134,13 +111,9 @@ namespace tapis {
 
     //*- properties
 
-    inline const termface::core::Expr &formula() const {
-      return _formula;
-    }
+    inline const termface::core::Expr &formula() const { return _formula; }
 
-    inline const std::optional<CHCClause> &chc() const {
-      return _chc;
-    }
+    inline const std::optional<CHCClause> &chc() const { return _chc; }
 
   private:
     termface::core::Expr _formula;
@@ -148,11 +121,7 @@ namespace tapis {
   };
 
   //*-- Theory
-  enum class Theory {
-    boolean,
-    integer,
-    array
-  };
+  enum class Theory { boolean, integer, array };
 
   //*-- ProblemInfo
   struct ProblemInfo {
@@ -188,30 +157,18 @@ namespace tapis {
 
     //*- properties
 
-    inline termface::core::Context &context() const {
-      return *_context;
-    }
+    inline termface::core::Context &context() const { return *_context; }
 
-    inline const std::vector<Predicate> &predicates() const {
-      return _predicates;
-    }
+    inline const std::vector<Predicate> &predicates() const { return _predicates; }
 
-    inline const std::vector<Assertion> &assertions() const {
-      return _assertions;
-    }
+    inline const std::vector<Assertion> &assertions() const { return _assertions; }
 
     /// Absent until the structural analysis has run on this problem.
-    inline const std::optional<ProblemInfo> &info() const {
-      return _info;
-    }
+    inline const std::optional<ProblemInfo> &info() const { return _info; }
 
-    inline const std::optional<Preanalysis> &preanalysis() const {
-      return _preanalysis;
-    }
+    inline const std::optional<Preanalysis> &preanalysis() const { return _preanalysis; }
 
-    inline const ArgumentSignedness &argument_signedness() const {
-      return _signedness;
-    }
+    inline const ArgumentSignedness &argument_signedness() const { return _signedness; }
 
     /// Look up a declaration by symbol identity, independently of local variable names.
     const Predicate *find_predicate(const termface::core::Expr &symbol) const;
@@ -226,9 +183,7 @@ namespace tapis {
 
     void set_parameter_buckets(const termface::core::Expr &symbol, std::vector<BucketId> buckets);
 
-    inline void set_info(ProblemInfo info) {
-      _info = std::move(info);
-    }
+    inline void set_info(ProblemInfo info) { _info = std::move(info); }
 
   private:
     termface::core::Context *_context;
@@ -243,4 +198,4 @@ namespace tapis {
   /// Instantiate a solution formula on the actual arguments of a predicate occurrence.
   termface::core::Expr instantiate(const Problem &problem, const Solution &solution, const termface::core::Expr &atom);
 
-}
+} // namespace tapis

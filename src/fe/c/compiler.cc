@@ -46,4 +46,4 @@ namespace tapis::fe::c {
     return session.finish();
   }
 
-}
+} // namespace tapis::fe::c

@@ -27,4 +27,4 @@ namespace tapis::HornICE::qdt {
     emit({values.scalars, {}});
   }
 
-}
+} // namespace tapis::HornICE::qdt

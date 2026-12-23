@@ -14,8 +14,8 @@ namespace tapis::preprocessing::signatures {
 
   namespace tf = termface::core;
   using Substitution = std::unordered_map<tf::Expr, tf::Expr>;
-  using symbols::Variables;
   using symbols::free_variables;
+  using symbols::Variables;
 
   inline void remove_unused_variables(CHCClause &clause) {
     Variables used, visited;
@@ -63,9 +63,8 @@ namespace tapis::preprocessing::signatures {
 
   // Capture flags from the original occurrence, even if a substitution later
   // changes an argument or if a shared predicate has a different formal type.
-  inline void record(const Problem &problem, const tf::Expr &before, const tf::Expr &after,
-                     const Predicate &target, const std::vector<std::size_t> &positions,
-                     Problem::ArgumentSignedness &signedness) {
+  inline void record(const Problem &problem, const tf::Expr &before, const tf::Expr &after, const Predicate &target,
+                     const std::vector<std::size_t> &positions, Problem::ArgumentSignedness &signedness) {
     std::vector<bool> flags;
     bool differs = false;
     for(auto i: positions) {
@@ -107,4 +106,4 @@ namespace tapis::preprocessing::signatures {
     return solution;
   }
 
-}
+} // namespace tapis::preprocessing::signatures

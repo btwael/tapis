@@ -65,7 +65,7 @@ namespace tapis::fe::c {
       return match(loop->getBody(), ranges, ast);
     }
 
-  }
+  } // namespace
 
   bool compile_quantified_loop(clang::ForStmt *stmt, PathSet &paths, CompilerSession &session,
                                ExprCompiler &expressions) {
@@ -95,16 +95,12 @@ namespace tapis::fe::c {
       }
 
       auto assertion = expressions.translate(call->getArg(0), body);
-      for(auto it = guards.rbegin(); it != guards.rend(); ++it) {
-        assertion = context.implies(*it, assertion);
-      }
+      for(auto it = guards.rbegin(); it != guards.rend(); ++it) { assertion = context.implies(*it, assertion); }
       auto formula = context.forall(std::move(variables), assertion);
-      if(call->getDirectCallee()->getName() == "assert") {
-        path.assure(formula, Weakness::assertion_violation);
-      }
+      if(call->getDirectCallee()->getName() == "assert") { path.assure(formula, Weakness::assertion_violation); }
       path.assume(formula);
     }
     return true;
   }
 
-}
+} // namespace tapis::fe::c

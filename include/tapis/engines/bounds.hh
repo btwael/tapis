@@ -21,4 +21,4 @@ namespace tapis {
   //*-- get_bounds()
   BoundManager &get_bounds();
 
-}
+} // namespace tapis

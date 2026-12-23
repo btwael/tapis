@@ -36,8 +36,8 @@ namespace tapis::analysis::absint {
     /// Normalize and abstract the guard once, before the fixpoint iteration.
     class Transfer {
     public:
-      Transfer(const Problem &problem, const CHCClause &clause, const Solution &known,
-               const Dimensions &dimensions, const AbstractDomain &domain)
+      Transfer(const Problem &problem, const CHCClause &clause, const Solution &known, const Dimensions &dimensions,
+               const AbstractDomain &domain)
           : _domain(domain) {
         auto &context = problem.context();
 
@@ -179,11 +179,10 @@ namespace tapis::analysis::absint {
       return result;
     }
 
-  }
+  } // namespace
 
   //*-- AbstractInterpreter
-  AbstractInterpreter::AbstractInterpreter(AbsIntDomain domain)
-      : _domain(domain) {}
+  AbstractInterpreter::AbstractInterpreter(AbsIntDomain domain) : _domain(domain) {}
 
   void AbstractInterpreter::run(Problem &problem) const {
     for(const auto &assertion: problem.assertions()) {
@@ -226,4 +225,4 @@ namespace tapis::analysis::absint {
     problem.set_preanalysis(std::move(result));
   }
 
-}
+} // namespace tapis::analysis::absint

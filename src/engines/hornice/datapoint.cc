@@ -18,25 +18,17 @@ namespace tapis::HornICE {
       auto id = _dimensions.try_emplace(dimension, _dimensions.size()).first->second;
       return entries[id];
     };
-    for(const auto &[variable, value]: values.scalars) {
-      entry(variable) = value->to_string();
-    }
+    for(const auto &[variable, value]: values.scalars) { entry(variable) = value->to_string(); }
     for(const auto &[variable, elements]: values.arrays) {
       auto &array = entry(variable);
       array += "[";
-      for(const auto &element: elements) {
-        array += element->to_string() + ",";
-      }
+      for(const auto &element: elements) { array += element->to_string() + ","; }
       array += "]";
     }
     std::string hash = "(" + predicate->name();
-    for(const auto &[id, value]: entries) {
-      hash += ", " + std::to_string(id) + "=" + value;
-    }
+    for(const auto &[id, value]: entries) { hash += ", " + std::to_string(id) + "=" + value; }
     hash += ")";
-    if(auto it = points.find(hash); it != points.end()) {
-      return &it->second;
-    }
+    if(auto it = points.find(hash); it != points.end()) { return &it->second; }
 
     z3::expr symbol(_context, Z3_mk_fresh_const(_context, "!dp", _context.bool_sort()));
     return &points.emplace(hash, Datapoint(predicate, values, hash, symbol)).first->second;
@@ -52,16 +44,13 @@ namespace tapis::HornICE {
   }
 
   const DatapointConstraint *DatapointManager::get_implication(Datapoints antecedents, const Datapoint *consequent) {
-    std::sort(antecedents.begin(), antecedents.end(), [](auto a, auto b) {
-      return a->constant().id() < b->constant().id();
-    });
+    std::sort(antecedents.begin(), antecedents.end(),
+              [](auto a, auto b) { return a->constant().id() < b->constant().id(); });
     antecedents.erase(std::unique(antecedents.begin(), antecedents.end()), antecedents.end());
     auto formula = consequent ? consequent->constant() : _context.bool_val(false);
     if(!antecedents.empty()) {
       z3::expr_vector terms(_context);
-      for(auto point: antecedents) {
-        terms.push_back(point->constant());
-      }
+      for(auto point: antecedents) { terms.push_back(point->constant()); }
       auto body = terms.size() == 1 ? terms[0] : z3::mk_and(terms);
       formula = consequent ? z3::implies(body, formula) : !body;
     }
@@ -79,13 +68,8 @@ namespace tapis::HornICE {
 
   //*-- DatapointSet
   DatapointSet::DatapointSet(DatapointSet *parent)
-      : _solver(parent->_solver),
-        _parent(parent),
-        _consistent(parent->_consistent),
-        _constraints(parent->_constraints),
-        _registered(parent->_registered),
-        _datapoints(parent->_datapoints),
-        _classifications(parent->_classifications),
+      : _solver(parent->_solver), _parent(parent), _consistent(parent->_consistent), _constraints(parent->_constraints),
+        _registered(parent->_registered), _datapoints(parent->_datapoints), _classifications(parent->_classifications),
         _unknown(parent->_unknown) {
     _solver.push();
     parent->_has_trial = true;
@@ -99,9 +83,7 @@ namespace tapis::HornICE {
   }
 
   void DatapointSet::check_active() const {
-    if(_has_trial) {
-      throw std::logic_error("The solver is in use by a working copy");
-    }
+    if(_has_trial) { throw std::logic_error("The solver is in use by a working copy"); }
   }
 
   DatapointSet DatapointSet::working_copy() & {
@@ -111,9 +93,7 @@ namespace tapis::HornICE {
 
   void DatapointSet::clear() {
     check_active();
-    if(_parent) {
-      throw std::logic_error("Cannot reset a borrowed solver");
-    }
+    if(_parent) { throw std::logic_error("Cannot reset a borrowed solver"); }
     _solver.reset();
     _constraints.clear();
     _registered.clear();
@@ -129,22 +109,16 @@ namespace tapis::HornICE {
   }
 
   bool DatapointSet::decided(z3::check_result result) const {
-    if(result == z3::unknown) {
-      throw SolverUnknown(_solver.reason_unknown());
-    }
+    if(result == z3::unknown) { throw SolverUnknown(_solver.reason_unknown()); }
     return result == z3::sat;
   }
 
   bool DatapointSet::add_constraints(const DatapointConstraints &constraints) {
     check_active();
-    if(!_consistent) {
-      return false;
-    }
+    if(!_consistent) { return false; }
     auto previous = _constraints.size();
     for(auto constraint: constraints) {
-      if(!_registered.insert(constraint).second) {
-        continue;
-      }
+      if(!_registered.insert(constraint).second) { continue; }
       _constraints.push_back(constraint);
       for(auto point: constraint->datapoints()) {
         if(_classifications.emplace(point, Classification::unknown).second) {
@@ -159,27 +133,17 @@ namespace tapis::HornICE {
 
   bool DatapointSet::add_equalities(const std::vector<std::pair<const Datapoint *, const Datapoint *>> &pairs) {
     check_active();
-    if(!_consistent || pairs.empty()) {
-      return _consistent;
-    }
-    for(auto [left, right]: pairs) {
-      _solver.add(left->constant() == right->constant());
-    }
+    if(!_consistent || pairs.empty()) { return _consistent; }
+    for(auto [left, right]: pairs) { _solver.add(left->constant() == right->constant()); }
     return refresh();
   }
 
   z3::expr_vector DatapointSet::assumptions(const Datapoints &points, Classification label) const {
-    if(label == Classification::unknown) {
-      throw std::invalid_argument("A decision requires a definite label");
-    }
+    if(label == Classification::unknown) { throw std::invalid_argument("A decision requires a definite label"); }
     z3::expr_vector literals(_solver.ctx());
     for(auto point: points) {
-      if(!_classifications.count(point)) {
-        throw std::invalid_argument("Unregistered datapoint");
-      }
-      if(classification(point) == label) {
-        continue;
-      }
+      if(!_classifications.count(point)) { throw std::invalid_argument("Unregistered datapoint"); }
+      if(classification(point) == label) { continue; }
       literals.push_back(label == Classification::positive ? point->constant() : !point->constant());
     }
     return literals;
@@ -187,26 +151,18 @@ namespace tapis::HornICE {
 
   bool DatapointSet::sat(const Datapoints &points, Classification label) {
     check_active();
-    if(!_consistent) {
-      return false;
-    }
+    if(!_consistent) { return false; }
     auto literals = assumptions(points, label);
     return literals.empty() || decided(_solver.check(literals));
   }
 
   std::optional<ForceResult> DatapointSet::force(const Datapoints &points, Classification label) {
     check_active();
-    if(!_consistent) {
-      return std::nullopt;
-    }
+    if(!_consistent) { return std::nullopt; }
     auto literals = assumptions(points, label);
     ForceResult changes;
-    if(literals.empty()) {
-      return changes;
-    }
-    if(!decided(_solver.check(literals))) {
-      return std::nullopt;
-    }
+    if(literals.empty()) { return changes; }
+    if(!decided(_solver.check(literals))) { return std::nullopt; }
     _solver.add(literals);
     refresh(&changes);
     return changes;
@@ -221,13 +177,9 @@ namespace tapis::HornICE {
     }
     auto &ctx = _solver.ctx();
     z3::expr_vector assumptions(ctx), variables(ctx), consequences(ctx);
-    for(auto [id, point]: _unknown) {
-      variables.push_back(point->constant());
-    }
+    for(auto [id, point]: _unknown) { variables.push_back(point->constant()); }
     _consistent = decided(_solver.consequences(assumptions, variables, consequences));
-    if(!_consistent) {
-      return false;
-    }
+    if(!_consistent) { return false; }
 
     // With no assumptions each consequence has the form true => (+/- p).
     for(const auto &consequence: consequences) {
@@ -237,11 +189,9 @@ namespace tapis::HornICE {
       auto point = _unknown.at(id);
       _classifications.at(point) = negative ? Classification::negative : Classification::positive;
       _unknown.erase(id);
-      if(changes) {
-        (negative ? changes->negative : changes->positive).push_back(point);
-      }
+      if(changes) { (negative ? changes->negative : changes->positive).push_back(point); }
     }
     return true;
   }
 
-}
+} // namespace tapis::HornICE

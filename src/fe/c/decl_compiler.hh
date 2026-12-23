@@ -12,7 +12,7 @@ namespace clang {
   class DeclStmt;
   class FunctionDecl;
   class VarDecl;
-}
+} // namespace clang
 
 namespace tapis::fe::c {
 
@@ -21,8 +21,7 @@ namespace tapis::fe::c {
   //*-- DeclCompiler
   class DeclCompiler {
   public:
-    DeclCompiler(CompilerSession &session, ExprCompiler &expressions,
-                 const std::set<const clang::VarDecl *> &modified);
+    DeclCompiler(CompilerSession &session, ExprCompiler &expressions, const std::set<const clang::VarDecl *> &modified);
 
     //*- methods
 
@@ -44,4 +43,4 @@ namespace tapis::fe::c {
     PathSet compile_array(clang::VarDecl *decl, PathSet paths);
   };
 
-}
+} // namespace tapis::fe::c

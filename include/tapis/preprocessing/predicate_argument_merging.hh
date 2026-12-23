@@ -29,4 +29,4 @@ namespace tapis::preprocessing {
     std::unordered_map<termface::core::Expr, Merge> _merges;
   };
 
-}
+} // namespace tapis::preprocessing

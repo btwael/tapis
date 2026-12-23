@@ -7,9 +7,8 @@
 namespace tapis {
 
   //*-- Engine
-  Engine::Engine(const Problem &problem)
-      : _problem(problem) {}
+  Engine::Engine(const Problem &problem) : _problem(problem) {}
 
   Engine::~Engine() = default;
 
-}
+} // namespace tapis

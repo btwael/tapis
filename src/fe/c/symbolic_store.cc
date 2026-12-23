@@ -9,34 +9,23 @@
 namespace tapis::fe::c {
 
   //*-- SymbolicStore
-  SymbolicStore::SymbolicStore(CompilerSession &session)
-      : _session(&session) {}
+  SymbolicStore::SymbolicStore(CompilerSession &session) : _session(&session) {}
 
-  std::vector<Variable *> SymbolicStore::variables() const {
-    return _variables;
-  }
+  std::vector<Variable *> SymbolicStore::variables() const { return _variables; }
 
-  Variable *SymbolicStore::variable(const clang::VarDecl *decl) const {
-    return _declarations.at(decl);
-  }
+  Variable *SymbolicStore::variable(const clang::VarDecl *decl) const { return _declarations.at(decl); }
 
-  Expr SymbolicStore::value(Variable *variable) const {
-    return _bindings.at(variable).symbol;
-  }
+  Expr SymbolicStore::value(Variable *variable) const { return _bindings.at(variable).symbol; }
 
   Expr SymbolicStore::lookup(const std::string &name) const {
     for(auto it = _variables.rbegin(); it != _variables.rend(); ++it) {
       const auto &binding = _bindings.at(*it);
-      if(binding.declaration ? binding.declaration->getName() == name : (*it)->name == name) {
-        return binding.symbol;
-      }
+      if(binding.declaration ? binding.declaration->getName() == name : (*it)->name == name) { return binding.symbol; }
     }
     return nullptr;
   }
 
-  void SymbolicStore::enter_scope() {
-    _scopes.push_back(_variables.size());
-  }
+  void SymbolicStore::enter_scope() { _scopes.push_back(_variables.size()); }
 
   void SymbolicStore::leave_scope() {
     while(_variables.size() > _scopes.back()) {
@@ -67,4 +56,4 @@ namespace tapis::fe::c {
     }
   }
 
-}
+} // namespace tapis::fe::c

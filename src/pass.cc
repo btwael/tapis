@@ -11,8 +11,7 @@
 namespace tapis {
 
   //*-- ProblemPipeline
-  ProblemPipeline::ProblemPipeline(Problem problem)
-      : _source(std::move(problem)), _problem(_source) {}
+  ProblemPipeline::ProblemPipeline(Problem problem) : _source(std::move(problem)), _problem(_source) {}
 
   void ProblemPipeline::analyze(const AnalysisPass &pass, std::string_view name) {
     auto start = std::chrono::steady_clock::now();
@@ -21,9 +20,7 @@ namespace tapis {
   }
 
   void ProblemPipeline::transform(std::unique_ptr<TransformationPass> pass, std::string_view name) {
-    if(!pass) {
-      throw std::invalid_argument("Expected a problem transformation");
-    }
+    if(!pass) { throw std::invalid_argument("Expected a problem transformation"); }
     auto start = std::chrono::steady_clock::now();
     auto transformed = pass->transform(_problem);
     if(&transformed.context() != &_problem.context()) {
@@ -50,4 +47,4 @@ namespace tapis {
     return solution;
   }
 
-}
+} // namespace tapis

@@ -8,8 +8,7 @@ namespace tapis::HornICE::qdt {
 
   //*-- DecisionTreeLearner
   DecisionTreeLearner::DecisionTreeLearner(Classifier &classifier, z3::context &context)
-      : _classifier(classifier),
-        _sample(context) {}
+      : _classifier(classifier), _sample(context) {}
 
   bool DecisionTreeLearner::add_constraints(const DatapointConstraints &constraints) {
     return _sample.add_constraints(constraints);
@@ -17,9 +16,7 @@ namespace tapis::HornICE::qdt {
 
   std::optional<Hypothesis> DecisionTreeLearner::learn() {
     auto solution = _classifier.classify(_sample);
-    if(!solution) {
-      return std::nullopt;
-    }
+    if(!solution) { return std::nullopt; }
 
     Hypothesis hypothesis;
     for(const auto &[predicate, formula]: *solution) {
@@ -33,4 +30,4 @@ namespace tapis::HornICE::qdt {
     _sample.clear();
   }
 
-}
+} // namespace tapis::HornICE::qdt

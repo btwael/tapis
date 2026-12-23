@@ -41,4 +41,4 @@ namespace tapis::fe::c {
 
   Problem compile_file(termface::core::Context &context, const std::string &filename, const Options &options = {});
 
-}
+} // namespace tapis::fe::c

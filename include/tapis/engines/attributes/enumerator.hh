@@ -14,25 +14,18 @@ namespace tapis::HornICE::qdt {
   //*-- Enumerator
   class Enumerator {
   public:
-    Enumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
-               AttributeManager &attribute_manager,
+    Enumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms, AttributeManager &attribute_manager,
                tf::Context &context);
 
     virtual ~Enumerator();
 
     //*- properties
 
-    inline const std::set<const Attribute *> &attributes() const {
-      return _attributes;
-    }
+    inline const std::set<const Attribute *> &attributes() const { return _attributes; }
 
-    inline AttributeManager &attribute_manager() {
-      return _attribute_manager;
-    }
+    inline AttributeManager &attribute_manager() { return _attribute_manager; }
 
-    inline tf::Context &context() {
-      return _context;
-    }
+    inline tf::Context &context() { return _context; }
 
     virtual bool has_terminated() const = 0;
 
@@ -40,13 +33,9 @@ namespace tapis::HornICE::qdt {
 
     virtual bool is_incremental() const = 0;
 
-    inline const Predicate *predicate() const {
-      return _predicate;
-    }
+    inline const Predicate *predicate() const { return _predicate; }
 
-    inline const std::vector<tf::Expr> &terms() const {
-      return _terms;
-    }
+    inline const std::vector<tf::Expr> &terms() const { return _terms; }
 
     //*- methods
 
@@ -67,8 +56,8 @@ namespace tapis::HornICE::qdt {
   //*-- EmptyEnumerator
   class EmptyEnumerator: public Enumerator {
   public:
-    EmptyEnumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
-                    AttributeManager &attribute_manager, tf::Context &context);
+    EmptyEnumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms, AttributeManager &attribute_manager,
+                    tf::Context &context);
 
     ~EmptyEnumerator() override;
 
@@ -313,8 +302,8 @@ namespace tapis::HornICE::qdt {
   //*-- Kmod0Enumerator
   class Kmod0Enumerator: public Enumerator {
   public:
-    Kmod0Enumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
-                    AttributeManager &attribute_manager, tf::Context &context);
+    Kmod0Enumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms, AttributeManager &attribute_manager,
+                    tf::Context &context);
 
     ~Kmod0Enumerator() override;
 
@@ -335,8 +324,7 @@ namespace tapis::HornICE::qdt {
   };
 
   //*-- create_enumerator
-  Enumerator *create_enumerator(AttributeDomain domain, const Predicate *predicate,
-                                const std::vector<tf::Expr> &terms,
+  Enumerator *create_enumerator(AttributeDomain domain, const Predicate *predicate, const std::vector<tf::Expr> &terms,
                                 AttributeManager &attribute_manager, tf::Context &context);
 
   //*-- EnumerationTerms
@@ -351,13 +339,9 @@ namespace tapis::HornICE::qdt {
 
     //*- properties
 
-    inline const Terms &indices() const {
-      return _indices;
-    }
+    inline const Terms &indices() const { return _indices; }
 
-    inline const Terms &data() const {
-      return _data;
-    }
+    inline const Terms &data() const { return _data; }
 
     //*- methods
 
@@ -369,4 +353,4 @@ namespace tapis::HornICE::qdt {
     std::map<BucketId, Terms> _buckets;
   };
 
-}
+} // namespace tapis::HornICE::qdt

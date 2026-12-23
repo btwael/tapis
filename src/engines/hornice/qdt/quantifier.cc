@@ -13,14 +13,11 @@ namespace tapis::HornICE::qdt {
   namespace tf = termface::core;
 
   //*-- QuantifierManager
-  QuantifierManager::QuantifierManager(const Problem &problem, unsigned long quantifier_per_array)
-      : _problem(problem) {
+  QuantifierManager::QuantifierManager(const Problem &problem, unsigned long quantifier_per_array) : _problem(problem) {
     add_indices(quantifier_per_array, true);
   }
 
-  void QuantifierManager::increase(unsigned long count) {
-    add_indices(count, false);
-  }
+  void QuantifierManager::increase(unsigned long count) { add_indices(count, false); }
 
   void QuantifierManager::add_indices(unsigned long count, bool inject) {
     for(const auto &declaration: _problem.predicates()) {
@@ -31,13 +28,9 @@ namespace tapis::HornICE::qdt {
       for(std::size_t i = 0; i < parameters.size(); ++i) {
         const auto &array = parameters[i];
         const auto &info = predicate->parameter_info(i);
-        if(info.is_shadow && get_options().ice.qdt.abstract_summary_input_arrays) {
-          continue;
-        }
+        if(info.is_shadow && get_options().ice.qdt.abstract_summary_input_arrays) { continue; }
         auto sort = std::dynamic_pointer_cast<tf::SizedArraySort>(array->sort());
-        if(!sort) {
-          continue;
-        }
+        if(!sort) { continue; }
 
         auto access = [&](const tf::Expr &index, const std::string &name) {
           auto accessor = context().constant("!" + info.name + name + "@0", sort->element());
@@ -71,16 +64,11 @@ namespace tapis::HornICE::qdt {
         substitutions.emplace(qi->accessor, context().SizedArray.select(qi->array, qi->quantifier, fallback));
       }
     }
-    if(!substitutions.empty()) {
-      body = context().substitute_free_constants(body, std::move(substitutions));
-    }
-    if(only_substitute || indices.empty()) {
-      return body;
-    }
+    if(!substitutions.empty()) { body = context().substitute_free_constants(body, std::move(substitutions)); }
+    if(only_substitute || indices.empty()) { return body; }
     auto free = context().free_variables(body);
-    if(std::none_of(indices.begin(), indices.end(), [&](auto qi) {
-      return std::find(free.begin(), free.end(), qi->quantifier) != free.end();
-    })) {
+    if(std::none_of(indices.begin(), indices.end(),
+                    [&](auto qi) { return std::find(free.begin(), free.end(), qi->quantifier) != free.end(); })) {
       return body;
     }
 
@@ -93,9 +81,7 @@ namespace tapis::HornICE::qdt {
       const auto &k = qi->quantifier;
       variables.push_back(k);
       auto &last = previous[qi->array];
-      if(last) {
-        guards.push_back(context().le(last, k));
-      }
+      if(last) { guards.push_back(context().le(last, k)); }
       last = k;
       guards.push_back(context().le(zero, k));
       guards.push_back(context().lt(k, qi->length));
@@ -103,4 +89,4 @@ namespace tapis::HornICE::qdt {
     return context().forall(std::move(variables), context().implies(context().And(std::move(guards)), body));
   }
 
-}
+} // namespace tapis::HornICE::qdt

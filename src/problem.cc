@@ -16,12 +16,8 @@ namespace tapis {
 
   //*-- Predicate
   Predicate::Predicate(tf::Expr symbol, std::vector<ParameterInfo> info, PredicateKind kind)
-      : _symbol(std::move(symbol)),
-        _kind(kind),
-        _info(std::move(info)) {
-    if(!_symbol || !_symbol->is_constant()) {
-      throw std::invalid_argument("Expected a predicate symbol");
-    }
+      : _symbol(std::move(symbol)), _kind(kind), _info(std::move(info)) {
+    if(!_symbol || !_symbol->is_constant()) { throw std::invalid_argument("Expected a predicate symbol"); }
 
     auto &context = _symbol->context();
     auto function = std::dynamic_pointer_cast<tf::UFSort>(_symbol->sort());
@@ -38,9 +34,7 @@ namespace tapis {
       throw std::invalid_argument("Expected a Boolean predicate");
     }
 
-    if(_info.empty()) {
-      _info.resize(_parameters.size());
-    }
+    if(_info.empty()) { _info.resize(_parameters.size()); }
     if(_info.size() != _parameters.size()) {
       throw std::invalid_argument("Expected one annotation per predicate parameter");
     }
@@ -57,17 +51,13 @@ namespace tapis {
     }
   }
 
-  const std::string &Predicate::name() const {
-    return std::static_pointer_cast<tf::Constant>(_symbol)->name();
-  }
+  const std::string &Predicate::name() const { return std::static_pointer_cast<tf::Constant>(_symbol)->name(); }
 
   tf::Expr Predicate::apply(std::vector<tf::Expr> arguments) const {
     if(arguments.size() != _parameters.size()) {
       throw std::invalid_argument("Wrong number of arguments for " + name());
     }
-    if(arguments.empty()) {
-      return _symbol;
-    }
+    if(arguments.empty()) { return _symbol; }
     for(const auto &argument: arguments) {
       if(!argument || &argument->context() != &_symbol->context()) {
         throw std::invalid_argument("Invalid argument for " + name());
@@ -94,9 +84,7 @@ namespace tapis {
   }
 
   void Predicate::set_view(View view) {
-    if(view.buckets.empty()) {
-      view.buckets.assign(view.dimensions.size(), ordinary_bucket);
-    }
+    if(view.buckets.empty()) { view.buckets.assign(view.dimensions.size(), ordinary_bucket); }
     if(view.buckets.size() != view.dimensions.size()) {
       throw std::invalid_argument("Expected one bucket per learning dimension");
     }
@@ -123,18 +111,14 @@ namespace tapis {
   }
 
   //*-- CHCClause
-  bool CHCClause::is_query() const {
-    return head->sy_equals(head->context().Bool.False());
-  }
+  bool CHCClause::is_query() const { return head->sy_equals(head->context().Bool.False()); }
 
   tf::Expr CHCClause::formula() const {
     if(!guard || !head || !guard->sort()->is_bool() || !head->sort()->is_bool()) {
       throw std::invalid_argument("Expected a Boolean guard and head");
     }
     auto &context = guard->context();
-    if(&head->context() != &context) {
-      throw std::invalid_argument("Clause head belongs to a different context");
-    }
+    if(&head->context() != &context) { throw std::invalid_argument("Clause head belongs to a different context"); }
     for(const auto &variable: variables) {
       if(!variable || &variable->context() != &context || !variable->is_constant()) {
         throw std::invalid_argument("Invalid clause variable");
@@ -162,23 +146,16 @@ namespace tapis {
   }
 
   //*-- Assertion
-  Assertion::Assertion(tf::Expr formula)
-      : _formula(std::move(formula)) {
-    if(!_formula || !_formula->sort()->is_bool()) {
-      throw std::invalid_argument("Expected a Boolean assertion");
-    }
+  Assertion::Assertion(tf::Expr formula) : _formula(std::move(formula)) {
+    if(!_formula || !_formula->sort()->is_bool()) { throw std::invalid_argument("Expected a Boolean assertion"); }
   }
 
-  Assertion::Assertion(CHCClause clause)
-      : _formula(clause.formula()),
-        _chc(std::move(clause)) {}
+  Assertion::Assertion(CHCClause clause) : _formula(clause.formula()), _chc(std::move(clause)) {}
 
   //*-- Problem
   Problem::Problem(tf::Context &context, std::vector<Predicate> predicates, std::vector<Assertion> assertions,
                    ArgumentSignedness signedness)
-      : _context(&context),
-        _predicates(std::move(predicates)),
-        _assertions(std::move(assertions)),
+      : _context(&context), _predicates(std::move(predicates)), _assertions(std::move(assertions)),
         _signedness(std::move(signedness)) {
     std::unordered_set<std::string> names;
     for(std::size_t i = 0; i < _predicates.size(); ++i) {
@@ -205,12 +182,8 @@ namespace tapis {
             throw std::invalid_argument("Unbound symbol in CHC: " + context.to_string(symbol));
           }
         }
-        for(const auto &atom: clause->body) {
-          predicate_of(atom);
-        }
-        if(!clause->is_query()) {
-          predicate_of(clause->head);
-        }
+        for(const auto &atom: clause->body) { predicate_of(atom); }
+        if(!clause->is_query()) { predicate_of(clause->head); }
       }
     }
   }
@@ -226,9 +199,7 @@ namespace tapis {
 
   bool Problem::is_unsigned_argument(const tf::Expr &atom, std::size_t position) const {
     auto it = _signedness.find(atom);
-    if(it != _signedness.end()) {
-      return it->second.at(position);
-    }
+    if(it != _signedness.end()) { return it->second.at(position); }
     return predicate_of(atom).parameter_info(position).is_unsigned;
   }
 
@@ -263,10 +234,8 @@ namespace tapis {
     const auto &arguments = arguments_of(atom);
     if(arguments.empty() || body->is_literal()) return body;
     std::unordered_map<tf::Expr, tf::Expr> substitution;
-    for(std::size_t i = 0; i < arguments.size(); ++i) {
-      substitution.emplace(predicate.parameters()[i], arguments[i]);
-    }
+    for(std::size_t i = 0; i < arguments.size(); ++i) { substitution.emplace(predicate.parameters()[i], arguments[i]); }
     return problem.context().substitute_free_constants(body, std::move(substitution));
   }
 
-}
+} // namespace tapis

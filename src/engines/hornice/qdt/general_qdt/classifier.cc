@@ -41,8 +41,7 @@ namespace tapis::HornICE::qdt::GeneralQDT {
   };
 
   //*-- Classifier
-  Classifier::Classifier(std::set<const Predicate *> predicates,
-                         QuantifierManager &quantifier_manager)
+  Classifier::Classifier(std::set<const Predicate *> predicates, QuantifierManager &quantifier_manager)
       : qdt::Classifier(std::move(predicates), quantifier_manager) {}
 
   Classifier::~Classifier() = default;
@@ -60,9 +59,7 @@ namespace tapis::HornICE::qdt::GeneralQDT {
     do {
       // Roll back both the attribute equalities and any tree decisions on exit.
       auto working_set = sample.working_copy();
-      if(are_attributes_sufficient(working_set)) {
-        return learn(working_set);
-      }
+      if(are_attributes_sufficient(working_set)) { return learn(working_set); }
     } while(_attr_synthesizer->generate_attributes());
     return std::nullopt;
   }
@@ -75,18 +72,14 @@ namespace tapis::HornICE::qdt::GeneralQDT {
       std::map<std::vector<bool>, const Datapoint *> representatives;
       auto attributes = _attr_synthesizer->attributes(predicate);
       for(auto point: working_set.datapoints()) {
-        if(point->predicate() != predicate) {
-          continue;
-        }
+        if(point->predicate() != predicate) { continue; }
         std::vector<bool> signature;
         signature.reserve(attributes.first.size() + attributes.second.size());
         for(auto attr: rope::add(attributes.first, attributes.second)) {
           signature.push_back(attr->satisfied_by(point));
         }
         auto [it, inserted] = representatives.emplace(std::move(signature), point);
-        if(!inserted) {
-          equalities.emplace_back(it->second, point);
-        }
+        if(!inserted) { equalities.emplace_back(it->second, point); }
       }
     }
     return equalities.empty() || working_set.add_equalities(equalities);
@@ -102,16 +95,12 @@ namespace tapis::HornICE::qdt::GeneralQDT {
       root.attributes.first.assign(attributes.first.begin(), attributes.first.end());
       root.attributes.second.assign(attributes.second.begin(), attributes.second.end());
       // Resolve equal gains in enumeration order, independent of allocation addresses.
-      auto by_order = [](auto a, auto b) {
-        return a->order() < b->order();
-      };
+      auto by_order = [](auto a, auto b) { return a->order() < b->order(); };
       root.attributes.first.sort(by_order);
       root.attributes.second.sort(by_order);
       leaves.push_back(&root);
     }
-    for(auto point: working_set.datapoints()) {
-      roots.at(point->predicate()).points.push_back(point);
-    }
+    for(auto point: working_set.datapoints()) { roots.at(point->predicate()).points.push_back(point); }
 
     while(!leaves.empty()) {
       auto leaf = leaves.front();
@@ -149,14 +138,10 @@ namespace tapis::HornICE::qdt::GeneralQDT {
         if(!attribute || ig > attribute_gain || (ig == attribute_gain && attr->_level >= attribute->_level)) {
           attribute_gain = ig;
           attribute = attr;
-          if(attribute_gain == 1) {
-            break;
-          }
+          if(attribute_gain == 1) { break; }
         }
       }
-      if(!attribute) {
-        return std::nullopt;
-      }
+      if(!attribute) { return std::nullopt; }
 
       leaf->attribute = attribute;
       leaf->attributes.first.remove(attribute);
@@ -181,8 +166,8 @@ namespace tapis::HornICE::qdt::GeneralQDT {
     using Rule = termface::core::Simplification;
     for(const auto &[predicate, root]: roots) {
       // Remove true and false leaves before lifting and instantiating the tree.
-      auto formula = context.simplify(root.to_formula(context), {Rule::neutral_elements, Rule::absorbing_elements,
-                                                               Rule::associative_flatten});
+      auto formula = context.simplify(root.to_formula(context),
+                                      {Rule::neutral_elements, Rule::absorbing_elements, Rule::associative_flatten});
       solution.emplace(predicate, formula);
 #ifndef NDEBUG
       std::cout << "    -" << predicate->name() << ": " << context.to_string(formula) << "\n";
@@ -226,8 +211,7 @@ namespace tapis::HornICE::qdt::GeneralQDT {
       }
       all_neg += 1;
     }
-    if((sat_pos == 0 && sat_neg == 0 && sat_unclass == 0) ||
-       (unsat_pos == 0 && unsat_neg == 0 && unsat_unclass == 0)) {
+    if((sat_pos == 0 && sat_neg == 0 && sat_unclass == 0) || (unsat_pos == 0 && unsat_neg == 0 && unsat_unclass == 0)) {
       return 0;
     }
     // all entropy
@@ -266,4 +250,4 @@ namespace tapis::HornICE::qdt::GeneralQDT {
     return ig;
   }
 
-}
+} // namespace tapis::HornICE::qdt::GeneralQDT

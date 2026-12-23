@@ -16,13 +16,9 @@ namespace tapis::fe::c {
 
     //*- properties
 
-    SymbolicStore &store() {
-      return _store;
-    }
+    SymbolicStore &store() { return _store; }
 
-    const SymbolicStore &store() const {
-      return _store;
-    }
+    const SymbolicStore &store() const { return _store; }
 
     //*- methods
 
@@ -52,4 +48,4 @@ namespace tapis::fe::c {
     std::vector<Expr> arguments(const Signature *predicate) const;
   };
 
-}
+} // namespace tapis::fe::c

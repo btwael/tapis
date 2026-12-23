@@ -58,4 +58,4 @@ namespace tapis {
     termface::core::Expr equal(const Term &left, const Term &right) const;
   };
 
-}
+} // namespace tapis

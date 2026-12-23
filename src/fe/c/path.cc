@@ -15,36 +15,27 @@ namespace tapis::fe::c {
       return arguments.empty() ? symbol : symbol->context().apply(symbol, arguments);
     }
 
-  }
+  } // namespace
 
   //*-- Path
-  Path::Path(CompilerSession &session)
-      : _session(&session), _store(session) {}
+  Path::Path(CompilerSession &session) : _session(&session), _store(session) {}
 
   std::vector<Expr> Path::arguments(const Signature *predicate) const {
     std::vector<Expr> result;
     result.reserve(predicate->parameters.size());
-    for(auto variable: predicate->parameters) {
-      result.push_back(_store.value(variable));
-    }
+    for(auto variable: predicate->parameters) { result.push_back(_store.value(variable)); }
     return result;
   }
 
-  void Path::assume(const Expr &condition) {
-    _constraints.push_back(condition);
-  }
+  void Path::assume(const Expr &condition) { _constraints.push_back(condition); }
 
-  void Path::assume(Signature *predicate) {
-    assume(predicate, arguments(predicate));
-  }
+  void Path::assume(Signature *predicate) { assume(predicate, arguments(predicate)); }
 
   void Path::assume(Signature *predicate, const std::vector<Expr> &arguments) {
     _predicates.push_back(apply_predicate(predicate, arguments));
   }
 
-  void Path::emit(Signature *predicate) const {
-    emit(predicate, arguments(predicate));
-  }
+  void Path::emit(Signature *predicate) const { emit(predicate, arguments(predicate)); }
 
   void Path::emit(Signature *predicate, const std::vector<Expr> &arguments) const {
     _session->emit(_predicates, conjunction(_session->context(), _constraints), apply_predicate(predicate, arguments));
@@ -66,4 +57,4 @@ namespace tapis::fe::c {
     assume(invariant);
   }
 
-}
+} // namespace tapis::fe::c

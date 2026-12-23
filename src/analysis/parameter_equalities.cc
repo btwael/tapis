@@ -29,16 +29,11 @@ namespace tapis::analysis {
     class EqualityAnalysis {
     public:
       EqualityAnalysis(const std::vector<tf::Expr> &parameters, tf::Context &context)
-          : _context(context),
-            _zero(context.Int.value("0")->expr()),
-            _one(context.Int.value("1")->expr()),
-            _minus_one(context.Int.value("-1")->expr()),
-            _parents(parameters.size()) {
+          : _context(context), _zero(context.Int.value("0")->expr()), _one(context.Int.value("1")->expr()),
+            _minus_one(context.Int.value("-1")->expr()), _parents(parameters.size()) {
         std::iota(_parents.begin(), _parents.end(), 0);
         for(std::size_t i = 0; i < parameters.size(); ++i) {
-          if(parameters[i]->sort()->is_int()) {
-            _positions.emplace(_key(parameters[i]), i);
-          }
+          if(parameters[i]->sort()->is_int()) { _positions.emplace(_key(parameters[i]), i); }
         }
       }
 
@@ -55,23 +50,17 @@ namespace tapis::analysis {
             return std::move(_parents);
           }
           auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(formula);
-          if(!app) {
-            continue;
-          }
+          if(!app) { continue; }
           auto op = app->$operator();
           const auto &args = app->arguments();
           if(op == _context.Bool.operators.And.get()) {
             pending.insert(pending.end(), args.begin(), args.end());
           } else if(op == _context.Bool.operators.eq.get() || op == _context.Int.operators.le.get() ||
                     op == _context.Int.operators.ge.get()) {
-            for(std::size_t i = 1; i < args.size(); ++i) {
-              _collect(op, args.front(), args[i]);
-            }
+            for(std::size_t i = 1; i < args.size(); ++i) { _collect(op, args.front(), args[i]); }
           }
         }
-        for(std::size_t i = 0; i < _parents.size(); ++i) {
-          _parents[i] = _find(i);
-        }
+        for(std::size_t i = 0; i < _parents.size(); ++i) { _parents[i] = _find(i); }
         return std::move(_parents);
       }
 
@@ -87,9 +76,7 @@ namespace tapis::analysis {
       // Distinct size(a) applications share a dimension only for the same array symbol.
       tf::Expr _key(const tf::Expr &term) const {
         auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(term);
-        if(app && app->$operator() == _context.SizedArray.operators.size.get()) {
-          return app->arguments().front();
-        }
+        if(app && app->$operator() == _context.SizedArray.operators.size.get()) { return app->arguments().front(); }
         return term;
       }
 
@@ -112,19 +99,13 @@ namespace tapis::analysis {
           auto [entry, inserted] = form.coefficients.try_emplace(it->second, factor);
           if(!inserted) {
             entry->second = _context.eval(_context.add(entry->second, factor));
-            if(!entry->second->is_literal()) {
-              return false;
-            }
+            if(!entry->second->is_literal()) { return false; }
           }
-          if(entry->second->sy_equals(_zero)) {
-            form.coefficients.erase(entry);
-          }
+          if(entry->second->sy_equals(_zero)) { form.coefficients.erase(entry); }
           return true;
         }
         auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(term);
-        if(!app) {
-          return false;
-        }
+        if(!app) { return false; }
         auto op = app->$operator();
         const auto &args = app->arguments();
         const auto &ops = _context.Int.operators;
@@ -133,9 +114,7 @@ namespace tapis::analysis {
           for(const auto &arg: args) {
             if(arg->is_literal()) {
               factor = _context.eval(_context.mul(factor, arg));
-              if(!factor->is_literal()) {
-                return false;
-              }
+              if(!factor->is_literal()) { return false; }
             } else if(operand) {
               return false;
             } else {
@@ -144,15 +123,11 @@ namespace tapis::analysis {
           }
           return _accumulate(form, operand ? operand : _one, factor);
         }
-        if(op != ops.add.get() && op != ops.sub.get() && op != ops.neg.get()) {
-          return false;
-        }
+        if(op != ops.add.get() && op != ops.sub.get() && op != ops.neg.get()) { return false; }
         for(std::size_t i = 0; i < args.size(); ++i) {
           bool negate = op == ops.neg.get() || (op == ops.sub.get() && i > 0);
           auto scale = negate ? _context.eval(_context.neg(factor)) : factor;
-          if(!scale->is_literal() || !_accumulate(form, args[i], scale)) {
-            return false;
-          }
+          if(!scale->is_literal() || !_accumulate(form, args[i], scale)) { return false; }
         }
         return true;
       }
@@ -165,24 +140,16 @@ namespace tapis::analysis {
         }
         auto first = form.coefficients.begin();
         auto second = std::next(first);
-        if(!_context.eval(_context.add(first->second, second->second))->sy_equals(_zero)) {
-          return;
-        }
+        if(!_context.eval(_context.add(first->second, second->second))->sy_equals(_zero)) { return; }
         // The comparison has the form c * (x - y) ⋈ 0, with c nonzero.
         auto x = first->first;
         auto y = second->first;
         if(op != _context.Bool.operators.eq.get()) {
           auto positive = _context.eval(_context.gt(first->second, _zero));
-          if(!positive->is_literal()) {
-            return;
-          }
-          if(positive->sy_equals(_context.Bool.True()) == (op == _context.Int.operators.ge.get())) {
-            std::swap(x, y);
-          }
+          if(!positive->is_literal()) { return; }
+          if(positive->sy_equals(_context.Bool.True()) == (op == _context.Int.operators.ge.get())) { std::swap(x, y); }
           _bounds.emplace(x, y);
-          if(!_bounds.contains({y, x})) {
-            return;
-          }
+          if(!_bounds.contains({y, x})) { return; }
         }
         x = _find(x);
         y = _find(y);
@@ -190,11 +157,11 @@ namespace tapis::analysis {
       }
     };
 
-  }
+  } // namespace
 
   //*-- parameter_equalities()
   std::vector<std::size_t> parameter_equalities(const std::vector<tf::Expr> &parameters, const tf::Expr &invariant) {
     return EqualityAnalysis(parameters, invariant->context()).run(invariant);
   }
 
-}
+} // namespace tapis::analysis

@@ -16,7 +16,7 @@ namespace clang {
   class CallExpr;
   class UnaryOperator;
   class ArraySubscriptExpr;
-}
+} // namespace clang
 
 namespace tapis::fe::c {
 
@@ -71,4 +71,4 @@ namespace tapis::fe::c {
     void check_index(const Path &path, Variable *variable, const Expr &index, bool write) const;
   };
 
-}
+} // namespace tapis::fe::c

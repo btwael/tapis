@@ -18,4 +18,4 @@ namespace tapis::HornICE::qdt {
     void project(const Predicate *predicate, const DatapointValues &values, const Emit &emit) const override;
   };
 
-}
+} // namespace tapis::HornICE::qdt

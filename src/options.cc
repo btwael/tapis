@@ -19,19 +19,32 @@ namespace tapis {
         auto end = input.find('+');
         auto token = input.substr(0, end);
         if(token == "empty" || token == "emp") result.insert(Domain::Empty);
-        else if(token == "int.eq" || token == "eq") result.insert(Domain::Equality);
-        else if(token == "int.le" || token == "ub") result.insert(Domain::UpperBound);
-        else if(token == "int.lt" || token == "sub") result.insert(Domain::StrictUpperBound);
-        else if(token == "int.interval" || token == "int") result.insert(Domain::Interval);
-        else if(token == "int.diff" || token == "db") result.insert(Domain::DifferenceBound);
-        else if(token == "int.same-sign") result.insert(Domain::SameSignBound);
-        else if(token == "int.dbm") result.insert({Domain::Interval, Domain::DifferenceBound});
-        else if(token == "int.oct") result.insert({Domain::Interval, Domain::Octagon});
-        else if(token == "oct") result.insert(Domain::Octagon);
-        else if(token == "int.octh" || token == "octh") result.insert(Domain::Octahedron);
-        else if(token == "int.poly" || token == "poly") result.insert(Domain::Polyhedra);
-        else if(token == "int.kmod0" || token == "kmod0") result.insert(Domain::Kmod0);
-        else throw std::invalid_argument("Unknown attribute domain " + std::string(token));
+        else if(token == "int.eq" || token == "eq")
+          result.insert(Domain::Equality);
+        else if(token == "int.le" || token == "ub")
+          result.insert(Domain::UpperBound);
+        else if(token == "int.lt" || token == "sub")
+          result.insert(Domain::StrictUpperBound);
+        else if(token == "int.interval" || token == "int")
+          result.insert(Domain::Interval);
+        else if(token == "int.diff" || token == "db")
+          result.insert(Domain::DifferenceBound);
+        else if(token == "int.same-sign")
+          result.insert(Domain::SameSignBound);
+        else if(token == "int.dbm")
+          result.insert({Domain::Interval, Domain::DifferenceBound});
+        else if(token == "int.oct")
+          result.insert({Domain::Interval, Domain::Octagon});
+        else if(token == "oct")
+          result.insert(Domain::Octagon);
+        else if(token == "int.octh" || token == "octh")
+          result.insert(Domain::Octahedron);
+        else if(token == "int.poly" || token == "poly")
+          result.insert(Domain::Polyhedra);
+        else if(token == "int.kmod0" || token == "kmod0")
+          result.insert(Domain::Kmod0);
+        else
+          throw std::invalid_argument("Unknown attribute domain " + std::string(token));
         if(end == std::string_view::npos) break;
         input.remove_prefix(end + 1);
       }
@@ -57,33 +70,34 @@ namespace tapis {
       }
     }
 
-  }
+  } // namespace
 
   //*-- Options
   bool Options::parse(int argc, char *argv[]) {
     const std::pair<std::string_view, bool *> switches[] = {
-        {"preprocessing.predicate-pruning", &preprocessing.predicate_pruning},
-        {"preprocessing.predicate-argument-slicing", &preprocessing.predicate_argument_slicing},
-        {"preprocessing.predicate-argument-merging", &preprocessing.predicate_argument_merging},
-        {"preprocessing.invariant-strengthening", &preprocessing.invariant_strengthening},
-        {"preprocessing.shared-predicate-factoring", &preprocessing.shared_predicate_factoring},
-        {"preprocessing.acyclic-predicate-elimination", &preprocessing.acyclic_predicate_elimination},
-        {"preprocessing.boolean-relations", &preprocessing.boolean_relations},
-        {"analysis.boolean-correspondence", &analysis.boolean_correspondence},
-        {"analysis.absint", &absint.perform},
-        {"absint.perform", &absint.perform},
-        {"absint.early-check", &absint.early_check},
-        {"ice.teacher.multiple_cex", &ice.teacher.multiple_counterexamples},
-        {"ice.learner.attr_from_spec", &ice.learner.attr_from_spec},
-        {"ice.learner.attr_from_program", &ice.learner.attr_from_program},
-        {"ice.learner.mix_data_indexes", &ice.learner.mix_data_indexes},
-        {"qdt.bounded_data_values", &ice.qdt.bounded_data_values},
-        {"qdt.eq_classes_attr_vars", &ice.qdt.eliminate_equalities},
-        {"diagramization.equality", &ice.qdt.eliminate_equalities},
-        {"qdt.abstract-summary-input-arrays", &ice.qdt.abstract_summary_input_arrays},
-        {"sanity-check", &sanity_check},
-        {"print-invs", &print_invs}, {"stats", &output.statistics}, {"trace-passes", &trace_passes}
-    };
+            {"preprocessing.predicate-pruning", &preprocessing.predicate_pruning},
+            {"preprocessing.predicate-argument-slicing", &preprocessing.predicate_argument_slicing},
+            {"preprocessing.predicate-argument-merging", &preprocessing.predicate_argument_merging},
+            {"preprocessing.invariant-strengthening", &preprocessing.invariant_strengthening},
+            {"preprocessing.shared-predicate-factoring", &preprocessing.shared_predicate_factoring},
+            {"preprocessing.acyclic-predicate-elimination", &preprocessing.acyclic_predicate_elimination},
+            {"preprocessing.boolean-relations", &preprocessing.boolean_relations},
+            {"analysis.boolean-correspondence", &analysis.boolean_correspondence},
+            {"analysis.absint", &absint.perform},
+            {"absint.perform", &absint.perform},
+            {"absint.early-check", &absint.early_check},
+            {"ice.teacher.multiple_cex", &ice.teacher.multiple_counterexamples},
+            {"ice.learner.attr_from_spec", &ice.learner.attr_from_spec},
+            {"ice.learner.attr_from_program", &ice.learner.attr_from_program},
+            {"ice.learner.mix_data_indexes", &ice.learner.mix_data_indexes},
+            {"qdt.bounded_data_values", &ice.qdt.bounded_data_values},
+            {"qdt.eq_classes_attr_vars", &ice.qdt.eliminate_equalities},
+            {"diagramization.equality", &ice.qdt.eliminate_equalities},
+            {"qdt.abstract-summary-input-arrays", &ice.qdt.abstract_summary_input_arrays},
+            {"sanity-check", &sanity_check},
+            {"print-invs", &print_invs},
+            {"stats", &output.statistics},
+            {"trace-passes", &trace_passes}};
     for(int i = 1; i < argc; ++i) {
       std::string_view argument(argv[i]);
       if(!argument.starts_with("--")) {
@@ -111,15 +125,22 @@ namespace tapis {
       auto value = delimiter == std::string_view::npos ? std::string_view(argv[i]) : argument.substr(delimiter + 1);
       if(name == "engine") {
         if(value == "qdt") engine = EngineKind::horn_ice_qdt;
-        else if(value == "c2smt2") engine = EngineKind::c_to_smtlib;
-        else if(value == "info") engine = EngineKind::problem_info;
-        else return false;
+        else if(value == "c2smt2")
+          engine = EngineKind::c_to_smtlib;
+        else if(value == "info")
+          engine = EngineKind::problem_info;
+        else
+          return false;
       } else if(name == "absint-domain" || name == "analysis.absint-domain") {
         if(value == "box") absint.domain = AbsIntDomain::Box;
-        else if(value == "oct") absint.domain = AbsIntDomain::Octagon;
-        else if(value == "polka") absint.domain = AbsIntDomain::Polka;
-        else if(value == "bool") absint.domain = AbsIntDomain::Bool;
-        else return false;
+        else if(value == "oct")
+          absint.domain = AbsIntDomain::Octagon;
+        else if(value == "polka")
+          absint.domain = AbsIntDomain::Polka;
+        else if(value == "bool")
+          absint.domain = AbsIntDomain::Bool;
+        else
+          return false;
       } else if(name == "analysis.absint-iterations") {
         number(value, absint.iterations);
       } else if(name == "analysis.absint-timeout") {
@@ -160,4 +181,4 @@ namespace tapis {
     return options;
   }
 
-}
+} // namespace tapis

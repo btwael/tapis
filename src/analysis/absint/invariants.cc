@@ -19,9 +19,7 @@ namespace tapis::analysis::absint {
         solver.add(premise);
         solver.add(solver.context().Not(conclusion));
         return solver.check() == tf::CheckResult::unsat;
-      } catch(const std::runtime_error &) {
-        return false;
-      } catch(const std::logic_error &) {
+      } catch(const std::runtime_error &) { return false; } catch(const std::logic_error &) {
         return false;
       }
     }
@@ -43,7 +41,7 @@ namespace tapis::analysis::absint {
       return problem.context().And(std::move(conditions));
     }
 
-  }
+  } // namespace
 
   //*-- is_inductive()
   bool is_inductive(const Problem &problem, const Solution &invariants, tf::Solver &solver) {
@@ -82,9 +80,9 @@ namespace tapis::analysis::absint {
       for(const auto &predicate: problem.predicates()) {
         auto parts = candidates.at(predicate.symbol());
         if(auto it = known.find(predicate.symbol()); it != known.end()) parts.push_back(it->second);
-        current[predicate.symbol()] = parts.empty() ? problem.context().Bool.True()
-                                     : parts.size() == 1 ? parts.front()
-                                                         : problem.context().And(std::move(parts));
+        current[predicate.symbol()] = parts.empty()       ? problem.context().Bool.True()
+                                      : parts.size() == 1 ? parts.front()
+                                                          : problem.context().And(std::move(parts));
       }
       changed = false;
       for(const auto &assertion: problem.assertions()) {
@@ -107,4 +105,4 @@ namespace tapis::analysis::absint {
     return current;
   }
 
-}
+} // namespace tapis::analysis::absint

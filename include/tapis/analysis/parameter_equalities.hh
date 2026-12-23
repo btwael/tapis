@@ -15,4 +15,4 @@ namespace tapis::analysis {
   std::vector<std::size_t> parameter_equalities(const std::vector<termface::core::Expr> &parameters,
                                                 const termface::core::Expr &invariant);
 
-}
+} // namespace tapis::analysis

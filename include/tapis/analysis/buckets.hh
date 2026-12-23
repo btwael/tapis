@@ -17,4 +17,4 @@ namespace tapis::analysis {
     void run(Problem &problem) const override;
   };
 
-}
+} // namespace tapis::analysis

@@ -18,4 +18,4 @@ namespace tapis::fe::c {
   bool compile_quantified_loop(clang::ForStmt *stmt, PathSet &paths, CompilerSession &session,
                                ExprCompiler &expressions);
 
-}
+} // namespace tapis::fe::c

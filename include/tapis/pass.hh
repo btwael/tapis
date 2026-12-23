@@ -58,17 +58,11 @@ namespace tapis {
 
     //*- properties
 
-    inline const Problem &source_problem() const {
-      return _source;
-    }
+    inline const Problem &source_problem() const { return _source; }
 
-    inline const std::vector<PassExecution> &executions() const {
-      return _executions;
-    }
+    inline const std::vector<PassExecution> &executions() const { return _executions; }
 
-    inline const Problem &problem() const {
-      return _problem;
-    }
+    inline const Problem &problem() const { return _problem; }
 
     //*- methods
 
@@ -89,4 +83,4 @@ namespace tapis {
     void record(std::string_view name, std::chrono::steady_clock::time_point start);
   };
 
-}
+} // namespace tapis

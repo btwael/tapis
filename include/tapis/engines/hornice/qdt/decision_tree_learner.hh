@@ -18,9 +18,7 @@ namespace tapis::HornICE::qdt {
 
     //*- properties
 
-    inline const DatapointSet &sample() const {
-      return _sample;
-    }
+    inline const DatapointSet &sample() const { return _sample; }
 
     //*- methods
 
@@ -35,4 +33,4 @@ namespace tapis::HornICE::qdt {
     DatapointSet _sample;
   };
 
-}
+} // namespace tapis::HornICE::qdt

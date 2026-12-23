@@ -59,7 +59,7 @@ namespace tapis::fe::c {
       return context.SizedArray.select(array, index, fallback);
     }
 
-  }
+  } // namespace
 
   Expr conjunction(tf::Context &context, std::vector<Expr> terms) {
     return connective(context, std::move(terms), true);
@@ -76,16 +76,15 @@ namespace tapis::fe::c {
 
     const auto &b = context.Bool.operators;
     const auto &i = context.Int.operators;
-    for(auto op: {b.Not.get(), b.Xor.get(), b.implies.get(), b.ite.get(), b.eq.get(), b.distinct.get(),
-                  i.add.get(), i.sub.get(), i.mul.get(), i.mod.get(), i.lt.get(), i.le.get(), i.gt.get(), i.ge.get()}) {
+    for(auto op: {b.Not.get(), b.Xor.get(), b.implies.get(), b.ite.get(), b.eq.get(), b.distinct.get(), i.add.get(),
+                  i.sub.get(), i.mul.get(), i.mod.get(), i.lt.get(), i.le.get(), i.gt.get(), i.ge.get()}) {
       if(name == op->name()) return context.apply(*op, std::move(arguments));
     }
     return nullptr;
   }
 
   //*-- ExprCompiler
-  ExprCompiler::ExprCompiler(CompilerSession &session)
-      : _session(session), _context(session.context()) {}
+  ExprCompiler::ExprCompiler(CompilerSession &session) : _session(session), _context(session.context()) {}
 
   ExprCompiler::Evaluations ExprCompiler::compile(clang::Expr *expr, Path path) {
     expr = expr->IgnoreParenImpCasts();
@@ -118,9 +117,7 @@ namespace tapis::fe::c {
   PathSet ExprCompiler::execute(clang::Expr *expr, PathSet paths) {
     PathSet result;
     for(auto &path: paths) {
-      for(auto &evaluation: compile(expr, std::move(path))) {
-        result.add(std::move(evaluation.path));
-      }
+      for(auto &evaluation: compile(expr, std::move(path))) { result.add(std::move(evaluation.path)); }
     }
     return result;
   }
@@ -267,16 +264,12 @@ namespace tapis::fe::c {
 
   ExprCompiler::Evaluations ExprCompiler::compile(clang::CallExpr *expr, Path path) {
     auto callee = expr->getDirectCallee();
-    if(!callee) {
-      throw std::invalid_argument("Indirect function calls are not supported.");
-    }
+    if(!callee) { throw std::invalid_argument("Indirect function calls are not supported."); }
     auto name = callee->getName();
     if(name == "assert_exp" || name == "assume_exp") {
       auto arg = expr->getNumArgs() ? expr->getArg(0)->IgnoreImplicit() : nullptr;
       auto literal = llvm::dyn_cast_or_null<clang::StringLiteral>(arg);
-      if(!literal) {
-        throw std::invalid_argument(name.str() + " expects a string literal argument.");
-      }
+      if(!literal) { throw std::invalid_argument(name.str() + " expects a string literal argument."); }
       auto formula = parse_specification(literal->getString().str(), path.store(), _context);
       if(name == "assert_exp") path.assure(formula, Weakness::assertion_violation);
       path.assume(formula);
@@ -354,4 +347,4 @@ namespace tapis::fe::c {
     return result;
   }
 
-}
+} // namespace tapis::fe::c
