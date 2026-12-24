@@ -4,13 +4,13 @@
 
 #pragma once
 
-#include "attribute.hh"
+#include "attribute_source.hh"
 
-namespace tapis::HornICE::qdt {
+namespace tapis::HornICE {
 
   //*-- AttributeManager
   /// Own each test once and preserve its enumeration order for breaking ties.
-  class AttributeManager {
+  class AttributeManager: public AttributeSource {
   public:
     AttributeManager() = default;
 
@@ -22,7 +22,7 @@ namespace tapis::HornICE::qdt {
 
     //*- properties
 
-    inline const Attributes &attributes() const { return _attributes; }
+    const Attributes &attributes() const override { return _attributes; }
 
     //*- methods
 
@@ -40,4 +40,4 @@ namespace tapis::HornICE::qdt {
     Attributes _attributes;
   };
 
-} // namespace tapis::HornICE::qdt
+} // namespace tapis::HornICE

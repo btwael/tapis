@@ -12,7 +12,7 @@
 #include "tapis/engines/buckets.hh"
 #include "tapis/engines/hornice/datapoint.hh"
 
-namespace tapis::HornICE::qdt {
+namespace tapis::HornICE {
 
   namespace tf = termface::core;
 
@@ -40,6 +40,9 @@ namespace tapis::HornICE::qdt {
 
     bool separates(const Datapoints &group) const;
 
+    /// Evaluations are keyed by datapoint address and belong to one sample.
+    inline void clear_evaluations() const { _sat_cache.clear(); }
+
   private:
     const Predicate *_predicate;
     tf::Expr _constraint;
@@ -50,4 +53,4 @@ namespace tapis::HornICE::qdt {
   using Attributes = std::map<const Predicate *, std::vector<const Attribute *>>;
   using UnresolvedGroups = std::map<const Predicate *, std::vector<Datapoints>>;
 
-} // namespace tapis::HornICE::qdt
+} // namespace tapis::HornICE

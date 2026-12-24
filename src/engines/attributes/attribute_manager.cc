@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-namespace tapis::HornICE::qdt {
+namespace tapis::HornICE {
 
   //*-- AttributeManager
   AttributeManager::AttributeManager(const LearningViews &views) { reset(views); }
@@ -45,4 +45,4 @@ namespace tapis::HornICE::qdt {
     return &it->second;
   }
 
-} // namespace tapis::HornICE::qdt
+} // namespace tapis::HornICE

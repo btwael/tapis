@@ -188,7 +188,7 @@ namespace {
 
     auto integer = context.Int.sort();
     tapis::Predicate p(context.UF.constant("pairs", {integer, integer}, context.Bool.sort()));
-    qdt::AttributeManager manager;
+    tapis::HornICE::AttributeManager manager;
     auto same_sign = [&](const std::vector<tf::Expr> &terms) {
       return qdt::create_enumerator(Domain::SameSignBound, &p, terms, manager, context);
     };
@@ -217,7 +217,7 @@ namespace {
     for(bool mix: {false, true}) {
       options.mix_data_indexes = mix;
       qdt::EnumerationTerms terms(view, source);
-      qdt::AttributeManager manager;
+      tapis::HornICE::AttributeManager manager;
       qdt::EnumerationTerms::Enumerators indices, data;
       terms.create_enumerators(&p, manager, source, indices, data);
       bool modulo = false;
@@ -253,7 +253,7 @@ namespace {
 
     // Equal gains are resolved by insertion order. Inspect the seed and the first refinement together.
     auto batches = [&](Domain domain, const std::vector<tf::Expr> &terms, std::size_t seed, std::size_t total) {
-      qdt::AttributeManager manager(tapis::LearningViews{{&p, {}}});
+      tapis::HornICE::AttributeManager manager(tapis::LearningViews{{&p, {}}});
       auto enumerator = qdt::create_enumerator(domain, &p, terms, manager, context);
       check(enumerator && !enumerator->has_terminated(), "Missing enumerator for a nonempty domain");
       enumerator->enumerate();

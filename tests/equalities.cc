@@ -99,16 +99,16 @@ namespace {
           "Projection changed an implication into independent labels");
 
     auto term = source.add(y, one->expr());
-    auto projected = qdt::project_term(view, term);
+    auto projected = ice::project_term(view, term);
     check(projected && source.free_variables(*projected) == std::vector<tf::Expr>{x},
           "An attribute still mentions an omitted parameter");
-    auto constraint = qdt::project_term(view, source.le(term, one->expr()));
-    qdt::Attribute attribute(&p, constraint.value());
+    auto constraint = ice::project_term(view, source.le(term, one->expr()));
+    ice::Attribute attribute(&p, constraint.value());
     check(attribute.satisfied_by(points[0]) && !attribute.satisfied_by(points[1]),
           "Projected attribute did not evaluate on representative values");
     const auto &name = std::static_pointer_cast<tf::Constant>(y)->name();
-    check(!qdt::project_term(view, source.Int.constant(name)), "Matched an unrelated program variable by name");
-    check(!qdt::project_term(view, source.Int.constant(name + "!1")), "Captured a different SSA version");
+    check(!ice::project_term(view, source.Int.constant(name)), "Matched an unrelated program variable by name");
+    check(!ice::project_term(view, source.Int.constant(name + "!1")), "Captured a different SSA version");
 
     auto outside = sample(zero, one);
     auto negative = manager.get_implication({outside}, nullptr);

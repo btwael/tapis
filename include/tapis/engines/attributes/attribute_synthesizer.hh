@@ -5,6 +5,7 @@
 #pragma once
 
 #include "attribute_manager.hh"
+#include "attribute_source.hh"
 #include "enumeration_terms.hh"
 #include "program_term_analysis.hh"
 
@@ -12,13 +13,13 @@ namespace tapis::HornICE::qdt {
 
   //*-- AttributeSynthesizer
   /// Reuse the program terms across changes to the learning views.
-  class AttributeSynthesizer {
+  class AttributeSynthesizer: public AttributeSource {
   public:
     AttributeSynthesizer(QuantifierManager &quantifiers, const LearningViews &views);
 
     //*- properties
 
-    inline const Attributes &attributes() const { return _manager.attributes(); }
+    const Attributes &attributes() const override { return _manager.attributes(); }
 
     inline unsigned long initial_value_bound() const { return _program.initial_value_bound(); }
 
@@ -27,7 +28,7 @@ namespace tapis::HornICE::qdt {
     void reset(const LearningViews &views);
 
     /// Split a tied group using only the domains configured for its predicate.
-    bool refine(const UnresolvedGroups &groups);
+    bool refine(const UnresolvedGroups &groups) override;
 
   private:
     const QuantifierManager &_quantifiers;

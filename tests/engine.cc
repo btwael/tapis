@@ -185,8 +185,8 @@ namespace {
     check(view.dimensions.size() == 5 && view.aliases.size() == 2 && view.aliases.at(predicate->length(0)) == args[2] &&
                   view.aliases.at(predicate->length(1)) == args[2],
           "Did not project both SizedArray lengths onto N");
-    check(qdt::project_term(view, context.SizedArray.size(args[0])) == args[2] &&
-                  !qdt::project_term(view, context.SizedArray.size(context.constant("a@0", a->sort()))),
+    check(ice::project_term(view, context.SizedArray.size(args[0])) == args[2] &&
+                  !ice::project_term(view, context.SizedArray.size(context.constant("a@0", a->sort()))),
           "Length projection lost array identity");
 
     ice::DatapointManager points(z3_context);

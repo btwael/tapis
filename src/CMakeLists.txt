@@ -31,8 +31,20 @@ target_link_libraries(tapis_engine_tests PRIVATE tapislib tapis_frontend)
 add_executable(tapis_teacher_tests EXCLUDE_FROM_ALL ../tests/teacher.cc)
 target_link_libraries(tapis_teacher_tests PRIVATE tapislib)
 
+add_library(tapis_dt STATIC
+        engines/attributes/attribute.cc
+        engines/attributes/attribute_manager.cc
+        engines/hornice/datapoint.cc
+        engines/hornice/hypothesis.cc
+        engines/hornice/dt/decision_tree.cc
+        engines/hornice/dt/learner.cc)
+target_link_libraries(tapis_dt PUBLIC tapis_problem termface::solver::z3)
+
 add_executable(tapis_decision_tree_tests EXCLUDE_FROM_ALL ../tests/decision_tree.cc)
-target_link_libraries(tapis_decision_tree_tests PRIVATE tapislib)
+target_link_libraries(tapis_decision_tree_tests PRIVATE tapis_dt)
+
+add_executable(tapis_dt_learner_tests EXCLUDE_FROM_ALL ../tests/dt_learner.cc)
+target_link_libraries(tapis_dt_learner_tests PRIVATE tapis_dt)
 
 add_library(tapis_preprocessing STATIC
         options.cc
@@ -57,16 +69,12 @@ target_link_libraries(tapis_preprocessing PUBLIC tapis_problem termface::solver:
 add_library(tapislib STATIC
         engines/engine.cc
 
-        engines/hornice/datapoint.cc
         engines/hornice/hornice.cc
         engines/hornice/learner.cc
-        engines/hornice/hypothesis.cc
         engines/hornice/teacher/clause_query.cc
         engines/hornice/teacher/datapoint_extractor.cc
         engines/hornice/teacher/teacher.cc
 
-        engines/attributes/attribute.cc
-        engines/attributes/attribute_manager.cc
         engines/attributes/attribute_synthesizer.cc
         engines/attributes/program_term_analysis.cc
         engines/attributes/pattern_enumerator.cc
@@ -80,8 +88,6 @@ add_library(tapislib STATIC
         engines/attributes/domains/polyhedra.cc
         engines/attributes/domains/modulo.cc
 
-        engines/hornice/qdt/decision_tree.cc
-        engines/hornice/qdt/decision_tree_learner.cc
         engines/hornice/qdt/diagram.cc
         engines/hornice/qdt/diagramization/array_elimination.cc
         engines/hornice/qdt/diagramization/equality.cc
@@ -89,7 +95,7 @@ add_library(tapislib STATIC
         engines/hornice/qdt/learner.cc
         engines/hornice/qdt/quantifier.cc
         engines/horn_ice_qdt.cc)
-target_link_libraries(tapislib PUBLIC tapis_preprocessing)
+target_link_libraries(tapislib PUBLIC tapis_preprocessing tapis_dt)
 
 add_library(tapis_frontend STATIC
         ../external/sexpresso/sexpresso/sexpresso.cpp

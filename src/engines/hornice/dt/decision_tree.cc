@@ -2,7 +2,7 @@
 // Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
-#include "tapis/engines/hornice/qdt/decision_tree.hh"
+#include "tapis/engines/hornice/dt/decision_tree.hh"
 
 #include <cmath>
 #include <deque>
@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace tapis::HornICE::qdt {
+namespace tapis::HornICE::dt {
 
   namespace {
 
@@ -233,4 +233,4 @@ namespace tapis::HornICE::qdt {
     return formulas;
   }
 
-} // namespace tapis::HornICE::qdt
+} // namespace tapis::HornICE::dt

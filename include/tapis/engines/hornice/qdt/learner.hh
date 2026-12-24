@@ -5,8 +5,9 @@
 #pragma once
 
 #include <iosfwd>
+#include "tapis/engines/attributes/attribute_synthesizer.hh"
 #include "tapis/engines/hornice/learner.hh"
-#include "tapis/engines/hornice/qdt/decision_tree_learner.hh"
+#include "tapis/engines/hornice/dt/learner.hh"
 #include "tapis/engines/hornice/qdt/diagram.hh"
 #include "tapis/engines/hornice/qdt/quantifier.hh"
 
@@ -22,7 +23,7 @@ namespace tapis::HornICE::qdt {
 
     //*- properties
 
-    inline unsigned long initial_value_bound() const { return _decision_tree.initial_value_bound(); }
+    inline unsigned long initial_value_bound() const { return _attributes.initial_value_bound(); }
 
     //*- methods
 
@@ -32,7 +33,8 @@ namespace tapis::HornICE::qdt {
     const Problem &_problem;
     DatapointSet _source_set;
     DiagramPipeline _diagramization;
-    DecisionTreeLearner _decision_tree;
+    AttributeSynthesizer _attributes;
+    dt::Learner _decision_tree;
 
     //*- methods
 

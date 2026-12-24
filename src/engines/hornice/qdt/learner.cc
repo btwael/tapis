@@ -62,11 +62,14 @@ namespace tapis::HornICE::qdt {
   //*-- Learner
   Learner::Learner(QuantifierManager &quantifier_manager, bool quantify)
       : _problem(quantifier_manager.problem()), _source_set(_context), _diagramization(_context),
-        _decision_tree(_context, quantifier_manager, configure(_diagramization, quantifier_manager, quantify)) {}
+        _attributes(quantifier_manager, configure(_diagramization, quantifier_manager, quantify)),
+        _decision_tree(_context, _attributes) {}
 
   void Learner::reset_diagrams() {
-    // Drop attribute evaluations before the diagrams they reference.
-    _decision_tree.reset(_diagramization.project_views(_problem));
+    // Both the sample and cached attribute evaluations refer to diagrams
+    // owned by the pipeline. Release those references before clearing it.
+    _decision_tree.reset();
+    _attributes.reset(_diagramization.project_views(_problem));
     _diagramization.clear();
   }
 

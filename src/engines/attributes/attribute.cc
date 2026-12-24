@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-namespace tapis::HornICE::qdt {
+namespace tapis::HornICE {
 
   namespace {
 
@@ -98,4 +98,4 @@ namespace tapis::HornICE::qdt {
     return std::any_of(group.begin() + 1, group.end(), [&](auto point) { return satisfied_by(point) != first; });
   }
 
-} // namespace tapis::HornICE::qdt
+} // namespace tapis::HornICE

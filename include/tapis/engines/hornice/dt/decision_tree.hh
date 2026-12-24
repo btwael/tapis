@@ -8,7 +8,7 @@
 #include <variant>
 #include "tapis/engines/attributes/attribute.hh"
 
-namespace tapis::HornICE::qdt {
+namespace tapis::HornICE::dt {
 
   using TreeFormulas = std::unordered_map<const Predicate *, tf::Expr>;
 
@@ -26,4 +26,4 @@ namespace tapis::HornICE::qdt {
     TreeResult learn(DatapointSet &sample, const Attributes &attributes) const;
   };
 
-} // namespace tapis::HornICE::qdt
+} // namespace tapis::HornICE::dt
