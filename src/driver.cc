@@ -8,8 +8,6 @@
 #include "tapis/analysis/absint/interpreter.hh"
 #include "tapis/analysis/boolean_correspondence.hh"
 #include "tapis/analysis/buckets.hh"
-#include "tapis/engines/horn_ice_qdt.hh"
-#include "tapis/engines/hornice/qdt/learner.hh"
 #include "tapis/fe/c/frontend.hh"
 #include "tapis/io/smtlib.hh"
 #include "tapis/preprocessing/acyclic_predicate_elimination.hh"
@@ -19,7 +17,10 @@
 #include "tapis/preprocessing/predicate_argument_slicing.hh"
 #include "tapis/preprocessing/predicate_pruning.hh"
 #include "tapis/preprocessing/shared_predicate_factoring.hh"
+#include "tapis/qdt/learner.hh"
+#include "tapis/quantifier.hh"
 #include "tapis/statistics.hh"
+#include "tapis/tapis.hh"
 #include "tapis/validation.hh"
 
 namespace tapis {
@@ -62,7 +63,7 @@ namespace tapis {
       pipeline.analyze(analysis::absint::AbstractInterpreter(options.absint.domain), "absint");
     }
     const auto &analysis = problem.preanalysis();
-    if(options.engine == EngineKind::horn_ice_qdt && options.absint.early_check && analysis && analysis->certified &&
+    if(options.mode == Mode::verify && options.absint.early_check && analysis && analysis->certified &&
        validate_solution(problem, analysis->invariants, options.absint.timeout_ms, true) == Validation::valid) {
       if(options.trace_passes) std::cerr << "Certified invariants discharge all queries\n";
       return analysis->invariants;
@@ -94,7 +95,7 @@ namespace tapis {
       if(status == Validation::unknown) return Unknown{};
       result = Solution{};
     } else {
-      result = HornICEQDT(problem).solve();
+      result = Tapis(problem).verify();
     }
 
     if(auto reduced = std::get_if<Solution>(&result)) {
@@ -130,7 +131,7 @@ namespace tapis {
     auto input = fe::c::compile_file(context, options.path, frontend);
     // Preserve the existing C-to-SMT export boundary. Solver-specific C
     // assumptions must precede every transformation used for verification.
-    bool exporting = options.engine == EngineKind::c_to_smtlib;
+    bool exporting = options.mode == Mode::c_to_smtlib;
     ProblemPipeline pipeline(exporting ? std::move(input) : fe::c::with_domain_constraints(input));
     if(options.preprocessing.predicate_pruning) {
       pipeline.transform(std::make_unique<preprocessing::PredicatePruning>(), "predicate-pruning");
@@ -142,13 +143,13 @@ namespace tapis {
       print_passes(pipeline);
       return 0;
     }
-    if(options.engine == EngineKind::problem_info) {
+    if(options.mode == Mode::problem_info) {
       preprocess(pipeline);
       pipeline.analyze(ProblemAnalysis(), "chc");
       print_problem_info(problem, std::cout);
       if(options.output.statistics) {
-        HornICE::qdt::QuantifierManager manager(problem, options.ice.qdt.quantifier_numbers);
-        HornICE::qdt::print_learning_views(std::cout, manager);
+        QuantifierManager manager(problem, options.ice.qdt.quantifier_numbers);
+        qdt::print_learning_views(std::cout, manager);
       }
       print_passes(pipeline);
       return 0;

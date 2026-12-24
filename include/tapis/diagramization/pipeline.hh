@@ -1,0 +1,52 @@
+//
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
+//
+
+#pragma once
+
+#include <memory>
+#include <unordered_map>
+#include <vector>
+#include "tapis/diagramization/pass.hh"
+
+namespace tapis::diagramization {
+
+  //*-- Pipeline
+  /// Only the final tuples need Boolean symbols in the learner's Z3 context.
+  class Pipeline {
+  public:
+    explicit Pipeline(z3::context &context);
+
+    //*- methods
+
+    void add(std::unique_ptr<Pass> pass);
+
+    /// Apply the same passes to the signature and the concrete tuples.
+    LearningViews project_views(const Problem &problem) const;
+
+    bool observe(const ice::DatapointConstraints &constraints);
+
+    /// Replace each source symbol by the conjunction of its projected symbols.
+    ice::DatapointConstraints reduce(const ice::DatapointConstraints &constraints);
+
+    /// Lift the learned definitions in reverse projection order.
+    void lift(ice::Hypothesis &hypothesis) const;
+
+    bool refine(ice::DatapointSet &sample);
+
+    /// Discard projections and reduced constraints when the quantifiers change.
+    void clear();
+
+  private:
+    std::vector<std::unique_ptr<Pass>> _passes;
+    ice::DatapointManager _manager;
+    std::unordered_map<const ice::Datapoint *, ice::Datapoints> _cache;
+
+    //*- methods
+
+    const ice::Datapoints &projections(const ice::Datapoint *source);
+
+    const ice::DatapointConstraint *reduce(const ice::DatapointConstraint *constraint);
+  };
+
+} // namespace tapis::diagramization

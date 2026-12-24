@@ -6,14 +6,15 @@
 #include <stdexcept>
 #include <variant>
 #include <vector>
-#include "tapis/engines/attributes/attribute_manager.hh"
-#include "tapis/engines/hornice/dt/decision_tree.hh"
+#include "tapis/attributes/attribute_manager.hh"
+#include "tapis/dt/decision_tree.hh"
 
 namespace {
 
   namespace tf = termface::core;
-  namespace ice = tapis::HornICE;
-  namespace dt = ice::dt;
+  namespace attr = tapis::attributes;
+  namespace ice = tapis::ice;
+  namespace dt = tapis::dt;
 
   void check(bool result, const char *description) {
     if(!result) { throw std::runtime_error(description); }
@@ -28,8 +29,8 @@ namespace {
     z3::context z3_context;
     ice::DatapointManager points{z3_context};
     ice::DatapointSet sample{z3_context};
-    ice::AttributeManager manager;
-    ice::Attributes attributes{{&p, {}}, {&q, {}}};
+    attr::AttributeManager manager;
+    attr::Attributes attributes{{&p, {}}, {&q, {}}};
 
     //*- methods
 
@@ -38,7 +39,7 @@ namespace {
                                            {context.Bool.value(x), context.Bool.value(y), context.Bool.value(false)});
     }
 
-    const ice::Attribute *test(std::size_t index) { return manager.get_attribute(&p, p.parameters().at(index)); }
+    const attr::Attribute *test(std::size_t index) { return manager.get_attribute(&p, p.parameters().at(index)); }
 
     dt::TreeResult learn() { return dt::DecisionTree{}.learn(sample, attributes); }
   };
@@ -52,7 +53,7 @@ namespace {
 
     auto constant = f.test(2);
     f.attributes[&f.p] = {f.test(0)};
-    auto groups = std::get<ice::UnresolvedGroups>(f.learn());
+    auto groups = std::get<attr::UnresolvedGroups>(f.learn());
     check(groups.at(&f.p).size() == 2, "Merged distinct unresolved signatures");
 
     // Both useful first splits have zero gain. The third parameter is constant on the sample.
@@ -102,7 +103,7 @@ namespace {
     // P and Q can each be uniform in isolation, but cannot both be uniform.
     auto constraint = (p0->constant() != q0->constant()) && (p1->constant() == q1->constant());
     check(f.sample.add_constraint(f.points.get_constraint({p0, p1, q0, q1}, constraint)), "Invalid joint sample");
-    auto groups = std::get<ice::UnresolvedGroups>(f.learn());
+    auto groups = std::get<attr::UnresolvedGroups>(f.learn());
     check(groups.size() == 2 && groups.at(&f.p).size() == 1 && groups.at(&f.q).size() == 1,
           "Lost a predicate involved in joint insufficiency");
     for(auto predicate: {&f.p, &f.q}) {

@@ -10,17 +10,21 @@
 #include "termface/core/context.hh"
 #include "tapis/analysis/buckets.hh"
 #include "tapis/bucket.hh"
-#include "tapis/engines/attributes/attribute_manager.hh"
-#include "tapis/engines/attributes/domains/modulo.hh"
-#include "tapis/engines/attributes/enumeration_terms.hh"
-#include "tapis/engines/attributes/enumerator.hh"
-#include "tapis/engines/hornice/qdt/diagramization/array_elimination.hh"
-#include "tapis/engines/hornice/qdt/diagramization/universal.hh"
+#include "tapis/attributes/attribute_manager.hh"
+#include "tapis/attributes/domains/modulo.hh"
+#include "tapis/attributes/enumeration_terms.hh"
+#include "tapis/attributes/enumerator.hh"
+#include "tapis/diagramization/array_elimination.hh"
+#include "tapis/diagramization/pipeline.hh"
+#include "tapis/diagramization/universal.hh"
 #include "tapis/options.hh"
+#include "tapis/quantifier.hh"
 
 namespace {
 
   namespace tf = termface::core;
+  namespace attr = tapis::attributes;
+  namespace diagramization = tapis::diagramization;
   using Buckets = std::vector<tapis::BucketId>;
 
   void check(bool result, const char *description) {
@@ -116,7 +120,6 @@ namespace {
   }
 
   void check_diagramization(tf::Context &source) {
-    namespace qdt = tapis::HornICE::qdt;
     auto integer = source.Int.sort();
     auto array = source.SizedArray.sort(integer);
     auto symbol = source.UF.constant("arrays", {array, integer, integer}, source.Bool.sort());
@@ -138,15 +141,15 @@ namespace {
     const auto &p = problem.predicates().front();
     const auto &n = p.parameters()[1];
     const auto &value = p.parameters()[2];
-    qdt::QuantifierManager manager(problem, 1);
+    tapis::QuantifierManager manager(problem, 1);
     check(manager.injected_accesses(&p).size() == 1 && manager.injected_accesses(&p).front()->quantifier == n,
           "Injected an access using an array value as an index");
     check(tapis::is_index_candidate(tapis::mixed_bucket(2)) && tapis::is_index_candidate(tapis::ordinary_bucket),
           "Lost potential index bounds");
     z3::context context;
-    qdt::DiagramPipeline pipeline(context);
-    pipeline.add(std::make_unique<qdt::UniversalDiagramization>(manager, true));
-    pipeline.add(std::make_unique<qdt::ArrayEliminationDiagramization>());
+    diagramization::Pipeline pipeline(context);
+    pipeline.add(std::make_unique<diagramization::Universal>(manager, true));
+    pipeline.add(std::make_unique<diagramization::ArrayElimination>());
     auto view = pipeline.project_views(problem).at(&p);
     auto first = manager.quantifiers(&p).front();
     check(view.dimensions == std::vector<tf::Expr>{n, value, p.length(0), first->quantifier, first->accessor},
@@ -165,7 +168,6 @@ namespace {
   }
 
   void check_domain_names(tf::Context &context) {
-    namespace qdt = tapis::HornICE::qdt;
     using Domain = tapis::AttributeDomain;
     auto parse = [](std::string domains) {
       tapis::Options options;
@@ -188,9 +190,9 @@ namespace {
 
     auto integer = context.Int.sort();
     tapis::Predicate p(context.UF.constant("pairs", {integer, integer}, context.Bool.sort()));
-    tapis::HornICE::AttributeManager manager;
+    attr::AttributeManager manager;
     auto same_sign = [&](const std::vector<tf::Expr> &terms) {
-      return qdt::create_enumerator(Domain::SameSignBound, &p, terms, manager, context);
+      return attr::create_enumerator(Domain::SameSignBound, &p, terms, manager, context);
     };
     auto pairs = same_sign(p.parameters());
     pairs->enumerate();
@@ -199,7 +201,6 @@ namespace {
   }
 
   void check_enumeration(tf::Context &source) {
-    namespace qdt = tapis::HornICE::qdt;
     using Domain = tapis::AttributeDomain;
     auto integer = source.Int.sort();
     auto boolean = source.Bool.sort();
@@ -216,13 +217,13 @@ namespace {
     options.data_domains = {Domain::Equality, Domain::Octahedron};
     for(bool mix: {false, true}) {
       options.mix_data_indexes = mix;
-      qdt::EnumerationTerms terms(view, source);
-      tapis::HornICE::AttributeManager manager;
-      qdt::EnumerationTerms::Enumerators indices, data;
+      attr::EnumerationTerms terms(view, source);
+      attr::AttributeManager manager;
+      attr::EnumerationTerms::Enumerators indices, data;
       terms.create_enumerators(&p, manager, source, indices, data);
       bool modulo = false;
       for(const auto &enumerator: indices) {
-        if(dynamic_cast<qdt::Kmod0Enumerator *>(enumerator.get())) {
+        if(dynamic_cast<attr::Kmod0Enumerator *>(enumerator.get())) {
           modulo = true;
           check(enumerator->terms() == std::vector<tf::Expr>{k}, "Modulo domain used a non-quantifier");
         } else if(!enumerator->has_terminated()) {
@@ -242,7 +243,6 @@ namespace {
   }
 
   void check_enumeration_order(tf::Context &context) {
-    namespace qdt = tapis::HornICE::qdt;
     using Domain = tapis::AttributeDomain;
     auto integer = context.Int.sort();
     tapis::Predicate p(context.UF.constant("order", {integer, integer, integer}, context.Bool.sort()));
@@ -253,8 +253,8 @@ namespace {
 
     // Equal gains are resolved by insertion order. Inspect the seed and the first refinement together.
     auto batches = [&](Domain domain, const std::vector<tf::Expr> &terms, std::size_t seed, std::size_t total) {
-      tapis::HornICE::AttributeManager manager(tapis::LearningViews{{&p, {}}});
-      auto enumerator = qdt::create_enumerator(domain, &p, terms, manager, context);
+      attr::AttributeManager manager(tapis::LearningViews{{&p, {}}});
+      auto enumerator = attr::create_enumerator(domain, &p, terms, manager, context);
       check(enumerator && !enumerator->has_terminated(), "Missing enumerator for a nonempty domain");
       enumerator->enumerate();
       const auto &attributes = manager.attributes().at(&p);

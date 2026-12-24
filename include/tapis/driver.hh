@@ -6,7 +6,7 @@
 
 #include "tapis/options.hh"
 #include "tapis/pass.hh"
-#include "tapis/engines/engine.hh"
+#include "tapis/result.hh"
 
 namespace tapis {
 

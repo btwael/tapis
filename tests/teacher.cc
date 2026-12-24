@@ -9,14 +9,14 @@
 #include <utility>
 #include <variant>
 #include "termface/solvers/z3/solver.hh"
-#include "tapis/engines/hornice/qdt/quantifier.hh"
-#include "tapis/engines/hornice/teacher/teacher.hh"
+#include "tapis/quantifier.hh"
+#include "tapis/ice/teacher/teacher.hh"
 #include "tapis/options.hh"
 
 namespace {
 
   namespace tf = termface::core;
-  namespace ice = tapis::HornICE;
+  namespace ice = tapis::ice;
 
   void check(bool result, const char *description) {
     if(!result) { throw std::runtime_error(description); }
@@ -161,7 +161,7 @@ namespace {
     tapis::Assertion query(tapis::CHCClause{{a}, guard, {p.apply({a})}, context.Bool.False()});
     tapis::Problem problem(context, {p}, {query});
     auto predicate = &problem.predicates().front();
-    ice::qdt::QuantifierManager indices(problem, 2);
+    tapis::QuantifierManager indices(problem, 2);
     auto left = indices.quantifiers(predicate)[0]->accessor;
     auto right = indices.quantifiers(predicate)[1]->accessor;
     ice::LambdaDefinition ascending(predicate, indices.quantify(predicate, context.le(left, right)), true);

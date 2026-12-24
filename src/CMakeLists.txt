@@ -25,19 +25,19 @@ target_link_libraries(tapis_attribute_tests PRIVATE tapislib)
 add_executable(tapis_equality_tests EXCLUDE_FROM_ALL ../tests/equalities.cc)
 target_link_libraries(tapis_equality_tests PRIVATE tapis_problem tapislib termface::solver::z3)
 
-add_executable(tapis_engine_tests EXCLUDE_FROM_ALL ../tests/engine.cc)
-target_link_libraries(tapis_engine_tests PRIVATE tapislib tapis_frontend)
+add_executable(tapis_verification_tests EXCLUDE_FROM_ALL ../tests/tapis.cc)
+target_link_libraries(tapis_verification_tests PRIVATE tapislib tapis_frontend)
 
 add_executable(tapis_teacher_tests EXCLUDE_FROM_ALL ../tests/teacher.cc)
 target_link_libraries(tapis_teacher_tests PRIVATE tapislib)
 
 add_library(tapis_dt STATIC
-        engines/attributes/attribute.cc
-        engines/attributes/attribute_manager.cc
-        engines/hornice/datapoint.cc
-        engines/hornice/hypothesis.cc
-        engines/hornice/dt/decision_tree.cc
-        engines/hornice/dt/learner.cc)
+        attributes/attribute.cc
+        attributes/attribute_manager.cc
+        ice/datapoint.cc
+        ice/hypothesis.cc
+        dt/decision_tree.cc
+        dt/learner.cc)
 target_link_libraries(tapis_dt PUBLIC tapis_problem termface::solver::z3)
 
 add_executable(tapis_decision_tree_tests EXCLUDE_FROM_ALL ../tests/decision_tree.cc)
@@ -67,34 +67,34 @@ add_library(tapis_preprocessing STATIC
 target_link_libraries(tapis_preprocessing PUBLIC tapis_problem termface::solver::z3 PRIVATE tapis_apron)
 
 add_library(tapislib STATIC
-        engines/engine.cc
+        tapis.cc
+        quantifier.cc
 
-        engines/hornice/hornice.cc
-        engines/hornice/learner.cc
-        engines/hornice/teacher/clause_query.cc
-        engines/hornice/teacher/datapoint_extractor.cc
-        engines/hornice/teacher/teacher.cc
+        ice/learner.cc
+        ice/teacher/clause_query.cc
+        ice/teacher/datapoint_extractor.cc
+        ice/teacher/teacher.cc
 
-        engines/attributes/attribute_synthesizer.cc
-        engines/attributes/program_term_analysis.cc
-        engines/attributes/pattern_enumerator.cc
-        engines/attributes/enumeration_terms.cc
-        engines/attributes/enumerator.cc
-        engines/attributes/domains/bound.cc
-        engines/attributes/domains/interval.cc
-        engines/attributes/domains/difference.cc
-        engines/attributes/domains/octagon.cc
-        engines/attributes/domains/octahedron.cc
-        engines/attributes/domains/polyhedra.cc
-        engines/attributes/domains/modulo.cc
+        attributes/attribute_synthesizer.cc
+        attributes/program_term_analysis.cc
+        attributes/pattern_enumerator.cc
+        attributes/enumeration_terms.cc
+        attributes/enumerator.cc
+        attributes/domains/bound.cc
+        attributes/domains/interval.cc
+        attributes/domains/difference.cc
+        attributes/domains/octagon.cc
+        attributes/domains/octahedron.cc
+        attributes/domains/polyhedra.cc
+        attributes/domains/modulo.cc
 
-        engines/hornice/qdt/diagram.cc
-        engines/hornice/qdt/diagramization/array_elimination.cc
-        engines/hornice/qdt/diagramization/equality.cc
-        engines/hornice/qdt/diagramization/universal.cc
-        engines/hornice/qdt/learner.cc
-        engines/hornice/qdt/quantifier.cc
-        engines/horn_ice_qdt.cc)
+        diagramization/pass.cc
+        diagramization/pipeline.cc
+        diagramization/array_elimination.cc
+        diagramization/equality.cc
+        diagramization/universal.cc
+
+        qdt/learner.cc)
 target_link_libraries(tapislib PUBLIC tapis_preprocessing tapis_dt)
 
 add_library(tapis_frontend STATIC

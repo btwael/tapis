@@ -5,17 +5,17 @@
 #include <algorithm>
 #include <stdexcept>
 #include <vector>
-#include "tapis/engines/attributes/attribute_synthesizer.hh"
-#include "tapis/engines/attributes/domains/difference.hh"
-#include "tapis/engines/attributes/program_term_analysis.hh"
-#include "tapis/engines/hornice/qdt/quantifier.hh"
+#include "tapis/attributes/attribute_synthesizer.hh"
+#include "tapis/attributes/domains/difference.hh"
+#include "tapis/attributes/program_term_analysis.hh"
+#include "tapis/quantifier.hh"
 #include "tapis/options.hh"
 
 namespace {
 
   namespace tf = termface::core;
-  namespace ice = tapis::HornICE;
-  namespace qdt = ice::qdt;
+  namespace attr = tapis::attributes;
+  namespace ice = tapis::ice;
 
   void check(bool result, const char *description) {
     if(!result) { throw std::runtime_error(description); }
@@ -40,17 +40,17 @@ namespace {
     options.attr_from_program = true;
     options.index_domains = {tapis::AttributeDomain::Equality};
     options.data_domains.clear();
-    qdt::ProgramTermAnalysis analysis(problem);
+    attr::ProgramTermAnalysis analysis(problem);
     check(analysis.patterns().size() == 1, "Expected one program comparison");
     const auto &pattern = analysis.patterns().front();
     check(pattern.indices.empty() && pattern.data.size() == 2 && pattern.data[0] != pattern.data[1],
           "Two reads of one array must have independent data placeholders");
 
-    qdt::QuantifierManager manager(problem, 2);
+    tapis::QuantifierManager manager(problem, 2);
     auto x = manager.quantifiers(predicate)[0]->accessor, y = manager.quantifiers(predicate)[1]->accessor;
     tapis::LearningView view({parameters[1], x, y}, {tapis::index_bucket, tapis::data_bucket, tapis::data_bucket});
     view.aliases.emplace(parameters[2], parameters[1]);
-    qdt::AttributeSynthesizer synthesizer(manager, {{predicate, view}});
+    attr::AttributeSynthesizer synthesizer(manager, {{predicate, view}});
     check(synthesizer.initial_value_bound() == 6, "Lost the largest index literal");
     const auto &tests = synthesizer.attributes().at(predicate);
     auto projected = context.eq(context.add(parameters[1], five), parameters[1]);
@@ -92,10 +92,10 @@ namespace {
     options.index_domains.clear();
     options.data_domains.clear();
 
-    qdt::QuantifierManager manager(problem, 1);
+    tapis::QuantifierManager manager(problem, 1);
     auto first = manager.quantifiers(predicate).front()->quantifier;
     tapis::LearningView view({first}, {tapis::index_quantifier_bucket});
-    qdt::AttributeSynthesizer synthesizer(manager, {{predicate, view}});
+    attr::AttributeSynthesizer synthesizer(manager, {{predicate, view}});
     auto mentions = [&](const tf::Expr &index) {
       const auto &tests = synthesizer.attributes().at(predicate);
       return std::any_of(tests.begin(), tests.end(), [&](auto test) {
@@ -123,12 +123,12 @@ namespace {
     auto p = &problem.predicates()[0], q = &problem.predicates()[1];
     tapis::LearningViews views{{p, {p->parameters(), {tapis::data_bucket}}},
                                {q, {q->parameters(), {tapis::index_bucket}}}};
-    qdt::QuantifierManager manager(problem, 1);
+    tapis::QuantifierManager manager(problem, 1);
     auto &options = tapis::get_options().ice.learner;
     auto saved = options;
     options.data_domains = {tapis::AttributeDomain::Kmod0};
     options.index_domains = {tapis::AttributeDomain::Interval};
-    qdt::AttributeSynthesizer synthesizer(manager, views);
+    attr::AttributeSynthesizer synthesizer(manager, views);
     options = saved;
 
     z3::context z3_context;
@@ -168,8 +168,8 @@ namespace {
     tf::Context context;
     auto integer = context.Int.sort();
     tapis::Predicate p(context.UF.constant("P", {integer, integer}, context.Bool.sort()));
-    ice::AttributeManager manager;
-    qdt::DifferenceBoundEnumerator differences(&p, p.parameters(), manager, context);
+    attr::AttributeManager manager;
+    attr::DifferenceBoundEnumerator differences(&p, p.parameters(), manager, context);
     differences.enumerate();
 
     z3::context z3_context;

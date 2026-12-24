@@ -4,13 +4,14 @@
 
 #include <algorithm>
 #include <stdexcept>
-#include "tapis/engines/attributes/attribute_manager.hh"
-#include "tapis/engines/attributes/attribute_source.hh"
-#include "tapis/engines/hornice/dt/learner.hh"
+#include "tapis/attributes/attribute_manager.hh"
+#include "tapis/attributes/attribute_source.hh"
+#include "tapis/dt/learner.hh"
 
 namespace {
 
-  namespace ice = tapis::HornICE;
+  namespace attr = tapis::attributes;
+  namespace ice = tapis::ice;
 
   void check(bool result, const char *description) {
     if(!result) { throw std::runtime_error(description); }
@@ -18,19 +19,19 @@ namespace {
 
   //*-- RefiningSource
   /// Initially expose only the first Boolean parameter. Offer the second on demand.
-  struct RefiningSource: ice::AttributeSource {
+  struct RefiningSource: attr::AttributeSource {
     explicit RefiningSource(const tapis::Predicate &p) { manager.get_attribute(&p, p.parameters()[0]); }
 
-    ice::AttributeManager manager;
-    ice::UnresolvedGroups request;
+    attr::AttributeManager manager;
+    attr::UnresolvedGroups request;
 
     //*- properties
 
-    const ice::Attributes &attributes() const override { return manager.attributes(); }
+    const attr::Attributes &attributes() const override { return manager.attributes(); }
 
     //*- methods
 
-    bool refine(const ice::UnresolvedGroups &groups) override {
+    bool refine(const attr::UnresolvedGroups &groups) override {
       check(request.empty() && groups.size() == 1, "Unexpected refinement request");
       request = groups;
       auto predicate = groups.begin()->first;
@@ -54,9 +55,9 @@ int main() {
   auto positive = points.get_implication({}, b);
   auto negative = points.get_implication({a}, nullptr);
 
-  ice::AttributeManager fixed;
+  attr::AttributeManager fixed;
   fixed.get_attribute(&p, p.parameters()[0]);
-  ice::dt::Learner learner(solver, fixed);
+  tapis::dt::Learner learner(solver, fixed);
   check(learner.add_constraints({positive, points.get_implication({a}, b)}) && learner.learn(),
         "Failed to learn the initial sample");
   check(learner.sample().classification(a) == ice::Classification::unknown, "A trial label escaped into the sample");
@@ -70,7 +71,7 @@ int main() {
   check(reused && reused->at(&p).body()->sy_equals(p.parameters()[0]), "Lost the fixed attributes on reset");
 
   RefiningSource source(p);
-  ice::dt::Learner adaptive(solver, source);
+  tapis::dt::Learner adaptive(solver, source);
   check(adaptive.add_constraints({positive, points.get_implication({}, c)}) && adaptive.learn() &&
                 source.request.empty(),
         "Refined a separable sample");

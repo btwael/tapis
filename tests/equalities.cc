@@ -8,12 +8,15 @@
 #include <vector>
 #include "termface/core/context.hh"
 #include "tapis/analysis/parameter_equalities.hh"
-#include "tapis/engines/attributes/attribute.hh"
-#include "tapis/engines/hornice/qdt/diagramization/equality.hh"
+#include "tapis/attributes/attribute.hh"
+#include "tapis/diagramization/equality.hh"
+#include "tapis/diagramization/pipeline.hh"
 
 namespace {
 
   namespace tf = termface::core;
+  namespace attr = tapis::attributes;
+  namespace diagramization = tapis::diagramization;
 
   void check(bool result, const char *description) {
     if(!result) { throw std::runtime_error(description); }
@@ -51,8 +54,7 @@ namespace {
   }
 
   void check_projection() {
-    namespace ice = tapis::HornICE;
-    namespace qdt = ice::qdt;
+    namespace ice = tapis::ice;
     tf::Context source;
     auto integer = source.Int.sort();
     auto symbol = [&](const char *name) {
@@ -71,8 +73,8 @@ namespace {
     auto invariant = source.And(source.le(x, y), source.le(y, x));
     tapis::Solution invariants{{p.symbol(), invariant}, {q.symbol(), source.Bool.True()}};
     z3::context context;
-    qdt::DiagramPipeline pipeline(context);
-    pipeline.add(std::make_unique<qdt::EqualityDiagramization>(problem, invariants));
+    diagramization::Pipeline pipeline(context);
+    pipeline.add(std::make_unique<diagramization::Equality>(problem, invariants));
     auto views = pipeline.project_views(problem);
     const auto &view = views.at(&p);
     check(view.dimensions == std::vector<tf::Expr>{x, z} && view.aliases.at(y) == x,
@@ -99,16 +101,16 @@ namespace {
           "Projection changed an implication into independent labels");
 
     auto term = source.add(y, one->expr());
-    auto projected = ice::project_term(view, term);
+    auto projected = attr::project_term(view, term);
     check(projected && source.free_variables(*projected) == std::vector<tf::Expr>{x},
           "An attribute still mentions an omitted parameter");
-    auto constraint = ice::project_term(view, source.le(term, one->expr()));
-    ice::Attribute attribute(&p, constraint.value());
+    auto constraint = attr::project_term(view, source.le(term, one->expr()));
+    attr::Attribute attribute(&p, constraint.value());
     check(attribute.satisfied_by(points[0]) && !attribute.satisfied_by(points[1]),
           "Projected attribute did not evaluate on representative values");
     const auto &name = std::static_pointer_cast<tf::Constant>(y)->name();
-    check(!ice::project_term(view, source.Int.constant(name)), "Matched an unrelated program variable by name");
-    check(!ice::project_term(view, source.Int.constant(name + "!1")), "Captured a different SSA version");
+    check(!attr::project_term(view, source.Int.constant(name)), "Matched an unrelated program variable by name");
+    check(!attr::project_term(view, source.Int.constant(name + "!1")), "Captured a different SSA version");
 
     auto outside = sample(zero, one);
     auto negative = manager.get_implication({outside}, nullptr);

@@ -124,11 +124,11 @@ namespace tapis {
       if(delimiter == std::string_view::npos && ++i == argc) return false;
       auto value = delimiter == std::string_view::npos ? std::string_view(argv[i]) : argument.substr(delimiter + 1);
       if(name == "engine") {
-        if(value == "qdt") engine = EngineKind::horn_ice_qdt;
+        if(value == "qdt") mode = Mode::verify;
         else if(value == "c2smt2")
-          engine = EngineKind::c_to_smtlib;
+          mode = Mode::c_to_smtlib;
         else if(value == "info")
-          engine = EngineKind::problem_info;
+          mode = Mode::problem_info;
         else
           return false;
       } else if(name == "absint-domain" || name == "analysis.absint-domain") {

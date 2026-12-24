@@ -11,12 +11,8 @@
 
 namespace tapis {
 
-  //*-- EngineKind
-  enum class EngineKind {
-    horn_ice_qdt, // The general Horn-ICE QDT
-    c_to_smtlib,
-    problem_info
-  };
+  //*-- Mode
+  enum class Mode { verify, c_to_smtlib, problem_info };
 
   //*-- AbsIntDomain
   enum class AbsIntDomain { Box, Octagon, Polka, Bool };
@@ -112,7 +108,7 @@ namespace tapis {
     ICEOptions ice;
     OutputOptions output;
 
-    EngineKind engine = EngineKind::horn_ice_qdt;
+    Mode mode = Mode::verify;
     bool chc_quantify_for_assert = true;
     bool sanity_check = false;
     bool trace_passes = false;
