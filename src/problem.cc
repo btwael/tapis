@@ -53,6 +53,12 @@ namespace tapis {
 
   const std::string &Predicate::name() const { return std::static_pointer_cast<tf::Constant>(_symbol)->name(); }
 
+  Predicate Predicate::fresh_copy(const std::string &prefix) const {
+    auto result = *this;
+    result._symbol = _symbol->context().fresh_constant(prefix, _symbol->sort());
+    return result;
+  }
+
   tf::Expr Predicate::apply(std::vector<tf::Expr> arguments) const {
     if(arguments.size() != _parameters.size()) {
       throw std::invalid_argument("Wrong number of arguments for " + name());

@@ -80,14 +80,13 @@ namespace tapis::ice {
   tf::Expr ClauseQuery::_instantiate(const tf::Expr &atom, QueryMode mode, tf::Quantifier expand) {
     const auto &predicate = _problem.predicate_of(atom);
     const auto &definition = _hypothesis.at(&predicate);
-    const auto &body = definition.body();
-    if(mode == QueryMode::unbounded || !body->is_quantified() ||
-       std::static_pointer_cast<tf::QuantifiedExpr>(body)->quantifier() != expand) {
-      return predicate.instantiate(body, atom);
+    if(mode == QueryMode::unbounded || !definition.guarded_indices()) {
+      return predicate.instantiate(definition.body(), atom);
     }
 
-    auto [it, inserted] = _bounded_bodies.try_emplace(&predicate);
-    if(inserted) { it->second = definition.bounded_body(_bounds.max_size); }
+    auto &cache = expand == tf::Quantifier::forall ? _bounded_antecedents : _bounded_heads;
+    auto [it, inserted] = cache.try_emplace(&predicate);
+    if(inserted) { it->second = definition.bounded_body(_bounds.max_size, expand); }
     return predicate.instantiate(it->second, atom);
   }
 

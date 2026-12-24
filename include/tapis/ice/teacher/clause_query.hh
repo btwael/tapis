@@ -39,7 +39,9 @@ namespace tapis::ice {
     const Hypothesis &_hypothesis;
     const SearchBounds &_bounds;
     termface::core::Solver &_solver;
-    std::unordered_map<const Predicate *, termface::core::Expr> _bounded_bodies;
+    // The same predicate can occur in both polarities of a recursive clause.
+    std::unordered_map<const Predicate *, termface::core::Expr> _bounded_antecedents;
+    std::unordered_map<const Predicate *, termface::core::Expr> _bounded_heads;
     std::unordered_set<termface::core::Expr> _arrays;
     std::vector<termface::core::Expr> _elements;
 

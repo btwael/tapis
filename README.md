@@ -218,21 +218,31 @@ Tapis accepts a subset of the C language with support for procedure calls. For e
   Enable mixing of index and data domains for attribute generation.  
   In this mode, attributes are enumerated from the set specified by `--ice.learner.index_domains`.
 
-- `--quantification [forall|exists]`
-  Choose universal (default) or existential quantification for learned invariants
-  and procedure contracts. The choice applies to all predicates and does not
-  change quantifiers written in the input specification.
+- `--quantification <mode>`
+  Use `forall` (the default) to learn universally quantified invariants and
+  procedure contracts, or `exists` to learn existentially quantified ones.
+  Quote mixed modes so the shell passes `&` and `|` to Tapis as part of the argument.
+
+  - `--quantification 'forall&exists'` requires both properties to hold.
+  - `--quantification 'forall|exists'` requires at least one property to hold.
+
+  Mixed modes learn two classifiers jointly for each predicate
+  with an observed array. The quantifiers have separate scopes. On an empty
+  index domain the universal property holds and the existential property fails.
+  Quantifiers in the input specification are unchanged.
 
 - `--qdt.quantifiers [number]`  
   Set the initial number of quantifier variables per array.  
-  If this number is insufficient, Tapis will automatically increase it during learning.  
+  Tapis increases this number when the projected sample becomes inconsistent.
+  In mixed modes both classifiers use the same number of indices and refine together.
   **Default:** `1`
 
 - `--no-qdt.bounded_data_values`  
   Disable bounding of data values in generated counterexamples.
 
+
 Attribute domains select the predicates enumerated for learning invariants.
-Combine them with `+`, as in `int.le+int.interval`. See [`benchmarking/info.py`](benchmarking/info.py) for examples.
+Combine them with `+`, as in `int.le+int.interval`.
 
 | Attribute domain | Predicates |
 | --- | --- |

@@ -5,6 +5,7 @@
 import json
 import math
 import os
+import shlex
 import sys
 import time
 from easyprocess import EasyProcess
@@ -29,7 +30,7 @@ def get_command(tool, name):
         command += " --absint-domain " + benchmark["parameters"]["tapis"]["absint_domain"]
         command += " --qdt.quantifiers " + str(benchmark["parameters"]["tapis"]["quantifiers"])
         if "quantification" in benchmark["parameters"]["tapis"]:
-            command += " --quantification " + benchmark["parameters"]["tapis"]["quantification"]
+            command += " --quantification " + shlex.quote(benchmark["parameters"]["tapis"]["quantification"])
         if "attr_from_spec" in benchmark["parameters"]["tapis"] and benchmark["parameters"]["tapis"][
             "attr_from_spec"] == False:
             command += " --no-ice.learner.attr_from_spec "
@@ -130,7 +131,7 @@ def get_result(tool, benchmark):
         if os.path.isfile(bench_res_path):
             with open(bench_res_path, 'r') as f:
                 data = json.load(f)
-                if info["source"] == "existential":
+                if info["source"] in ("existential", "mixed"):
                     expected = info["expected_verdict"].upper()
                     return any(elapsed <= timeout and output.strip().splitlines()[-1:] == [expected]
                                for elapsed, output in data["times"])
@@ -455,8 +456,11 @@ elif command == "results":
               "    - unsafe: " + str(results["sv-comp"]["unsafe"]) + "/37")
         if tool == "tapis":
             # Keep the original 215-program comparison separate.
-            counts = results["existential"]
-            print("  - Existential (separate suite):\n"
-                  f"    - iterative: {counts['iterative']}/14\n"
-                  f"    - rec: {counts['rec']}/12\n"
-                  f"    - total: {counts['iterative'] + counts['rec']}/26")
+            for source in ("existential", "mixed"):
+                counts = results[source]
+                suite = [b for b in benchmarks if b["source"] == source]
+                recursive = sum(b["features"]["recursive-procedures"] for b in suite)
+                print(f"  - {source.capitalize()} (separate suite):\n"
+                      f"    - iterative: {counts['iterative']}/{len(suite) - recursive}\n"
+                      f"    - rec: {counts['rec']}/{recursive}\n"
+                      f"    - total: {counts['iterative'] + counts['rec']}/{len(suite)}")

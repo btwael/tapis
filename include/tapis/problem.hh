@@ -58,6 +58,9 @@ namespace tapis {
 
     //*- methods
 
+    /// Keep the canonical parameters, lengths and annotations under a fresh symbol.
+    Predicate fresh_copy(const std::string &prefix) const;
+
     termface::core::Expr apply(std::vector<termface::core::Expr> arguments) const;
 
     /// Apply a definition over the canonical parameters to the arguments of an occurrence.

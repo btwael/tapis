@@ -39,6 +39,9 @@ namespace tapis {
       return _injected_access_variables.at(predicate);
     }
 
+    /// Includes arrays whose first index will be introduced by refinement.
+    bool can_quantify(const Predicate *predicate) const;
+
     //*- methods
 
     void increase(unsigned long count);

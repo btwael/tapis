@@ -12,19 +12,33 @@
 namespace tapis::diagramization {
 
   //*-- Quantification
-  void Quantification::project_view(const Predicate *predicate, LearningView &view) const {
-    for(auto qi: _manager.quantifiers(predicate)) {
-      view.dimensions.push_back(qi->quantifier);
-      view.buckets.emplace_back(index_quantifier_bucket);
-      view.dimensions.push_back(qi->accessor);
-      view.buckets.emplace_back(data_bucket);
+  void Quantification::set_kind(const Predicate *predicate, termface::core::Quantifier kind) {
+    _kinds.insert_or_assign(predicate, kind);
+  }
+
+  termface::core::Quantifier Quantification::kind(const Predicate *predicate) const {
+    auto it = _kinds.find(predicate);
+    return it == _kinds.end() ? _kind : it->second;
+  }
+
+  void Quantification::transform(Problem &problem) {
+    _sources.clear();
+    for(auto &[predicate, view]: problem.views()) {
+      if(view.source) { _sources.emplace(predicate, view.source); }
+      for(auto qi: _manager.quantifiers(view.source ? view.source : predicate)) {
+        view.dimensions.push_back(qi->quantifier);
+        view.buckets.emplace_back(index_quantifier_bucket);
+        view.dimensions.push_back(qi->accessor);
+        view.buckets.emplace_back(data_bucket);
+      }
     }
   }
 
-  z3::expr Quantification::project(z3::context &context, const Predicate *predicate, const ice::DatapointValues &source,
-                                   const Next &next) const {
-    const auto &quantifiers = _manager.quantifiers(predicate);
-    if(quantifiers.empty()) { return next(source); }
+  z3::expr Quantification::project(const ice::Datapoint *point, const Predicate *predicate,
+                                   const ice::DatapointValues &source, const Next &next) const {
+    auto &context = point->constant().ctx();
+    const auto &quantifiers = _manager.quantifiers(point->predicate());
+    if(quantifiers.empty()) { return next(predicate, source); }
 
     // Refinement may interleave quantifiers from different arrays. Keep an
     // independent lower bound for each array while enumerating assignments.
@@ -33,7 +47,7 @@ namespace tapis::diagramization {
     std::map<termface::core::Expr, std::size_t> lower_bounds;
     auto enumerate = [&](auto &self, std::size_t depth) -> void {
       if(depth == quantifiers.size()) {
-        labels.push_back(next(values));
+        labels.push_back(next(predicate, values));
         return;
       }
 
@@ -51,16 +65,19 @@ namespace tapis::diagramization {
     };
     enumerate(enumerate, 0);
 
-    const bool universal = _kind == termface::core::Quantifier::forall;
+    const bool universal = kind(predicate) == termface::core::Quantifier::forall;
     if(labels.empty()) { return context.bool_val(universal); }
     if(labels.size() == 1) { return labels[0]; }
     return universal ? z3::mk_and(labels) : z3::mk_or(labels);
   }
 
-  ice::LambdaDefinition Quantification::lift(const ice::LambdaDefinition &definition) const {
-    auto predicate = definition.predicate();
-    auto body = _manager.quantify(predicate, definition.body(), _kind, !_quantify);
-    return ice::LambdaDefinition(predicate, body, _quantify);
+  void Quantification::lift(ice::Hypothesis &hypothesis) const {
+    for(auto &[predicate, definition]: hypothesis) {
+      auto it = _sources.find(predicate);
+      auto source = it == _sources.end() ? predicate : it->second;
+      auto body = _manager.quantify(source, definition.body(), kind(predicate), !_quantify);
+      definition = ice::LambdaDefinition(predicate, std::move(body), _quantify);
+    }
   }
 
   bool Quantification::refine() {

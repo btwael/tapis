@@ -5714,16 +5714,18 @@ benchmarks = [
 ]
 
 
-def _existential_benchmark(name):
+def _quantified_benchmark(name, source):
     recursive = name.endswith("-rec.c")
     group = "rec" if recursive else "iterative"
     duplicate = name.startswith("array-has-duplicate-")
+    mixed = source == "mixed"
+    extremum = name.startswith(("array-max-", "array-min-"))
     return {
-        # Some search examples have the same filename as their TAPIS-Bench counterparts.
-        "name": "exists-" + name,
-        "relative_path": f"./existential/{group}/{name}",
+        # The same algorithm may have different specifications in different suites.
+        "name": ("mixed-" if mixed else "exists-") + name,
+        "relative_path": f"./{source}/{group}/{name}",
         "expected_verdict": "safe",
-        "source": "existential",
+        "source": source,
         "features": {
             "arrays": True,
             "infinite-arrays": False,
@@ -5737,10 +5739,10 @@ def _existential_benchmark(name):
         "parameters": {
             "tapis": {
                 "index_domain": "int.eq" if duplicate or name.startswith("array-equals-") else "int.le+int.interval",
-                "data_domain": "int.eq",
+                "data_domain": "int.eq+int.le" if extremum else "int.eq",
                 "absint_domain": "oct",
                 "attr_from_program": False,
-                "quantification": "exists",
+                "quantification": "forall&exists" if mixed else "exists",
                 "quantifiers": 2 if duplicate else 1
             }
         }
@@ -5748,7 +5750,7 @@ def _existential_benchmark(name):
 
 
 # Tapis existential benchmarks, Table 8.1.
-benchmarks.extend(_existential_benchmark(name) for name in (
+benchmarks.extend(_quantified_benchmark(name, "existential") for name in (
     "array-equals-fwd.c",
     "array-equals-bwd.c",
     "array-equals-both.c",
@@ -5775,6 +5777,17 @@ benchmarks.extend(_existential_benchmark(name) for name in (
     "array-find-min-fwd-rec.c",
     "array-find-min-bwd-rec.c",
     "array-find-min-both-rec.c",
+))
+
+
+# Complete specifications for membership and attained extrema.
+benchmarks.extend(_quantified_benchmark(name, "mixed") for name in (
+    "array-find-fwd.c",
+    "array-max-fwd.c",
+    "array-min-fwd.c",
+    "array-find-fwd-rec.c",
+    "array-max-fwd-rec.c",
+    "array-min-fwd-rec.c",
 ))
 
 

@@ -165,11 +165,16 @@ namespace tapis {
         number(value, ice.qdt.quantifier_numbers);
       } else if(name == "quantification" || name == "qdt.quantification") {
         if(value == "forall" || (name == "qdt.quantification" && value == "f")) {
-          ice.qdt.quantification = termface::core::Quantifier::forall;
+          ice.qdt.quantification = QuantificationMode::forall;
         } else if(value == "exists" || (name == "qdt.quantification" && value == "e")) {
-          ice.qdt.quantification = termface::core::Quantifier::exists;
+          ice.qdt.quantification = QuantificationMode::exists;
+        } else if(value == "forall&exists") {
+          ice.qdt.quantification = QuantificationMode::conjunction;
+        } else if(value == "forall|exists") {
+          ice.qdt.quantification = QuantificationMode::disjunction;
         } else {
-          throw std::invalid_argument("Expected forall or exists for --quantification");
+          throw std::invalid_argument(
+                  "Expected forall, exists, 'forall&exists' or 'forall|exists' for --quantification");
         }
       } else {
         return false;

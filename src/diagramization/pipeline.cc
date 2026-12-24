@@ -20,14 +20,10 @@ namespace tapis::diagramization {
     _passes.push_back(std::move(pass));
   }
 
-  LearningViews Pipeline::project_views(const Problem &problem) const {
-    LearningViews views;
-    for(const auto &predicate: problem.predicates()) {
-      const auto &source = predicate.view();
-      auto &view = views.try_emplace(&predicate, source.dimensions, source.buckets).first->second;
-      for(const auto &pass: _passes) { pass->project_view(&predicate, view); }
-    }
-    return views;
+  LearningViews Pipeline::project_views(const tapis::Problem &problem) const {
+    Problem projected(problem);
+    for(const auto &pass: _passes) { pass->transform(projected); }
+    return std::move(projected.views());
   }
 
   bool Pipeline::observe(const ice::DatapointConstraints &constraints) {
@@ -42,20 +38,23 @@ namespace tapis::diagramization {
     if(auto it = _cache.find(source); it != _cache.end()) { return it->second; }
 
     ice::Datapoints points;
-    auto visit = [&](auto &self, std::size_t stage, const ice::DatapointValues &values) -> z3::expr {
+    auto visit = [&](auto &self, std::size_t stage, const Predicate *predicate,
+                     const ice::DatapointValues &values) -> z3::expr {
       if(stage == _passes.size()) {
-        auto point = _manager.get_datapoint(source->predicate(), values);
+        auto point = _manager.get_datapoint(predicate, values);
         points.push_back(point);
         return point->constant();
       }
-      return _passes[stage]->project(source->constant().ctx(), source->predicate(), values,
-                                     [&](const ice::DatapointValues &next) { return self(self, stage + 1, next); });
+      return _passes[stage]->project(source, predicate, values,
+                                     [&](const Predicate *target, const ice::DatapointValues &next) {
+                                       return self(self, stage + 1, target, next);
+                                     });
     };
-    auto formula = visit(visit, 0, source->values());
+    auto formula = visit(visit, 0, source->predicate(), source->values());
     return _cache.emplace(source, Projection{std::move(formula), std::move(points)}).first->second;
   }
 
-  const ice::DatapointConstraint *Pipeline::reduce(const ice::DatapointConstraint *constraint) {
+  const ice::DatapointConstraint *Pipeline::reduce_constraint(const ice::DatapointConstraint *constraint) {
     auto formula = constraint->formula();
     auto &context = formula.ctx();
     z3::expr_vector from(context), to(context);
@@ -75,14 +74,12 @@ namespace tapis::diagramization {
   ice::DatapointConstraints Pipeline::reduce(const ice::DatapointConstraints &constraints) {
     ice::DatapointConstraints reduced;
     reduced.reserve(constraints.size());
-    for(auto constraint: constraints) { reduced.push_back(reduce(constraint)); }
+    for(auto constraint: constraints) { reduced.push_back(reduce_constraint(constraint)); }
     return reduced;
   }
 
   void Pipeline::lift(ice::Hypothesis &hypothesis) const {
-    for(auto it = _passes.rbegin(); it != _passes.rend(); ++it) {
-      for(auto &[predicate, definition]: hypothesis) { definition = (*it)->lift(definition); }
-    }
+    for(auto it = _passes.rbegin(); it != _passes.rend(); ++it) { (*it)->lift(hypothesis); }
   }
 
   bool Pipeline::refine(ice::DatapointSet &sample) {
@@ -92,7 +89,7 @@ namespace tapis::diagramization {
     for(auto point: sample.datapoints()) {
       const auto &projection = project(point);
       if(!projection.points.empty()) { continue; }
-      (projection.formula.is_true() ? positive : negative).push_back(point);
+      (projection.formula.simplify().is_true() ? positive : negative).push_back(point);
     }
     if(!positive.empty() || !negative.empty()) {
       auto trial = sample.working_copy();

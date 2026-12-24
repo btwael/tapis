@@ -91,7 +91,9 @@ add_library(tapislib STATIC
         attributes/domains/polyhedra.cc
         attributes/domains/modulo.cc
 
+        diagramization/problem.cc
         diagramization/pass.cc
+        diagramization/composition.cc
         diagramization/pipeline.cc
         diagramization/array_elimination.cc
         diagramization/equality.cc

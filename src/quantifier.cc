@@ -13,9 +13,21 @@ namespace tapis {
 
   namespace tf = termface::core;
 
+  static bool observes_array(const Predicate *predicate, std::size_t i) {
+    if(predicate->parameter_info(i).is_shadow && get_options().ice.qdt.abstract_summary_input_arrays) { return false; }
+    return predicate->parameters()[i]->sort()->is_sized_array();
+  }
+
   //*-- QuantifierManager
   QuantifierManager::QuantifierManager(const Problem &problem, unsigned long quantifier_per_array) : _problem(problem) {
     add_indices(quantifier_per_array, true);
+  }
+
+  bool QuantifierManager::can_quantify(const Predicate *predicate) const {
+    for(std::size_t i = 0; i < predicate->parameters().size(); ++i) {
+      if(observes_array(predicate, i)) { return true; }
+    }
+    return false;
   }
 
   void QuantifierManager::increase(unsigned long count) { add_indices(count, false); }
@@ -29,9 +41,8 @@ namespace tapis {
       for(std::size_t i = 0; i < parameters.size(); ++i) {
         const auto &array = parameters[i];
         const auto &info = predicate->parameter_info(i);
-        if(info.is_shadow && get_options().ice.qdt.abstract_summary_input_arrays) { continue; }
-        auto sort = std::dynamic_pointer_cast<tf::SizedArraySort>(array->sort());
-        if(!sort) { continue; }
+        if(!observes_array(predicate, i)) { continue; }
+        auto sort = std::static_pointer_cast<tf::SizedArraySort>(array->sort());
 
         auto access = [&](const tf::Expr &index, const std::string &name) {
           auto accessor = context().constant("!" + info.name + name + "@0", sort->element());

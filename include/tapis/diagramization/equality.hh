@@ -14,13 +14,13 @@ namespace tapis::diagramization {
   /// lifted hypothesis with the preanalysis invariant outside the quantifiers.
   class Equality final: public Pass {
   public:
-    Equality(const Problem &problem, const Solution &invariants);
+    Equality(const tapis::Problem &problem, const Solution &invariants);
 
     //*- methods
 
     void project_view(const Predicate *predicate, LearningView &view) const override;
 
-    z3::expr project(z3::context &context, const Predicate *predicate, const ice::DatapointValues &values,
+    z3::expr project(const ice::Datapoint *source, const Predicate *predicate, const ice::DatapointValues &values,
                      const Next &next) const override;
 
     bool observe(const ice::DatapointConstraints &constraints) override;

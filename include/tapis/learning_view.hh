@@ -21,6 +21,9 @@ namespace tapis {
 
     /// Each omitted scalar maps directly to its surviving representative.
     Aliases aliases;
+
+    /// A fresh learning predicate borrows its program terms from this declaration.
+    const Predicate *source = nullptr;
   };
 
   using LearningViews = std::map<const Predicate *, LearningView>;

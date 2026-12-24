@@ -13,25 +13,32 @@ namespace tapis::diagramization {
   /// Use the same quantifier for the Boolean projection and the lifted classifier.
   class Quantification: public Pass {
   public:
+    Quantification(QuantifierManager &manager, termface::core::Quantifier kind, bool quantify = true)
+        : _manager(manager), _kind(kind), _quantify(quantify) {}
+
     //*- methods
 
-    void project_view(const Predicate *predicate, LearningView &view) const override;
+    void set_kind(const Predicate *predicate, termface::core::Quantifier kind);
 
-    z3::expr project(z3::context &context, const Predicate *predicate, const ice::DatapointValues &source,
+    void transform(Problem &problem) override;
+
+    z3::expr project(const ice::Datapoint *source, const Predicate *predicate, const ice::DatapointValues &values,
                      const Next &next) const override;
 
-    ice::LambdaDefinition lift(const ice::LambdaDefinition &definition) const override;
+    void lift(ice::Hypothesis &hypothesis) const override;
 
     bool refine() override;
 
-  protected:
-    Quantification(QuantifierManager &manager, termface::core::Quantifier kind, bool quantify)
-        : _manager(manager), _kind(kind), _quantify(quantify) {}
-
   private:
+    std::map<const Predicate *, const Predicate *> _sources;
+    std::map<const Predicate *, termface::core::Quantifier> _kinds;
     QuantifierManager &_manager;
     termface::core::Quantifier _kind;
     bool _quantify;
+
+    //*- methods
+
+    termface::core::Quantifier kind(const Predicate *predicate) const;
   };
 
 } // namespace tapis::diagramization

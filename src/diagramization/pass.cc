@@ -7,7 +7,17 @@
 namespace tapis::diagramization {
 
   //*-- Pass
-  ice::LambdaDefinition Pass::lift(const ice::LambdaDefinition &definition) const { return definition; }
+  void Pass::transform(Problem &problem) {
+    for(auto &[predicate, view]: problem.views()) {
+      auto source = view.source;
+      project_view(source ? source : predicate, view);
+      view.source = source;
+    }
+  }
+
+  void Pass::project_view(const Predicate *, LearningView &) const {}
+
+  void Pass::lift(ice::Hypothesis &) const {}
 
   bool Pass::observe(const ice::DatapointConstraints &) { return false; }
 

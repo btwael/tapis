@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <optional>
 #include <unordered_map>
 #include "tapis/problem.hh"
 
@@ -20,9 +21,12 @@ namespace tapis::ice {
 
     inline const termface::core::Expr &body() const { return _body; }
 
+    inline bool guarded_indices() const { return _guarded_indices; }
+
     //*- methods
 
-    termface::core::Expr bounded_body(unsigned long max_size) const;
+    termface::core::Expr bounded_body(unsigned long max_size,
+                                      std::optional<termface::core::Quantifier> expand = std::nullopt) const;
 
   private:
     const Predicate *_predicate;

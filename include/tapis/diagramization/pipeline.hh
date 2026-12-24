@@ -21,8 +21,9 @@ namespace tapis::diagramization {
 
     void add(std::unique_ptr<Pass> pass);
 
-    /// Apply the same passes to the signature and the concrete tuples.
-    LearningViews project_views(const Problem &problem) const;
+    /// Prepare the target views and source mappings before reducing or lifting.
+    /// Repeat after a change of aliases or quantifier count.
+    LearningViews project_views(const tapis::Problem &problem) const;
 
     bool observe(const ice::DatapointConstraints &constraints);
 
@@ -52,7 +53,7 @@ namespace tapis::diagramization {
 
     const Projection &project(const ice::Datapoint *source);
 
-    const ice::DatapointConstraint *reduce(const ice::DatapointConstraint *constraint);
+    const ice::DatapointConstraint *reduce_constraint(const ice::DatapointConstraint *constraint);
   };
 
 } // namespace tapis::diagramization

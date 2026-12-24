@@ -22,7 +22,7 @@ namespace tapis::attributes {
     _manager.reset(views);
     auto &context = _quantifiers.context();
     for(const auto &[predicate, view]: views) {
-      auto projected = _program.project(predicate, view, _quantifiers);
+      auto projected = _program.project(view.source ? view.source : predicate, view, _quantifiers);
       for(const auto &property: projected.properties) { _manager.get_attribute(predicate, property); }
 
       // Only domains with further batches need to survive seeding.

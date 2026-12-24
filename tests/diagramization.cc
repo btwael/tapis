@@ -10,6 +10,8 @@
 #include <vector>
 #include "termface/solvers/z3/solver.hh"
 #include "tapis/diagramization/array_elimination.hh"
+#include "tapis/diagramization/composition.hh"
+#include "tapis/diagramization/equality.hh"
 #include "tapis/diagramization/existential.hh"
 #include "tapis/diagramization/pipeline.hh"
 #include "tapis/diagramization/universal.hh"
@@ -31,7 +33,7 @@ namespace {
     tf::Context context;
     tf::Sort array = context.SizedArray.sort(context.Int.sort());
     tapis::Predicate p{context.UF.constant("P", {array}, context.Bool.sort())};
-    tapis::Problem problem{context, {p}, {}};
+    tapis::Problem problem{context, {p, tapis::Predicate(context.Bool.constant("ready"))}, {}};
     const tapis::Predicate *predicate = &problem.predicates().front();
 
     //*- methods
@@ -135,7 +137,7 @@ namespace {
     Arrays a;
     auto &mode = tapis::get_options().ice.qdt.quantification;
     auto saved = mode;
-    mode = tf::Quantifier::exists;
+    mode = tapis::QuantificationMode::exists;
     tapis::QuantifierManager manager(a.problem, 1);
     tapis::qdt::Learner learner(manager);
     auto &points = learner.datapoint_manager();
@@ -158,6 +160,113 @@ namespace {
     check(std::get<ice::LearningFailure>(conflict) == ice::LearningFailure::inconsistent,
           "Did not detect a contradiction in the concrete sample");
     mode = saved;
+  }
+
+  void check_composition() {
+    tf::Context context;
+    auto integer = context.Int.sort();
+    auto array = context.SizedArray.sort(integer);
+    tapis::Predicate p(context.UF.constant("P", {array, integer}, context.Bool.sort()));
+    tapis::Problem problem(context, {p}, {});
+    auto source = &problem.predicates().front();
+    auto n = source->parameters()[1];
+    auto length = source->length(0);
+    tapis::Solution invariants{{source->symbol(), context.eq(n, length)}};
+
+    z3::context z3;
+    diagramization::Pipeline pipeline(z3);
+    auto outer = std::make_unique<diagramization::Conjoin>();
+    const auto &[left, right] = outer->split(source);
+    auto inner = std::make_unique<diagramization::Disjoin>();
+    const auto &[first, second] = inner->split(&right);
+    pipeline.add(std::move(outer));
+    pipeline.add(std::move(inner));
+    pipeline.add(std::make_unique<diagramization::ArrayElimination>());
+    pipeline.add(std::make_unique<diagramization::Equality>(problem, invariants));
+    auto views = pipeline.project_views(problem);
+    check(views.size() == 3 && !views.contains(source), "Did not replace the source predicate");
+    for(auto target: {&left, &first, &second}) {
+      const auto &view = views.at(target);
+      check(view.source == source && view.aliases.at(length) == n && view.dimensions == std::vector<tf::Expr>{n},
+            "Composition lost source terms or aliases");
+    }
+
+    ice::DatapointManager points(z3);
+    auto one = context.Int.value("1");
+    auto a = context.SizedArray.value(integer, {one});
+    auto example = points.get_concrete_datapoint(source, {a, one});
+    auto reduced = pipeline.reduce({points.get_implication({}, example)}).front();
+    const auto &leaves = reduced->datapoints();
+    check(leaves.size() == 3 && leaves[0]->predicate() == &left && leaves[1]->predicate() == &first &&
+                  leaves[2]->predicate() == &second && leaves[2]->values().size() == 1,
+          "Merged distinct targets with the same tuple");
+    auto expected = leaves[0]->constant() && (leaves[1]->constant() || leaves[2]->constant());
+    z3::solver solver(z3);
+    solver.add(reduced->formula() != expected);
+    check(solver.check() == z3::unsat, "Lost grouping during projection");
+
+    auto yes = context.Bool.True(), no = context.Bool.False();
+    ice::Hypothesis solution{{&left, {&left, no}}, {&first, {&first, no}}, {&second, {&second, yes}}};
+    pipeline.lift(solution);
+    check(solution.size() == 1 && solution.at(source).body()->sy_equals(context.And(no, context.Or(no, yes))),
+          "Did not lift the complete solution in reverse pass order");
+
+    auto other = points.get_concrete_datapoint(source, {a, context.Int.value("2")});
+    check(pipeline.observe({points.get_implication({other}, nullptr)}), "Failed to drop a stale source equality");
+    pipeline.clear();
+    auto restored = pipeline.project_views(problem);
+    for(auto target: {&left, &first, &second}) {
+      check(restored.at(target).aliases.empty(), "Retained an invalid alias in a composition branch");
+    }
+  }
+
+  void check_mixed(tapis::QuantificationMode mode) {
+    Arrays a;
+    auto &option = tapis::get_options().ice.qdt.quantification;
+    auto saved = option;
+    option = mode;
+    // Start without indices so the first projection must already replay both branches.
+    tapis::QuantifierManager manager(a.problem, 0);
+    tapis::qdt::Learner learner(manager);
+    auto &points = learner.datapoint_manager();
+    auto ready = points.get_concrete_datapoint(&a.problem.predicates().back(), {});
+    ice::Datapoints positives{a.point(points, {1, 0}), a.point(points, {0, 1})};
+    ice::Datapoints negatives{a.point(points, {0, 0}), a.point(points, {1, 2})};
+    auto both = a.point(points, {1, 1}), empty = a.point(points, {});
+
+    // At one index neither quantifier alone can separate the two pairs.
+    // The conjunction requires every cell to be <= 1 and some cell to be 1.
+    // Its negation gives the dual disjunction on the same observations.
+    bool conjunction = mode == tapis::QuantificationMode::conjunction;
+    if(!conjunction) { positives.swap(negatives); }
+    auto check_result = [&](const ice::LearningResult &result, std::size_t indices) {
+      auto hypothesis = std::get_if<ice::Hypothesis>(&result);
+      check(hypothesis && hypothesis->size() == 2 && manager.quantifiers(a.predicate).size() == indices,
+            "Expected one lifted definition per source predicate and synchronized indices");
+      check(hypothesis->at(ready->predicate()).body()->sy_equals(a.context.Bool.True()), "Lost the nullary fact");
+      const auto &body = hypothesis->at(a.predicate).body();
+      for(auto point: positives) { a.check_label(body, point, true); }
+      for(auto point: negatives) { a.check_label(body, point, false); }
+      a.check_label(body, empty, !conjunction);
+      if(indices == 2) { a.check_label(body, both, !conjunction); }
+    };
+
+    auto first = learner.synthesize({points.get_implication({}, ready), points.get_implication({}, positives[0]),
+                                     points.get_implication({ready, positives[0]}, positives[1]),
+                                     points.get_implication({negatives[0]}, nullptr),
+                                     points.get_implication({negatives[1]}, nullptr)});
+    check_result(first, 1);
+
+    // Adding [1,1] forces the learner to distinguish equal and unequal pairs.
+    auto extra = conjunction ? points.get_implication({both}, nullptr) : points.get_implication({}, both);
+    check_result(learner.synthesize({extra}), 2);
+
+    auto impossible = conjunction ? points.get_implication({}, empty) : points.get_implication({empty}, nullptr);
+    auto result = learner.synthesize({impossible});
+    check(std::get<ice::LearningFailure>(result) == ice::LearningFailure::insufficient &&
+                  manager.quantifiers(a.predicate).size() == 2,
+          "Tried to refine a fixed empty-domain classification");
+    option = saved;
   }
 
   void check_zero_indices() {
@@ -184,5 +293,8 @@ int main() {
   check_projection(tf::Quantifier::exists);
   check_implication();
   check_zero_indices();
+  check_composition();
   check_refinement();
+  check_mixed(tapis::QuantificationMode::conjunction);
+  check_mixed(tapis::QuantificationMode::disjunction);
 }

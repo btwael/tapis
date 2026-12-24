@@ -7,12 +7,14 @@
 #include <cstddef>
 #include <set>
 #include <string>
-#include "termface/core/expr.hh"
 
 namespace tapis {
 
   //*-- Mode
   enum class Mode { verify, c_to_smtlib, problem_info };
+
+  //*-- QuantificationMode
+  enum class QuantificationMode { forall, exists, conjunction, disjunction };
 
   //*-- AbsIntDomain
   enum class AbsIntDomain { Box, Octagon, Polka, Bool };
@@ -82,7 +84,7 @@ namespace tapis {
 
       class QDTOptions {
       public:
-        termface::core::Quantifier quantification = termface::core::Quantifier::forall;
+        QuantificationMode quantification = QuantificationMode::forall;
         unsigned long quantifier_numbers = 1;
         bool bounded_data_values = true;
         bool eliminate_equalities = true;

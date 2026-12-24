@@ -4,6 +4,7 @@
 
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -22,11 +23,13 @@ namespace {
     if(!result) { throw std::runtime_error(description); }
   }
 
-  bool has_quantifier(const tf::Expr &expression) {
-    if(expression->is_quantified()) { return true; }
+  bool has_quantifier(const tf::Expr &expression, std::optional<tf::Quantifier> kind = std::nullopt) {
+    if(auto quantified = std::dynamic_pointer_cast<tf::QuantifiedExpr>(expression)) {
+      return !kind || quantified->quantifier() == *kind || has_quantifier(quantified->formula(), kind);
+    }
     if(auto app = std::dynamic_pointer_cast<tf::AppExpr>(expression)) {
       for(const auto &argument: app->arguments()) {
-        if(has_quantifier(argument)) { return true; }
+        if(has_quantifier(argument, kind)) { return true; }
       }
     }
     return false;
@@ -233,6 +236,50 @@ namespace {
     }
   }
 
+  void check_mixed_predicate() {
+    tf::Context context;
+    auto a = context.SizedArray.constant("a", context.Int.sort());
+    auto zero = context.Int.value("0")->expr(), one = context.Int.value("1")->expr();
+    tapis::Predicate p(context.UF.constant("P", {a->sort()}, context.Bool.sort()));
+    auto atom = p.apply({a});
+    // On [1], all cells are positive and there is no zero. The fallback at
+    // index 1 must not satisfy the existential or disprove the universal.
+    auto guard = context.And(context.eq(context.SizedArray.size(a), one),
+                             context.eq(context.SizedArray.select(a, zero, zero), one));
+    tapis::CHCClause fact{{a}, guard, {}, atom};
+    tapis::CHCClause property{{a}, guard, {atom}, context.Bool.False()};
+    tapis::Problem problem(context, {p}, {tapis::Assertion(fact), tapis::Assertion(property)});
+    auto predicate = &problem.predicates().front();
+    tapis::QuantifierManager indices(problem, 1);
+    auto cell = indices.quantifiers(predicate).front()->accessor;
+    auto positive = indices.quantify(predicate, context.lt(zero, cell));
+    auto witness = indices.quantify(predicate, context.eq(cell, zero), tf::Quantifier::exists);
+    CountingSolver solver(context);
+    ice::SearchBounds bounds{2, 1};
+    for(bool conjunction: {true, false}) {
+      auto body = conjunction ? context.And(positive, witness) : context.Or(positive, witness);
+      ice::LambdaDefinition definition(predicate, body, true);
+      check(!has_quantifier(definition.bounded_body(2)), "Failed to expand both guarded components");
+      check(ice::LambdaDefinition(predicate, body).bounded_body(2) == body,
+            "Expanded a composition without certified guards");
+      ice::Hypothesis hypothesis{{predicate, definition}};
+      ice::ClauseQuery query(problem, hypothesis, bounds, solver);
+      for(auto mode: {ice::QueryMode::bounded_values, ice::QueryMode::bounded_size, ice::QueryMode::unbounded}) {
+        bool unbounded = mode == ice::QueryMode::unbounded;
+        check(query.check(fact, mode) == (conjunction ? tf::CheckResult::sat : tf::CheckResult::unsat),
+              "Incorrect mixed predicate in a clause head");
+        check(has_quantifier(solver.last_assertion, tf::Quantifier::forall) &&
+                      has_quantifier(solver.last_assertion, tf::Quantifier::exists) == unbounded,
+              "Expanded the wrong head component");
+        check(query.check(property, mode) == (conjunction ? tf::CheckResult::unsat : tf::CheckResult::sat),
+              "Incorrect mixed predicate in a clause body");
+        check(has_quantifier(solver.last_assertion, tf::Quantifier::exists) &&
+                      has_quantifier(solver.last_assertion, tf::Quantifier::forall) == unbounded,
+              "Reused the head expansion for an antecedent");
+      }
+    }
+  }
+
 } // namespace
 
 int main() {
@@ -241,4 +288,5 @@ int main() {
   check_unknown();
   check_guarded_antecedent();
   check_existential_head();
+  check_mixed_predicate();
 }
