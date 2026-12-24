@@ -1,0 +1,29 @@
+//
+// Copyright (c) 2022-2026 Wael-Amine Boutglay
+//
+
+bool rec_array_equals(int array1[], int array2[], int j) {
+  if(j > 0) {
+    if(array1[j - 1] != array2[j - 1]) {
+      return false;
+    }
+    return rec_array_equals(array1, array2, j - 1);
+  }
+  return true;
+}
+
+int main() {
+
+  //*-- precondition
+  unsigned int N;
+  assume(N > 0);
+  int array1[N];
+  int array2[N];
+  //*-- computation
+  bool equals = rec_array_equals(array1, array2, N);
+  //*-- specification
+  assert_exp("(=> (not equals) (exists ((k Int)) (and (<= 0 k) (< k N) (not (= ([] array1 k) ([] array2 k))))))");
+
+  return 0;
+
+}

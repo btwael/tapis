@@ -38,20 +38,21 @@ namespace tapis::diagramization {
     return changed;
   }
 
-  const ice::Datapoints &Pipeline::projections(const ice::Datapoint *source) {
+  const Pipeline::Projection &Pipeline::project(const ice::Datapoint *source) {
     if(auto it = _cache.find(source); it != _cache.end()) { return it->second; }
 
-    ice::Datapoints projected;
-    auto project = [&](auto &self, std::size_t stage, const ice::DatapointValues &values) -> void {
+    ice::Datapoints points;
+    auto visit = [&](auto &self, std::size_t stage, const ice::DatapointValues &values) -> z3::expr {
       if(stage == _passes.size()) {
-        projected.push_back(_manager.get_datapoint(source->predicate(), values));
-        return;
+        auto point = _manager.get_datapoint(source->predicate(), values);
+        points.push_back(point);
+        return point->constant();
       }
-      _passes[stage]->project(source->predicate(), values,
-                              [&](const ice::DatapointValues &next) { self(self, stage + 1, next); });
+      return _passes[stage]->project(source->constant().ctx(), source->predicate(), values,
+                                     [&](const ice::DatapointValues &next) { return self(self, stage + 1, next); });
     };
-    project(project, 0, source->values());
-    return _cache.emplace(source, std::move(projected)).first->second;
+    auto formula = visit(visit, 0, source->values());
+    return _cache.emplace(source, Projection{std::move(formula), std::move(points)}).first->second;
   }
 
   const ice::DatapointConstraint *Pipeline::reduce(const ice::DatapointConstraint *constraint) {
@@ -61,16 +62,11 @@ namespace tapis::diagramization {
     ice::Datapoints projected;
     std::unordered_set<const ice::Datapoint *> seen;
     for(auto source: constraint->datapoints()) {
-      z3::expr_vector terms(context);
-      for(auto point: projections(source)) {
-        terms.push_back(point->constant());
-        if(seen.insert(point).second) { projected.push_back(point); }
-      }
+      const auto &projection = project(source);
       from.push_back(source->constant());
-      if(terms.empty()) {
-        to.push_back(context.bool_val(true));
-      } else {
-        to.push_back(terms.size() == 1 ? terms[0] : z3::mk_and(terms));
+      to.push_back(projection.formula);
+      for(auto point: projection.points) {
+        if(seen.insert(point).second) { projected.push_back(point); }
       }
     }
     return _manager.get_constraint(std::move(projected), formula.substitute(from, to));
@@ -90,12 +86,21 @@ namespace tapis::diagramization {
   }
 
   bool Pipeline::refine(ice::DatapointSet &sample) {
-    // The empty conjunction is true for every number of quantified indices.
-    ice::Datapoints empty;
+    // More indices cannot change the truth value of an empty domain.
+    // Check these fixed labels together, without committing them to the concrete sample.
+    ice::Datapoints positive, negative;
     for(auto point: sample.datapoints()) {
-      if(projections(point).empty()) { empty.push_back(point); }
+      const auto &projection = project(point);
+      if(!projection.points.empty()) { continue; }
+      (projection.formula.is_true() ? positive : negative).push_back(point);
     }
-    if(!empty.empty() && !sample.sat(empty, ice::Classification::positive)) { return false; }
+    if(!positive.empty() || !negative.empty()) {
+      auto trial = sample.working_copy();
+      if(!trial.force(positive, ice::Classification::positive) ||
+         !trial.force(negative, ice::Classification::negative)) {
+        return false;
+      }
+    }
 
     for(auto &pass: _passes) {
       if(pass->refine()) { return true; }

@@ -11,13 +11,18 @@
 #include <utility>
 #include "tapis/diagramization/array_elimination.hh"
 #include "tapis/diagramization/equality.hh"
+#include "tapis/diagramization/existential.hh"
 #include "tapis/diagramization/universal.hh"
 #include "tapis/options.hh"
 
 namespace tapis::qdt {
 
   static LearningViews configure(diagramization::Pipeline &pipeline, QuantifierManager &manager, bool quantify) {
-    pipeline.add(std::make_unique<diagramization::Universal>(manager, quantify));
+    if(get_options().ice.qdt.quantification == termface::core::Quantifier::exists) {
+      pipeline.add(std::make_unique<diagramization::Existential>(manager, quantify));
+    } else {
+      pipeline.add(std::make_unique<diagramization::Universal>(manager, quantify));
+    }
     pipeline.add(std::make_unique<diagramization::ArrayElimination>());
     const auto &analysis = manager.problem().preanalysis();
     if(get_options().ice.qdt.eliminate_equalities && analysis && analysis->certified && analysis->strengthened) {

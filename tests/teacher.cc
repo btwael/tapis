@@ -22,9 +22,20 @@ namespace {
     if(!result) { throw std::runtime_error(description); }
   }
 
+  bool has_quantifier(const tf::Expr &expression) {
+    if(expression->is_quantified()) { return true; }
+    if(auto app = std::dynamic_pointer_cast<tf::AppExpr>(expression)) {
+      for(const auto &argument: app->arguments()) {
+        if(has_quantifier(argument)) { return true; }
+      }
+    }
+    return false;
+  }
+
   //*-- CountingSolver
   class CountingSolver: public termface::solvers::z3::Solver {
   public:
+    using Solver::add;
     using Solver::check;
     using Solver::Solver;
 
@@ -32,8 +43,14 @@ namespace {
     unsigned witnesses = 0;
     bool fail_model = false;
     mutable unsigned models = 0;
+    tf::Expr last_assertion;
 
     //*- methods
+
+    void add(tf::Expr formula) override {
+      last_assertion = formula;
+      Solver::add(std::move(formula));
+    }
 
     // Count only clause checks. Zero preferences use the assumptions overload.
     tf::CheckResult check() override {
@@ -177,6 +194,45 @@ namespace {
     check(std::get<ice::DatapointConstraints>(result).size() == 1, "Reused an expansion from a previous hypothesis");
   }
 
+  void check_existential_head() {
+    tf::Context context;
+    auto a = context.SizedArray.constant("a", context.Int.sort());
+    auto zero = context.Int.value("0")->expr(), one = context.Int.value("1")->expr();
+    auto two = context.Int.value("2")->expr();
+    tapis::Predicate p(context.UF.constant("P", {a->sort()}, context.Bool.sort()));
+    auto atom = p.apply({a});
+    auto fact = [&](const tf::Expr &length) {
+      auto guard = context.And({context.eq(context.SizedArray.size(a), length),
+                                context.eq(context.SizedArray.select(a, zero, zero), one),
+                                context.eq(context.SizedArray.select(a, one, zero), zero)});
+      return tapis::CHCClause{{a}, guard, {}, atom};
+    };
+    // Both guards read zero at index 1. Only the longer array has a witness there.
+    auto present = fact(two), absent = fact(one);
+    tapis::Problem problem(context, {p}, {tapis::Assertion(present), tapis::Assertion(absent)});
+    auto predicate = &problem.predicates().front();
+    auto k = context.Int.constant("k");
+    auto cell = context.SizedArray.select(predicate->parameters()[0], k, zero);
+    auto body = context.exists(
+            {k}, context.And({context.le(zero, k), context.lt(k, predicate->length(0)), context.eq(cell, zero)}));
+    ice::LambdaDefinition definition(predicate, body, true);
+    check(!definition.bounded_body(2)->is_quantified() && definition.bounded_body(257) == body,
+          "Unexpected existential expansion limit");
+    check(ice::LambdaDefinition(predicate, body).bounded_body(2) == body && definition.bounded_body(0) == body,
+          "Expanded an existential without a certified bound");
+
+    CountingSolver solver(context);
+    ice::SearchBounds bounds{2, 1};
+    ice::Hypothesis hypothesis{{predicate, definition}};
+    ice::ClauseQuery query(problem, hypothesis, bounds, solver);
+    for(auto mode: {ice::QueryMode::bounded_values, ice::QueryMode::bounded_size, ice::QueryMode::unbounded}) {
+      check(query.check(present, mode) == tf::CheckResult::unsat, "Missed a witness at the last valid index");
+      check(has_quantifier(solver.last_assertion) == (mode == ice::QueryMode::unbounded),
+            "Expanded the existential head in the wrong search mode");
+      check(query.check(absent, mode) == tf::CheckResult::sat, "Accepted an out-of-bounds existential witness");
+    }
+  }
+
 } // namespace
 
 int main() {
@@ -184,4 +240,5 @@ int main() {
   check_nonlinear_clause();
   check_unknown();
   check_guarded_antecedent();
+  check_existential_head();
 }

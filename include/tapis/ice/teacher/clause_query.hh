@@ -23,7 +23,7 @@ namespace tapis::ice {
 
   //*-- ClauseQuery
   /// One hypothesis and one length bound. Only the element bound may
-  /// increase between queries, so expanded antecedents remain reusable.
+  /// increase between queries, so expanded definitions remain reusable.
   class ClauseQuery {
   public:
     ClauseQuery(const Problem &problem, const Hypothesis &hypothesis, const SearchBounds &bounds,
@@ -45,7 +45,8 @@ namespace tapis::ice {
 
     //*- methods
 
-    termface::core::Expr _instantiate(const termface::core::Expr &atom, bool expand);
+    termface::core::Expr _instantiate(const termface::core::Expr &atom, QueryMode mode,
+                                      termface::core::Quantifier expand);
 
     void _constrain(const termface::core::Expr &atom, QueryMode mode);
 

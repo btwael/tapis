@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <unordered_map>
+#include <unordered_set>
 #include "tapis/options.hh"
 
 namespace tapis {
@@ -55,7 +56,8 @@ namespace tapis {
     }
   }
 
-  tf::Expr QuantifierManager::quantify(const Predicate *predicate, tf::Expr body, bool only_substitute) {
+  tf::Expr QuantifierManager::quantify(const Predicate *predicate, tf::Expr body, tf::Quantifier kind,
+                                       bool only_substitute) const {
     const auto &indices = quantifiers(predicate);
     std::unordered_map<tf::Expr, tf::Expr> substitutions;
     for(auto accesses: {&indices, &injected_accesses(predicate)}) {
@@ -66,17 +68,27 @@ namespace tapis {
     }
     if(!substitutions.empty()) { body = context().substitute_free_constants(body, std::move(substitutions)); }
     if(only_substitute || indices.empty()) { return body; }
+    const bool universal = kind == tf::Quantifier::forall;
+    auto zero = context().Int.value("0")->expr();
     auto free = context().free_variables(body);
     if(std::none_of(indices.begin(), indices.end(),
                     [&](auto qi) { return std::find(free.begin(), free.end(), qi->quantifier) != free.end(); })) {
-      return body;
+      // Even an index-independent classifier must respect empty domains.
+      // An ordered tuple exists exactly when every participating array is nonempty.
+      if(body->sy_equals(context().Bool.value(universal)->expr())) { return body; }
+      std::vector<tf::Expr> nonempty;
+      std::unordered_set<tf::Expr> arrays;
+      for(auto qi: indices) {
+        if(arrays.insert(qi->array).second) { nonempty.push_back(context().lt(zero, qi->length)); }
+      }
+      auto domain = context().And(std::move(nonempty));
+      return universal ? context().implies(domain, body) : context().And(domain, body);
     }
 
     // Refinement interleaves indices from different arrays. Keep the ordering
     // guard local to each array, even when two arrays share a length.
     std::unordered_map<tf::Expr, tf::Expr> previous;
     std::vector<tf::Expr> variables, guards;
-    auto zero = context().Int.value("0")->expr();
     for(auto qi: indices) {
       const auto &k = qi->quantifier;
       variables.push_back(k);
@@ -86,7 +98,9 @@ namespace tapis {
       guards.push_back(context().le(zero, k));
       guards.push_back(context().lt(k, qi->length));
     }
-    return context().forall(std::move(variables), context().implies(context().And(std::move(guards)), body));
+    auto guard = context().And(std::move(guards));
+    if(universal) { return context().forall(std::move(variables), context().implies(guard, body)); }
+    return context().exists(std::move(variables), context().And(guard, body));
   }
 
 } // namespace tapis

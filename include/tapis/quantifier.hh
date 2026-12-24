@@ -44,7 +44,9 @@ namespace tapis {
     void increase(unsigned long count);
 
     /// Bind the array indices used in the learned formula.
-    termface::core::Expr quantify(const Predicate *predicate, termface::core::Expr body, bool only_substitute = false);
+    termface::core::Expr quantify(const Predicate *predicate, termface::core::Expr body,
+                                  termface::core::Quantifier kind = termface::core::Quantifier::forall,
+                                  bool only_substitute = false) const;
 
   private:
     const Problem &_problem;

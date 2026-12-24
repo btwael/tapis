@@ -5,9 +5,9 @@
 #pragma once
 
 #include <cstddef>
-#include <list>
 #include <set>
 #include <string>
+#include "termface/core/expr.hh"
 
 namespace tapis {
 
@@ -82,7 +82,7 @@ namespace tapis {
 
       class QDTOptions {
       public:
-        std::list<char> quantification;
+        termface::core::Quantifier quantification = termface::core::Quantifier::forall;
         unsigned long quantifier_numbers = 1;
         bool bounded_data_values = true;
         bool eliminate_equalities = true;

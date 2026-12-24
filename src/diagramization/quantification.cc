@@ -2,7 +2,7 @@
 // Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
-#include "tapis/diagramization/universal.hh"
+#include "tapis/diagramization/quantification.hh"
 
 #include <iostream>
 #include <map>
@@ -11,12 +11,9 @@
 
 namespace tapis::diagramization {
 
-  //*-- Universal
-  Universal::Universal(QuantifierManager &quantifier_manager, bool quantify)
-      : _quantifier_manager(quantifier_manager), _quantify(quantify) {}
-
-  void Universal::project_view(const Predicate *predicate, LearningView &view) const {
-    for(auto qi: _quantifier_manager.quantifiers(predicate)) {
+  //*-- Quantification
+  void Quantification::project_view(const Predicate *predicate, LearningView &view) const {
+    for(auto qi: _manager.quantifiers(predicate)) {
       view.dimensions.push_back(qi->quantifier);
       view.buckets.emplace_back(index_quantifier_bucket);
       view.dimensions.push_back(qi->accessor);
@@ -24,20 +21,19 @@ namespace tapis::diagramization {
     }
   }
 
-  void Universal::project(const Predicate *predicate, const ice::DatapointValues &source, const Emit &emit) const {
-    const auto &quantifiers = _quantifier_manager.quantifiers(predicate);
-    if(quantifiers.empty()) {
-      emit(source);
-      return;
-    }
+  z3::expr Quantification::project(z3::context &context, const Predicate *predicate, const ice::DatapointValues &source,
+                                   const Next &next) const {
+    const auto &quantifiers = _manager.quantifiers(predicate);
+    if(quantifiers.empty()) { return next(source); }
 
     // Refinement may interleave quantifiers from different arrays. Keep an
     // independent lower bound for each array while enumerating assignments.
+    z3::expr_vector labels(context);
     ice::DatapointValues values = source;
     std::map<termface::core::Expr, std::size_t> lower_bounds;
     auto enumerate = [&](auto &self, std::size_t depth) -> void {
       if(depth == quantifiers.size()) {
-        emit(values);
+        labels.push_back(next(values));
         return;
       }
 
@@ -47,26 +43,31 @@ namespace tapis::diagramization {
       const auto first = lower;
       for(std::size_t index = first; index < array->size(); ++index) {
         lower = index;
-        values[qi->quantifier] = _quantifier_manager.context().Int.value(std::to_string(index));
+        values[qi->quantifier] = _manager.context().Int.value(std::to_string(index));
         values[qi->accessor] = array->elements()[index];
         self(self, depth + 1);
       }
       lower = first;
     };
     enumerate(enumerate, 0);
+
+    const bool universal = _kind == termface::core::Quantifier::forall;
+    if(labels.empty()) { return context.bool_val(universal); }
+    if(labels.size() == 1) { return labels[0]; }
+    return universal ? z3::mk_and(labels) : z3::mk_or(labels);
   }
 
-  ice::LambdaDefinition Universal::lift(const ice::LambdaDefinition &definition) const {
+  ice::LambdaDefinition Quantification::lift(const ice::LambdaDefinition &definition) const {
     auto predicate = definition.predicate();
-    auto body = _quantifier_manager.quantify(predicate, definition.body(), !_quantify);
+    auto body = _manager.quantify(predicate, definition.body(), _kind, !_quantify);
     return ice::LambdaDefinition(predicate, body, _quantify);
   }
 
-  bool Universal::refine() {
+  bool Quantification::refine() {
 #ifndef NDEBUG
     std::cout << "Number of quantifier variables incremented\n";
 #endif
-    _quantifier_manager.increase(1);
+    _manager.increase(1);
     return true;
   }
 

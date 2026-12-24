@@ -1,3 +1,7 @@
+#
+# Copyright (c) 2022-2026 Wael-Amine Boutglay
+#
+
 import json
 import math
 import os
@@ -24,6 +28,8 @@ def get_command(tool, name):
         command += " --ice.learner.data_domains " + benchmark["parameters"]["tapis"]["data_domain"]
         command += " --absint-domain " + benchmark["parameters"]["tapis"]["absint_domain"]
         command += " --qdt.quantifiers " + str(benchmark["parameters"]["tapis"]["quantifiers"])
+        if "quantification" in benchmark["parameters"]["tapis"]:
+            command += " --quantification " + benchmark["parameters"]["tapis"]["quantification"]
         if "attr_from_spec" in benchmark["parameters"]["tapis"] and benchmark["parameters"]["tapis"][
             "attr_from_spec"] == False:
             command += " --no-ice.learner.attr_from_spec "
@@ -124,6 +130,10 @@ def get_result(tool, benchmark):
         if os.path.isfile(bench_res_path):
             with open(bench_res_path, 'r') as f:
                 data = json.load(f)
+                if info["source"] == "existential":
+                    expected = info["expected_verdict"].upper()
+                    return any(elapsed <= timeout and output.strip().splitlines()[-1:] == [expected]
+                               for elapsed, output in data["times"])
                 time = math.inf
                 failed = True
                 is_safe = True
@@ -357,9 +367,11 @@ def run_one(tool, program):
         json.dump(result, file)
 
 
-def run_tool(tool):
-    print("  # Running all benchmarks for tool: " + tool)
+def run_tool(tool, source=None):
+    print("  # Running " + (source or "all") + " benchmarks for tool: " + tool)
     for benchmark in benchmarks:
+        if source is not None and benchmark["source"] != source:
+            continue
         if tool not in benchmark["supported_by"]:
             continue
         run_one(tool, benchmark["name"])
@@ -414,7 +426,7 @@ elif command == "run_tool":
 
     assert (tool in tools)
 
-    run_tool(tool)
+    run_tool(tool, sys.argv[4] if len(sys.argv) > 4 else None)
 elif command == "run_all":
     print("# Running all benchmarks")
     run_all()
@@ -441,3 +453,10 @@ elif command == "results":
               "      - iterative: " + str(results["sv-comp"]["safe"] + results["tapis-bench"]["iterative"]) + "/133 \n"
               "      - recursive: " + str(results["tapis-bench"]["rec"] + results["tapis-bench"]["mut-rec"]) + "/45 \n"
               "    - unsafe: " + str(results["sv-comp"]["unsafe"]) + "/37")
+        if tool == "tapis":
+            # Keep the original 215-program comparison separate.
+            counts = results["existential"]
+            print("  - Existential (separate suite):\n"
+                  f"    - iterative: {counts['iterative']}/14\n"
+                  f"    - rec: {counts['rec']}/12\n"
+                  f"    - total: {counts['iterative'] + counts['rec']}/26")

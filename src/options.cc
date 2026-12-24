@@ -163,10 +163,13 @@ namespace tapis {
         ice.learner.data_domains = domains(value);
       } else if(name == "qdt.quantifiers") {
         number(value, ice.qdt.quantifier_numbers);
-      } else if(name == "qdt.quantification") {
-        for(auto c: value) {
-          if(c != 'f' && c != 'e') return false;
-          ice.qdt.quantification.push_back(c);
+      } else if(name == "quantification" || name == "qdt.quantification") {
+        if(value == "forall" || (name == "qdt.quantification" && value == "f")) {
+          ice.qdt.quantification = termface::core::Quantifier::forall;
+        } else if(value == "exists" || (name == "qdt.quantification" && value == "e")) {
+          ice.qdt.quantification = termface::core::Quantifier::exists;
+        } else {
+          throw std::invalid_argument("Expected forall or exists for --quantification");
         }
       } else {
         return false;

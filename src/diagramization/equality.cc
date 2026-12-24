@@ -71,15 +71,13 @@ namespace tapis::diagramization {
     view = std::move(reduced);
   }
 
-  void Equality::project(const Predicate *predicate, const ice::DatapointValues &values, const Emit &emit) const {
+  z3::expr Equality::project(z3::context &, const Predicate *predicate, const ice::DatapointValues &values,
+                             const Next &next) const {
     auto found = _aliases.find(predicate);
-    if(found == _aliases.end()) {
-      emit(values);
-      return;
-    }
+    if(found == _aliases.end()) { return next(values); }
     auto reduced = values;
     for(const auto &[variable, representative]: found->second) { reduced.erase(variable); }
-    emit(reduced);
+    return next(reduced);
   }
 
   bool Equality::observe(const ice::DatapointConstraints &constraints) {

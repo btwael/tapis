@@ -20,9 +20,7 @@ namespace tapis::ice {
     // QDT guards every quantified index by 0 <= k < length. Only the bounded
     // search enforces length <= max_size, so only it may expand the quantifiers.
     auto quantified = std::dynamic_pointer_cast<tf::QuantifiedExpr>(_body);
-    if(!_guarded_indices || max_size == 0 || !quantified || quantified->quantifier() != tf::Quantifier::forall) {
-      return _body;
-    }
+    if(!_guarded_indices || max_size == 0 || !quantified) { return _body; }
 
     // Keep the quantified form if the Cartesian product would be too large.
     const auto &variables = quantified->variables();
@@ -47,7 +45,9 @@ namespace tapis::ice {
       }
     };
     visit(visit, 0);
-    return context.And(std::move(instances));
+    if(instances.size() == 1) { return instances.front(); }
+    return quantified->quantifier() == tf::Quantifier::forall ? context.And(std::move(instances))
+                                                              : context.Or(std::move(instances));
   }
 
 } // namespace tapis::ice

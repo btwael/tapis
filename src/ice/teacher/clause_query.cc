@@ -77,10 +77,14 @@ namespace tapis::ice {
                            tf::Solver &solver)
       : _problem(problem), _hypothesis(hypothesis), _bounds(bounds), _solver(solver) {}
 
-  tf::Expr ClauseQuery::_instantiate(const tf::Expr &atom, bool expand) {
+  tf::Expr ClauseQuery::_instantiate(const tf::Expr &atom, QueryMode mode, tf::Quantifier expand) {
     const auto &predicate = _problem.predicate_of(atom);
     const auto &definition = _hypothesis.at(&predicate);
-    if(!expand) { return predicate.instantiate(definition.body(), atom); }
+    const auto &body = definition.body();
+    if(mode == QueryMode::unbounded || !body->is_quantified() ||
+       std::static_pointer_cast<tf::QuantifiedExpr>(body)->quantifier() != expand) {
+      return predicate.instantiate(body, atom);
+    }
 
     auto [it, inserted] = _bounded_bodies.try_emplace(&predicate);
     if(inserted) { it->second = definition.bounded_body(_bounds.max_size); }
@@ -116,10 +120,12 @@ namespace tapis::ice {
       if(!bounded) { throw std::invalid_argument("Cannot extract an inlined counterexample"); }
       model->reset();
     }
-    auto rhs = clause.is_query() ? context.Bool.False() : _instantiate(clause.head, false);
+    // A counterexample satisfies the body and negates the head. Expand only
+    // quantifiers that become universal in this query.
+    auto rhs = clause.is_query() ? context.Bool.False() : _instantiate(clause.head, mode, tf::Quantifier::exists);
     if(rhs->sy_equals(context.Bool.True())) { return tf::CheckResult::unsat; }
     auto lhs = bounded ? bounded_guard(clause.guard, _bounds.max_size) : clause.guard;
-    for(const auto &atom: clause.body) { lhs = conjoin(lhs, _instantiate(atom, bounded)); }
+    for(const auto &atom: clause.body) { lhs = conjoin(lhs, _instantiate(atom, mode, tf::Quantifier::forall)); }
     if(lhs->sy_equals(context.Bool.False())) { return tf::CheckResult::unsat; }
 
 #ifndef NDEBUG

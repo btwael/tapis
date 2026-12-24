@@ -218,6 +218,11 @@ Tapis accepts a subset of the C language with support for procedure calls. For e
   Enable mixing of index and data domains for attribute generation.  
   In this mode, attributes are enumerated from the set specified by `--ice.learner.index_domains`.
 
+- `--quantification [forall|exists]`
+  Choose universal (default) or existential quantification for learned invariants
+  and procedure contracts. The choice applies to all predicates and does not
+  change quantifiers written in the input specification.
+
 - `--qdt.quantifiers [number]`  
   Set the initial number of quantifier variables per array.  
   If this number is insufficient, Tapis will automatically increase it during learning.  

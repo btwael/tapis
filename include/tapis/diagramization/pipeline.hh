@@ -26,7 +26,7 @@ namespace tapis::diagramization {
 
     bool observe(const ice::DatapointConstraints &constraints);
 
-    /// Replace each source symbol by the conjunction of its projected symbols.
+    /// Substitute each source label with its projected Boolean formula.
     ice::DatapointConstraints reduce(const ice::DatapointConstraints &constraints);
 
     /// Lift the learned definitions in reverse projection order.
@@ -40,11 +40,17 @@ namespace tapis::diagramization {
   private:
     std::vector<std::unique_ptr<Pass>> _passes;
     ice::DatapointManager _manager;
-    std::unordered_map<const ice::Datapoint *, ice::Datapoints> _cache;
+
+    struct Projection {
+      z3::expr formula;
+      ice::Datapoints points;
+    };
+
+    std::unordered_map<const ice::Datapoint *, Projection> _cache;
 
     //*- methods
 
-    const ice::Datapoints &projections(const ice::Datapoint *source);
+    const Projection &project(const ice::Datapoint *source);
 
     const ice::DatapointConstraint *reduce(const ice::DatapointConstraint *constraint);
   };

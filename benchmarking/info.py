@@ -5714,6 +5714,70 @@ benchmarks = [
 ]
 
 
+def _existential_benchmark(name):
+    recursive = name.endswith("-rec.c")
+    group = "rec" if recursive else "iterative"
+    duplicate = name.startswith("array-has-duplicate-")
+    return {
+        # Some search examples have the same filename as their TAPIS-Bench counterparts.
+        "name": "exists-" + name,
+        "relative_path": f"./existential/{group}/{name}",
+        "expected_verdict": "safe",
+        "source": "existential",
+        "features": {
+            "arrays": True,
+            "infinite-arrays": False,
+            "NIA": False,
+            "index-data-mixing": False,
+            "aggregation": False,
+            "procedures": recursive,
+            "recursive-procedures": recursive
+        },
+        "supported_by": ["tapis"],
+        "parameters": {
+            "tapis": {
+                "index_domain": "int.eq" if duplicate or name.startswith("array-equals-") else "int.le+int.interval",
+                "data_domain": "int.eq",
+                "absint_domain": "oct",
+                "attr_from_program": False,
+                "quantification": "exists",
+                "quantifiers": 2 if duplicate else 1
+            }
+        }
+    }
+
+
+# Tapis existential benchmarks, Table 8.1.
+benchmarks.extend(_existential_benchmark(name) for name in (
+    "array-equals-fwd.c",
+    "array-equals-bwd.c",
+    "array-equals-both.c",
+    "array-find-fwd.c",
+    "array-find-bwd.c",
+    "array-find-both.c",
+    "array-find-max-fwd.c",
+    "array-find-max-bwd.c",
+    "array-find-max-both.c",
+    "array-find-min-fwd.c",
+    "array-find-min-bwd.c",
+    "array-find-min-both.c",
+    "array-has-duplicate-fwd.c",
+    "array-has-duplicate-bwd.c",
+    "array-equals-fwd-rec.c",
+    "array-equals-bwd-rec.c",
+    "array-equals-both-rec.c",
+    "array-find-fwd-rec.c",
+    "array-find-bwd-rec.c",
+    "array-find-both-rec.c",
+    "array-find-max-fwd-rec.c",
+    "array-find-max-bwd-rec.c",
+    "array-find-max-both-rec.c",
+    "array-find-min-fwd-rec.c",
+    "array-find-min-bwd-rec.c",
+    "array-find-min-both-rec.c",
+))
+
+
 def get_benchmark_info(name):
     for b in benchmarks:
         if b["name"] == name:

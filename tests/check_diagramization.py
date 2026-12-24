@@ -14,7 +14,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
-def check(tapis, directory, name, setup, assertions, expected, binders):
+def check(tapis, directory, name, setup, assertions, expected, binders, quantification=None):
     # The loop forces a learned invariant while preserving the input values.
     source = directory / (name + ".c")
     source.write_text(f"""
@@ -26,8 +26,9 @@ def check(tapis, directory, name, setup, assertions, expected, binders):
           return 0;
         }}
     """)
+    options = ["--quantification", quantification] if quantification else []
     result = subprocess.run(
-        [tapis, "--print-invs", "--qdt.quantifiers", "1",
+        [tapis, *options, "--sanity-check", "--print-invs", "--qdt.quantifiers", "1",
          "--ice.learner.index_domains", "ub", "--ice.learner.data_domains", "int+ub",
          "--no-ice.learner.attr_from_program", "--no-ice.learner.attr_from_spec", source],
         capture_output=True, text=True, timeout=10,
@@ -41,6 +42,8 @@ def check(tapis, directory, name, setup, assertions, expected, binders):
         if len(lines) < 2 or not lines[-2].startswith("!inv"):
             raise SystemExit(f"{name} missing invariant")
         invariant = lines[-2]
+        if binders and f"({quantification or 'forall'} " not in invariant:
+            raise SystemExit(f"{name} unexpected quantifier in {invariant}")
         indices = re.findall(r"\(([^()\s]+) Int\)", invariant)
         if len(set(indices)) != binders or len(indices) != binders:
             raise SystemExit(f"{name} expected {binders} distinct indices in {invariant}")
@@ -70,6 +73,17 @@ def main():
               "assert(a[0] == a[1]); assert(c[0] == 0);", "SAFE", 4)
         check(tapis, directory, "inconsistent",
               "int a[2];", "assert(a[0] == a[1]);", "UNSAFE", None)
+        check(tapis, directory, "witness",
+              "int a[2]; assume(a[0] == 0 || a[1] == 0);",
+              "assert(a[0] == 0 || a[1] == 0);", "SAFE", 1, "exists")
+        check(tapis, directory, "missing_witness",
+              "int a[2]; assume(a[0] == 1 && a[1] == 1);",
+              "assert(a[0] == 0 || a[1] == 0);", "UNSAFE", None, "exists")
+
+        invalid = subprocess.run([tapis, "--quantification=fe", directory / "scalar.c"],
+                                 capture_output=True, text=True, timeout=10)
+        if not invalid.returncode or "forall or exists" not in invalid.stderr:
+            raise SystemExit("Accepted an unsupported quantifier prefix")
 
 
 if __name__ == "__main__":

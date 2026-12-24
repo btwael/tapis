@@ -15,7 +15,8 @@ namespace tapis::diagramization {
 
     void project_view(const Predicate *predicate, LearningView &view) const override;
 
-    void project(const Predicate *predicate, const ice::DatapointValues &values, const Emit &emit) const override;
+    z3::expr project(z3::context &context, const Predicate *predicate, const ice::DatapointValues &values,
+                     const Next &next) const override;
   };
 
 } // namespace tapis::diagramization

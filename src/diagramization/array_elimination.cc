@@ -21,8 +21,8 @@ namespace tapis::diagramization {
     view = std::move(scalars);
   }
 
-  void ArrayElimination::project(const Predicate *predicate, const ice::DatapointValues &values,
-                                 const Emit &emit) const {
+  z3::expr ArrayElimination::project(z3::context &, const Predicate *predicate, const ice::DatapointValues &values,
+                                     const Next &next) const {
     ice::DatapointValues scalars;
     scalars.reserve(values.size());
     for(const auto &[dimension, value]: values) {
@@ -31,7 +31,7 @@ namespace tapis::diagramization {
     for(std::size_t i = 0; i < predicate->parameters().size(); ++i) {
       if(const auto &length = predicate->length(i)) { scalars.emplace(length, ice::dimension_value(values, length)); }
     }
-    emit(scalars);
+    return next(scalars);
   }
 
 } // namespace tapis::diagramization

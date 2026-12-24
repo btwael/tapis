@@ -28,6 +28,9 @@ target_link_libraries(tapis_equality_tests PRIVATE tapis_problem tapislib termfa
 add_executable(tapis_verification_tests EXCLUDE_FROM_ALL ../tests/tapis.cc)
 target_link_libraries(tapis_verification_tests PRIVATE tapislib tapis_frontend)
 
+add_executable(tapis_diagramization_tests EXCLUDE_FROM_ALL ../tests/diagramization.cc)
+target_link_libraries(tapis_diagramization_tests PRIVATE tapislib)
+
 add_executable(tapis_teacher_tests EXCLUDE_FROM_ALL ../tests/teacher.cc)
 target_link_libraries(tapis_teacher_tests PRIVATE tapislib)
 
@@ -92,7 +95,7 @@ add_library(tapislib STATIC
         diagramization/pipeline.cc
         diagramization/array_elimination.cc
         diagramization/equality.cc
-        diagramization/universal.cc
+        diagramization/quantification.cc
 
         qdt/learner.cc)
 target_link_libraries(tapislib PUBLIC tapis_preprocessing tapis_dt)

@@ -12,10 +12,10 @@
 namespace tapis::diagramization {
 
   //*-- Pass
-  /// A pass emits zero or more tuples for each input tuple.
+  /// Each pass combines the classifications returned by the following passes.
   class Pass {
   public:
-    using Emit = std::function<void(const ice::DatapointValues &)>;
+    using Next = std::function<z3::expr(const ice::DatapointValues &)>;
 
     virtual ~Pass() = default;
 
@@ -23,7 +23,8 @@ namespace tapis::diagramization {
 
     virtual void project_view(const Predicate *predicate, LearningView &view) const = 0;
 
-    virtual void project(const Predicate *predicate, const ice::DatapointValues &values, const Emit &emit) const = 0;
+    virtual z3::expr project(z3::context &context, const Predicate *predicate, const ice::DatapointValues &values,
+                             const Next &next) const = 0;
 
     virtual ice::LambdaDefinition lift(const ice::LambdaDefinition &definition) const;
 

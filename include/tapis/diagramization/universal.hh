@@ -4,29 +4,15 @@
 
 #pragma once
 
-#include "tapis/diagramization/pass.hh"
-#include "tapis/quantifier.hh"
+#include "tapis/diagramization/quantification.hh"
 
 namespace tapis::diagramization {
 
   //*-- Universal
-  class Universal: public Pass {
+  class Universal final: public Quantification {
   public:
-    Universal(QuantifierManager &quantifier_manager, bool quantify);
-
-    //*- methods
-
-    void project_view(const Predicate *predicate, LearningView &view) const override;
-
-    void project(const Predicate *predicate, const ice::DatapointValues &values, const Emit &emit) const override;
-
-    ice::LambdaDefinition lift(const ice::LambdaDefinition &definition) const override;
-
-    bool refine() override;
-
-  private:
-    QuantifierManager &_quantifier_manager;
-    bool _quantify;
+    explicit Universal(QuantifierManager &manager, bool quantify = true)
+        : Quantification(manager, termface::core::Quantifier::forall, quantify) {}
   };
 
 } // namespace tapis::diagramization
