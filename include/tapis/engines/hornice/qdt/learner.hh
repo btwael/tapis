@@ -8,6 +8,7 @@
 #include "tapis/engines/hornice/learner.hh"
 #include "tapis/engines/hornice/qdt/decision_tree_learner.hh"
 #include "tapis/engines/hornice/qdt/diagram.hh"
+#include "tapis/engines/hornice/qdt/quantifier.hh"
 
 namespace tapis::HornICE::qdt {
 

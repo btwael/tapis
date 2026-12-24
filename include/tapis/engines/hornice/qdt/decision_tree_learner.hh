@@ -4,7 +4,6 @@
 
 #pragma once
 
-#include <memory>
 #include <optional>
 #include "tapis/engines/attributes/attribute_synthesizer.hh"
 #include "tapis/engines/hornice/hypothesis.hh"
@@ -21,7 +20,7 @@ namespace tapis::HornICE::qdt {
 
     inline const DatapointSet &sample() const { return _sample; }
 
-    inline unsigned long initial_value_bound() const { return _attributes->initial_value_bound(); }
+    inline unsigned long initial_value_bound() const { return _attributes.initial_value_bound(); }
 
     //*- methods
 
@@ -32,8 +31,7 @@ namespace tapis::HornICE::qdt {
     void reset(const LearningViews &views);
 
   private:
-    QuantifierManager &_manager;
-    std::unique_ptr<AttributeSynthesizer> _attributes;
+    AttributeSynthesizer _attributes;
     DatapointSet _sample;
   };
 

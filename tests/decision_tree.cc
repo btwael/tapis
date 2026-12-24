@@ -7,6 +7,7 @@
 #include <variant>
 #include <vector>
 #include "tapis/engines/attributes/attribute_synthesizer.hh"
+#include "tapis/engines/attributes/domains/difference.hh"
 #include "tapis/engines/hornice/qdt/decision_tree.hh"
 #include "tapis/engines/hornice/qdt/quantifier.hh"
 #include "tapis/options.hh"

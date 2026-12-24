@@ -19,6 +19,9 @@ target_link_libraries(tapis_problem_tests PRIVATE tapis_problem)
 add_executable(tapis_bucket_tests EXCLUDE_FROM_ALL ../tests/buckets.cc)
 target_link_libraries(tapis_bucket_tests PRIVATE tapis_problem tapislib termface::solver::z3)
 
+add_executable(tapis_attribute_tests EXCLUDE_FROM_ALL ../tests/attributes.cc)
+target_link_libraries(tapis_attribute_tests PRIVATE tapislib)
+
 add_executable(tapis_equality_tests EXCLUDE_FROM_ALL ../tests/equalities.cc)
 target_link_libraries(tapis_equality_tests PRIVATE tapis_problem tapislib termface::solver::z3)
 
@@ -63,8 +66,20 @@ add_library(tapislib STATIC
         engines/hornice/teacher/teacher.cc
 
         engines/attributes/attribute.cc
+        engines/attributes/attribute_manager.cc
         engines/attributes/attribute_synthesizer.cc
+        engines/attributes/program_term_analysis.cc
+        engines/attributes/pattern_enumerator.cc
+        engines/attributes/enumeration_terms.cc
         engines/attributes/enumerator.cc
+        engines/attributes/domains/bound.cc
+        engines/attributes/domains/interval.cc
+        engines/attributes/domains/difference.cc
+        engines/attributes/domains/octagon.cc
+        engines/attributes/domains/octahedron.cc
+        engines/attributes/domains/polyhedra.cc
+        engines/attributes/domains/modulo.cc
+
         engines/hornice/qdt/decision_tree.cc
         engines/hornice/qdt/decision_tree_learner.cc
         engines/hornice/qdt/diagram.cc

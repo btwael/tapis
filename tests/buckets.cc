@@ -10,9 +10,13 @@
 #include "termface/core/context.hh"
 #include "tapis/analysis/buckets.hh"
 #include "tapis/bucket.hh"
+#include "tapis/engines/attributes/attribute_manager.hh"
+#include "tapis/engines/attributes/domains/modulo.hh"
+#include "tapis/engines/attributes/enumeration_terms.hh"
 #include "tapis/engines/attributes/enumerator.hh"
 #include "tapis/engines/hornice/qdt/diagramization/array_elimination.hh"
 #include "tapis/engines/hornice/qdt/diagramization/universal.hh"
+#include "tapis/options.hh"
 
 namespace {
 
@@ -186,8 +190,7 @@ namespace {
     tapis::Predicate p(context.UF.constant("pairs", {integer, integer}, context.Bool.sort()));
     qdt::AttributeManager manager;
     auto same_sign = [&](const std::vector<tf::Expr> &terms) {
-      auto enumerator = qdt::create_enumerator(Domain::SameSignBound, &p, terms, manager, context);
-      return std::unique_ptr<qdt::Enumerator>(enumerator);
+      return qdt::create_enumerator(Domain::SameSignBound, &p, terms, manager, context);
     };
     auto pairs = same_sign(p.parameters());
     pairs->enumerate();
@@ -238,6 +241,63 @@ namespace {
     options = saved;
   }
 
+  void check_enumeration_order(tf::Context &context) {
+    namespace qdt = tapis::HornICE::qdt;
+    using Domain = tapis::AttributeDomain;
+    auto integer = context.Int.sort();
+    tapis::Predicate p(context.UF.constant("order", {integer, integer, integer}, context.Bool.sort()));
+    auto x = p.parameters()[0], y = p.parameters()[1], z = p.parameters()[2];
+    auto zero = context.Int.value("0")->expr();
+    auto one = context.Int.value("1")->expr();
+    auto minus_one = context.Int.value("-1")->expr();
+
+    // Equal gains are resolved by insertion order. Inspect the seed and the first refinement together.
+    auto batches = [&](Domain domain, const std::vector<tf::Expr> &terms, std::size_t seed, std::size_t total) {
+      qdt::AttributeManager manager(tapis::LearningViews{{&p, {}}});
+      auto enumerator = qdt::create_enumerator(domain, &p, terms, manager, context);
+      check(enumerator && !enumerator->has_terminated(), "Missing enumerator for a nonempty domain");
+      enumerator->enumerate();
+      const auto &attributes = manager.attributes().at(&p);
+      check(attributes.size() == seed, "Unexpected number of seed attributes");
+      check(enumerator->has_terminated() == (seed == total), "Unexpected domain exhaustion");
+      if(!enumerator->has_terminated()) { enumerator->enumerate(); }
+      check(attributes.size() == total, "Unexpected number of attributes after refinement");
+      std::vector<tf::Expr> tests;
+      for(auto attribute: attributes) { tests.push_back(attribute->constraint()); }
+      return tests;
+    };
+
+    auto comparisons = batches(Domain::UpperBound, {x, y, z}, 6, 6);
+    check(comparisons[0]->sy_equals(context.le(x, y)) && comparisons[1]->sy_equals(context.le(y, x)) &&
+                  comparisons[2]->sy_equals(context.le(x, z)),
+          "Changed comparison order");
+
+    auto bounds = batches(Domain::Interval, {x}, 2, 6);
+    check(bounds[0]->sy_equals(context.le(x, zero)) && bounds[1]->sy_equals(context.le(context.neg(x), zero)) &&
+                  bounds[2]->sy_equals(context.le(x, minus_one)) && bounds[3]->sy_equals(context.le(x, one)),
+          "Changed interval order");
+
+    // Three pairs with four sign combinations each precede the eight signed triples.
+    auto octahedra = batches(Domain::Octahedron, {x, y, z}, 20, 60);
+    check(octahedra[0]->sy_equals(context.le(context.add(x, y), zero)) &&
+                  octahedra[12]->sy_equals(context.le(context.add({x, y, z}), zero)) &&
+                  octahedra[20]->sy_equals(context.le(context.add(x, y), minus_one)),
+          "Changed octahedron order");
+
+    auto polyhedra = batches(Domain::Polyhedra, {x, y}, 0, 18);
+    auto lhs = context.add(context.mul(minus_one, x), context.mul(minus_one, y));
+    check(polyhedra[0]->sy_equals(context.le(lhs, minus_one)) && polyhedra[1]->sy_equals(context.le(lhs, one)) &&
+                  polyhedra[2]->sy_equals(context.le(lhs, zero)),
+          "Changed polyhedral coefficient order");
+
+    auto modulo = batches(Domain::Kmod0, {x, y}, 2, 4);
+    auto two = context.Int.value("2")->expr(), three = context.Int.value("3")->expr();
+    check(modulo[0]->sy_equals(context.eq(context.mod(x, two), zero)) &&
+                  modulo[1]->sy_equals(context.eq(context.mod(y, two), zero)) &&
+                  modulo[2]->sy_equals(context.eq(context.mod(x, three), zero)),
+          "Changed divisor order");
+  }
+
   void check_projection(tf::Context &context) {
     auto integer = context.Int.sort();
     tapis::Predicate p(context.UF.constant("Projection", {integer, integer}, context.Bool.sort()));
@@ -265,4 +325,5 @@ int main() {
   check_diagramization(context);
   check_domain_names(context);
   check_enumeration(context);
+  check_enumeration_order(context);
 }

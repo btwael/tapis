@@ -4,317 +4,83 @@
 
 #pragma once
 
-#include <list>
 #include <memory>
+#include <vector>
 #include "tapis/options.hh"
-#include "attribute.hh"
+#include "attribute_manager.hh"
 
 namespace tapis::HornICE::qdt {
 
   //*-- Enumerator
   class Enumerator {
   public:
-    Enumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms, AttributeManager &attribute_manager,
-               tf::Context &context);
+    using Terms = std::vector<tf::Expr>;
 
-    virtual ~Enumerator();
+    Enumerator(const Predicate *predicate, const Terms &terms, AttributeManager &manager, tf::Context &context);
+
+    virtual ~Enumerator() = default;
 
     //*- properties
 
     inline tf::Context &context() const { return _context; }
 
-    virtual bool has_terminated() const = 0;
+    virtual bool has_terminated() const { return false; }
 
     inline const Predicate *predicate() const { return _predicate; }
 
-    inline const std::vector<tf::Expr> &terms() const { return _terms; }
+    inline const Terms &terms() const { return _terms; }
 
     //*- methods
 
     /// After seeding, return a test from this domain that splits the group,
     /// or nullptr if the domain cannot distinguish its points.
-    virtual tf::Expr separator(const Datapoints &group) const;
+    virtual tf::Expr separator(const Datapoints &group) const { return nullptr; }
 
     virtual void enumerate() = 0;
+
+  protected:
+    inline void emit(const tf::Expr &test) { _manager.get_attribute(_predicate, test); }
+
+    /// The order of pairs is also the tie-breaking order for equal gains.
+    template<typename Visitor>
+    void for_each_pair(Visitor visit) const {
+      for(std::size_t i = 0; i + 1 < _terms.size(); ++i) {
+        for(std::size_t j = i + 1; j < _terms.size(); ++j) { visit(_terms[i], _terms[j]); }
+      }
+    }
 
   private:
     tf::Context &_context;
     const Predicate *_predicate;
-    AttributeManager &_attribute_manager;
-    std::vector<tf::Expr> _terms;
-
-  protected:
-    inline void emit(const tf::Expr &test) { _attribute_manager.get_attribute(_predicate, test); }
-
-    void enumerate_bounds(const std::list<tf::Expr> &bases, long bound);
+    AttributeManager &_manager;
+    Terms _terms;
   };
 
-  //*-- EmptyEnumerator
-  class EmptyEnumerator: public Enumerator {
+  //*-- FiniteEnumerator
+  /// Boolean, relational and pattern tests are exhausted in a single batch.
+  class FiniteEnumerator: public Enumerator {
   public:
-    EmptyEnumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms, AttributeManager &attribute_manager,
-                    tf::Context &context);
-
-    ~EmptyEnumerator() override;
+    using Enumerator::Enumerator;
 
     //*- properties
 
-    bool has_terminated() const override;
+    bool has_terminated() const final { return _done; }
 
     //*- methods
 
-    void enumerate() override;
-  };
-
-  //*-- BooleanEnumerator
-  class BooleanEnumerator: public Enumerator {
-  public:
-    BooleanEnumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
-                      AttributeManager &attribute_manager, tf::Context &context);
-
-    ~BooleanEnumerator() override;
-
-    //*- properties
-
-    bool has_terminated() const override;
-
-    //*- methods
-
-    void enumerate() override;
+    void enumerate() final;
 
   private:
-    bool _has_terminated;
-  };
-
-  //*-- EqualityEnumerator
-  class EqualityEnumerator: public Enumerator {
-  public:
-    EqualityEnumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
-                       AttributeManager &attribute_manager, tf::Context &context);
-
-    ~EqualityEnumerator() override;
-
-    //*- properties
-
-    bool has_terminated() const override;
+    bool _done = false;
 
     //*- methods
 
-    void enumerate() override;
-
-  private:
-    bool _has_terminated;
-  };
-
-  //*-- UpperBoundEnumerator
-  class UpperBoundEnumerator: public Enumerator {
-  public:
-    UpperBoundEnumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
-                         AttributeManager &attribute_manager, tf::Context &context);
-
-    ~UpperBoundEnumerator() override;
-
-    //*- properties
-
-    bool has_terminated() const override;
-
-    //*- methods
-
-    void enumerate() override;
-
-  private:
-    bool _has_terminated;
-  };
-
-  //*-- StrictUpperBoundEnumerator
-  class StrictUpperBoundEnumerator: public Enumerator {
-  public:
-    StrictUpperBoundEnumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
-                               AttributeManager &attribute_manager, tf::Context &context);
-
-    ~StrictUpperBoundEnumerator() override;
-
-    //*- properties
-
-    bool has_terminated() const override;
-
-    //*- methods
-
-    void enumerate() override;
-
-  private:
-    bool _has_terminated;
-  };
-
-  //*-- IntervalEnumerator
-  class IntervalEnumerator: public Enumerator {
-  public:
-    IntervalEnumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
-                       AttributeManager &attribute_manager, tf::Context &context);
-
-    ~IntervalEnumerator() override;
-
-    //*- properties
-
-    bool has_terminated() const override;
-
-    //*- methods
-
-    tf::Expr separator(const Datapoints &group) const override;
-
-    void enumerate() override;
-
-  private:
-    bool _has_started;
-    long _bound;
-    std::list<tf::Expr> _bases;
-  };
-
-  //*-- DifferenceBoundEnumerator
-  class DifferenceBoundEnumerator: public Enumerator {
-  public:
-    DifferenceBoundEnumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
-                              AttributeManager &attribute_manager, tf::Context &context);
-
-    ~DifferenceBoundEnumerator() override;
-
-    //*- properties
-
-    bool has_terminated() const override;
-
-    //*- methods
-
-    tf::Expr separator(const Datapoints &group) const override;
-
-    void enumerate() override;
-
-  private:
-    bool _has_started;
-    long _bound;
-    std::list<tf::Expr> _bases;
-  };
-
-  //*-- OctagonEnumerator
-  class OctagonEnumerator: public Enumerator {
-  public:
-    OctagonEnumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
-                      AttributeManager &attribute_manager, tf::Context &context, bool same_sign_only = false);
-
-    ~OctagonEnumerator() override;
-
-    //*- properties
-
-    bool has_terminated() const override;
-
-    //*- methods
-
-    tf::Expr separator(const Datapoints &group) const override;
-
-    void enumerate() override;
-
-  private:
-    bool _same_sign_only;
-    bool _has_started;
-    long _bound;
-    std::list<tf::Expr> _bases;
-  };
-
-  //*-- OctahedronEnumerator
-  class OctahedronEnumerator: public Enumerator {
-  public:
-    OctahedronEnumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
-                         AttributeManager &attribute_manager, tf::Context &context);
-
-    ~OctahedronEnumerator() override;
-
-    //*- properties
-
-    bool has_terminated() const override;
-
-    //*- methods
-
-    tf::Expr separator(const Datapoints &group) const override;
-
-    void enumerate() override;
-
-  private:
-    bool _has_started;
-    long _bound;
-    std::list<tf::Expr> _bases;
-  };
-
-  //*-- PolyhedraEnumerator
-  class PolyhedraEnumerator: public Enumerator {
-  public:
-    PolyhedraEnumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
-                        AttributeManager &attribute_manager, tf::Context &context);
-
-    ~PolyhedraEnumerator() override;
-
-    //*- properties
-
-    bool has_terminated() const override;
-
-    //*- methods
-
-    tf::Expr separator(const Datapoints &group) const override;
-
-    void enumerate() override;
-
-  private:
-    long _bound;
-  };
-
-  //*-- Kmod0Enumerator
-  class Kmod0Enumerator: public Enumerator {
-  public:
-    Kmod0Enumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms, AttributeManager &attribute_manager,
-                    tf::Context &context);
-
-    ~Kmod0Enumerator() override;
-
-    //*- properties
-
-    bool has_terminated() const override;
-
-    //*- methods
-
-    tf::Expr separator(const Datapoints &group) const override;
-
-    void enumerate() override;
-
-  private:
-    long _bound;
+    virtual void generate() = 0;
   };
 
   //*-- create_enumerator
-  Enumerator *create_enumerator(AttributeDomain domain, const Predicate *predicate, const std::vector<tf::Expr> &terms,
-                                AttributeManager &attribute_manager, tf::Context &context);
-
-  //*-- EnumerationTerms
-  /// Numeric domains enumerate within each bucket. Program patterns can
-  /// explicitly relate terms from different buckets, e.g. a[k] == k.
-  class EnumerationTerms {
-  public:
-    using Terms = std::vector<tf::Expr>;
-    using Enumerators = std::vector<std::unique_ptr<Enumerator>>;
-
-    EnumerationTerms(const LearningView &view, tf::Context &context, Terms indices = {});
-
-    //*- properties
-
-    inline const Terms &indices() const { return _indices; }
-
-    inline const Terms &data() const { return _data; }
-
-    //*- methods
-
-    void create_enumerators(const Predicate *predicate, AttributeManager &manager, tf::Context &context,
-                            Enumerators &index_enumerators, Enumerators &data_enumerators) const;
-
-  private:
-    Terms _indices, _data, _booleans, _quantifiers;
-    std::map<BucketId, Terms> _buckets;
-  };
+  std::unique_ptr<Enumerator> create_enumerator(AttributeDomain domain, const Predicate *predicate,
+                                                const Enumerator::Terms &terms, AttributeManager &manager,
+                                                tf::Context &context);
 
 } // namespace tapis::HornICE::qdt
