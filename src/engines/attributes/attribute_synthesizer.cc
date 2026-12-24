@@ -2,12 +2,13 @@
 // Copyright (c) 2022-2026 Wael-Amine Boutglay
 //
 
-#include "tapis/engines/attributes/new_attr_synthesizer.hh"
+#include "tapis/engines/attributes/attribute_synthesizer.hh"
 
 #include <algorithm>
 #include <charconv>
 #include <iostream>
 #include <limits>
+#include <set>
 #include <utility>
 #include "termface/solvers/z3/solver.hh"
 
@@ -71,7 +72,7 @@ namespace tapis::HornICE::qdt {
       }
 
       void add_properties(const Predicate *predicate, const LearningView &view, QuantifierManager &quantifiers,
-                          AttributeManager &manager, std::set<const Attribute *> &attributes) const {
+                          AttributeManager &manager) const {
         auto properties = _properties.find(predicate);
         if(properties == _properties.end()) { return; }
         auto &context = quantifiers.context();
@@ -93,11 +94,7 @@ namespace tapis::HornICE::qdt {
                 std::cerr << "Skipping failed attribute projection (" << error.what() << ")\n";
                 continue;
               }
-              if(auto projected = project_term(view, constraint)) {
-                auto attribute = manager.get_attribute(predicate, *projected);
-                attribute->_level = 5;
-                attributes.insert(attribute);
-              }
+              if(auto projected = project_term(view, constraint)) { manager.get_attribute(predicate, *projected); }
             }
           }
         }
@@ -286,10 +283,6 @@ namespace tapis::HornICE::qdt {
 
       bool has_terminated() const override { return _has_terminated; }
 
-      bool is_finite() const override { return true; }
-
-      bool is_incremental() const override { return false; }
-
       //*- methods
 
       void enumerate() override {
@@ -303,7 +296,7 @@ namespace tapis::HornICE::qdt {
       void _instantiate(std::size_t count, Substitutions &assignment) {
         if(count == 0) {
           auto formula = context().substitute_free_constants(_pattern.formula, assignment);
-          _attributes.insert(attribute_manager().get_attribute(predicate(), formula));
+          emit(formula);
           return;
         }
         auto i = count - 1;
@@ -322,60 +315,63 @@ namespace tapis::HornICE::qdt {
 
   } // namespace
 
-  //*-- NewAttributeSynthesizer
-  NewAttributeSynthesizer::~NewAttributeSynthesizer() = default;
-
-  void NewAttributeSynthesizer::set_predicate(const std::set<const Predicate *> &predicates) {
-    _predicates = predicates;
-  }
-
-  void NewAttributeSynthesizer::setup(const LearningViews &views) {
+  //*-- AttributeSynthesizer
+  AttributeSynthesizer::AttributeSynthesizer(QuantifierManager &manager, const LearningViews &views) : _manager(views) {
     ProgramTermAnalyzer analyzer;
-    _initial_value_bound = analyzer.analyze(_quantifier_manager.problem());
-    for(auto predicate: _predicates) {
-      const auto &view = views.at(predicate);
-      analyzer.add_properties(predicate, view, _quantifier_manager, attribute_manager(),
-                              _init_index_attributes[predicate]);
-      EnumerationTerms terms(view, context(), analyzer.indices(predicate, view));
-      terms.create_enumerators(predicate, attribute_manager(), context(), _index_enumerators[predicate],
-                               _data_enumerators[predicate]);
+    _initial_value_bound = analyzer.analyze(manager.problem());
+    auto &context = manager.context();
+    for(const auto &[predicate, view]: views) {
+      analyzer.add_properties(predicate, view, manager, _manager);
+      EnumerationTerms terms(view, context, analyzer.indices(predicate, view));
+      auto &enumerators = _enumerators[predicate];
+      EnumerationTerms::Enumerators data;
+      terms.create_enumerators(predicate, _manager, context, enumerators, data);
       for(const auto &pattern: analyzer.patterns) {
         if((!pattern.indices.empty() && terms.indices().empty()) || (!pattern.data.empty() && terms.data().empty())) {
           continue;
         }
-        _index_enumerators[predicate].emplace_back(
-                new PatternEnumerator(pattern, predicate, terms, attribute_manager(), context()));
+        enumerators.push_back(std::make_unique<PatternEnumerator>(pattern, predicate, terms, _manager, context));
+      }
+      for(auto &enumerator: data) { enumerators.push_back(std::move(enumerator)); }
+      for(const auto &enumerator: enumerators) {
+        if(!enumerator->has_terminated()) { enumerator->enumerate(); }
       }
     }
-    generate_attributes();
   }
 
-  std::pair<std::set<const Attribute *>, std::set<const Attribute *>>
-  NewAttributeSynthesizer::attributes(const Predicate *predicate) const {
-    std::pair<std::set<const Attribute *>, std::set<const Attribute *>> result;
-    result.first = _init_index_attributes.at(predicate);
-    for(const auto &enumerator: _index_enumerators.at(predicate)) {
-      result.first.insert(enumerator->attributes().begin(), enumerator->attributes().end());
-    }
-    for(const auto &enumerator: _data_enumerators.at(predicate)) {
-      result.second.insert(enumerator->attributes().begin(), enumerator->attributes().end());
-    }
-    return result;
-  }
-
-  bool NewAttributeSynthesizer::generate_attributes() {
-    bool active = false;
-    for(auto predicate: _predicates) {
-      for(auto *enumerators: {&_index_enumerators[predicate], &_data_enumerators[predicate]}) {
-        for(const auto &enumerator: *enumerators) {
-          if(!enumerator->has_terminated()) {
+  bool AttributeSynthesizer::refine(const UnresolvedGroups &groups) {
+    bool progress = false;
+    for(const auto &[predicate, tied]: groups) {
+      const auto &tests = attributes().at(predicate);
+      auto start = tests.size();
+      std::vector<tf::Expr> separators;
+      for(const auto &enumerator: _enumerators.at(predicate)) {
+        if(enumerator->has_terminated()) { continue; }
+        for(const auto &group: tied) {
+          if(auto test = enumerator->separator(group)) {
+            separators.push_back(test);
             enumerator->enumerate();
-            active = true;
+            break;
           }
         }
       }
+
+      // Prefer the next ordinary batch. If it leaves all signatures tied,
+      // jump directly to a separating bound instead of counting up to it.
+      auto useful = [&](const Attribute *test) {
+        return std::any_of(tied.begin(), tied.end(), [&](const auto &group) { return test->separates(group); });
+      };
+      if(std::any_of(tests.begin() + start, tests.end(), useful)) {
+        progress = true;
+        continue;
+      }
+      for(const auto &test: separators) {
+        auto previous = tests.size();
+        auto attribute = _manager.get_attribute(predicate, test);
+        if(tests.size() > previous && useful(attribute)) { progress = true; }
+      }
     }
-    return active;
+    return progress;
   }
 
 } // namespace tapis::HornICE::qdt

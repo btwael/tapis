@@ -6,8 +6,8 @@
 
 #include <map>
 #include <optional>
-#include <set>
 #include <unordered_map>
+#include <vector>
 #include "tapis/problem.hh"
 #include "tapis/engines/buckets.hh"
 #include "tapis/engines/hornice/datapoint.hh"
@@ -20,10 +20,13 @@ namespace tapis::HornICE::qdt {
   /// without a representative cannot be evaluated on a diagram.
   std::optional<tf::Expr> project_term(const LearningView &view, const tf::Expr &term);
 
+  /// Evaluate a scalar term on a projected sample.
+  tf::Value evaluate_term(const tf::Expr &term, const Datapoint *diagram);
+
   //*-- Attribute
   class Attribute {
   public:
-    Attribute(const Predicate *predicate, tf::Expr constraint, std::size_t order);
+    Attribute(const Predicate *predicate, tf::Expr constraint);
 
     //*- properties
 
@@ -31,25 +34,38 @@ namespace tapis::HornICE::qdt {
 
     inline const Predicate *predicate() const { return _predicate; }
 
-    inline std::size_t order() const { return _order; }
-
-    mutable unsigned long _level = 0;
-
     //*- methods
 
     bool satisfied_by(const Datapoint *diagram) const;
 
+    bool separates(const Datapoints &group) const;
+
   private:
     const Predicate *_predicate;
     tf::Expr _constraint;
-    std::size_t _order;
 
     mutable std::unordered_map<const Datapoint *, bool> _sat_cache;
   };
 
+  using Attributes = std::map<const Predicate *, std::vector<const Attribute *>>;
+  using UnresolvedGroups = std::map<const Predicate *, std::vector<Datapoints>>;
+
   //*-- AttributeManager
+  /// Own each test once and preserve its enumeration order for breaking ties.
   class AttributeManager {
   public:
+    AttributeManager() = default;
+
+    explicit AttributeManager(const LearningViews &views);
+
+    AttributeManager(const AttributeManager &) = delete;
+
+    AttributeManager &operator=(const AttributeManager &) = delete;
+
+    //*- properties
+
+    inline const Attributes &attributes() const { return _attributes; }
+
     //*- methods
 
     const Attribute *get_attribute(const Predicate *predicate, const tf::Expr &constraint);
@@ -60,35 +76,7 @@ namespace tapis::HornICE::qdt {
     };
 
     std::map<const Predicate *, std::map<tf::Expr, Attribute, ConstraintLess>> _cache;
-  };
-
-  //*-- AttributeSynthesizer
-  class AttributeSynthesizer {
-  public:
-    virtual ~AttributeSynthesizer();
-
-    //*- properties
-
-    inline AttributeManager &attribute_manager() { return _attr_manager; }
-
-    inline tf::Context &context() const { return *_context; }
-
-    //*- methods
-
-    inline void set_context(tf::Context *context) { _context = context; }
-
-    virtual void set_predicate(const std::set<const Predicate *> &predicates) = 0;
-
-    virtual void setup(const LearningViews &views) = 0;
-
-    virtual std::pair<std::set<const Attribute *>, std::set<const Attribute *>>
-    attributes(const Predicate *predicate) const = 0;
-
-    virtual bool generate_attributes() = 0;
-
-  private:
-    AttributeManager _attr_manager;
-    tf::Context *_context = nullptr;
+    Attributes _attributes;
   };
 
 } // namespace tapis::HornICE::qdt

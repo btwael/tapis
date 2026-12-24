@@ -123,8 +123,8 @@ namespace tapis::HornICE {
     if(lhs->sy_equals(context.Bool.False())) { return tf::CheckResult::unsat; }
 
 #ifndef NDEBUG
-    std::cout << "Teacher.check " << (bounded ? "[Fixed N]" : "[Forall N]") << "? " << context.to_string(lhs)
-              << " => " << context.to_string(rhs) << "\n";
+    std::cout << "Teacher.check " << (bounded ? "[Fixed N]" : "[Forall N]") << "? " << context.to_string(lhs) << " => "
+              << context.to_string(rhs) << "\n";
 #endif
     SolverScope scope(_solver);
     _arrays.clear();

@@ -24,8 +24,8 @@ namespace {
     Solver solver(actual->context());
     solver.add(actual->context().distinct(actual, expected));
     if(solver.check() != tf::CheckResult::unsat) {
-      throw std::runtime_error("Expected " + actual->context().to_string(expected) +
-                               ", got " + actual->context().to_string(actual));
+      throw std::runtime_error("Expected " + actual->context().to_string(expected) + ", got " +
+                               actual->context().to_string(actual));
     }
   }
 
@@ -91,9 +91,9 @@ namespace {
         const auto &result = *problem.preanalysis();
         Solver solver(context);
         check(ai::is_inductive(problem, result.invariants, solver), "A rounded bound excluded the source integer");
-        auto expected = domain == Domain::Polka
-            ? context.eq(arg, value)
-            : context.And(context.ge(arg, context.sub(value, one)), context.le(arg, context.add(value, one)));
+        auto expected = domain == Domain::Polka ? context.eq(arg, value)
+                                                : context.And(context.ge(arg, context.sub(value, one)),
+                                                              context.le(arg, context.add(value, one)));
         equivalent(result.invariants.at(symbol), expected);
       }
     }
@@ -178,9 +178,7 @@ namespace {
   public:
     using Solver::Solver;
 
-    tf::CheckResult check() override {
-      return tf::CheckResult::unknown;
-    }
+    tf::CheckResult check() override { return tf::CheckResult::unknown; }
   };
 
   void check_filtering() {
@@ -229,7 +227,7 @@ namespace {
     check(solver.check() == tf::CheckResult::sat, "Unsound weakening under negation or array disequality");
   }
 
-}
+} // namespace
 
 int main() {
   check_boolean_relations();

@@ -41,10 +41,10 @@ namespace {
     // satisfy each implication separately without defining a nullary predicate.
     check(tapis::validate_solution(problem, {{flag, condition}}, 2000) == tapis::Validation::invalid,
           "A clause-local variable escaped into the solution");
-    check(tapis::validate_solution(problem, {}, 2000) == tapis::Validation::invalid,
-          "Accepted a missing definition");
-    check(tapis::validate_solution(problem, {{context.Bool.constant("flag"), context.Bool.True()}}, 2000)
-              == tapis::Validation::invalid, "Matched a predicate by name");
+    check(tapis::validate_solution(problem, {}, 2000) == tapis::Validation::invalid, "Accepted a missing definition");
+    check(tapis::validate_solution(problem, {{context.Bool.constant("flag"), context.Bool.True()}}, 2000) ==
+                  tapis::Validation::invalid,
+          "Matched a predicate by name");
 
     tapis::Predicate p(context.UF.constant("P", {x->sort()}, context.Bool.sort()), {{"x"}});
     auto inner = context.Int.constant("x@0"), outsider = context.Int.constant("x@0");
@@ -76,9 +76,11 @@ namespace {
           "Quantified guard lost its free variable or blocked slicing");
     const auto &info = reduced.parameter_info(0);
     check(info.name == "live" && info.is_shadow && info.is_data && info.is_unsigned &&
-          !problem.is_unsigned_argument(clause.body.front(), 0), "Dropped source metadata while projecting");
+                  !problem.is_unsigned_argument(clause.body.front(), 0),
+          "Dropped source metadata while projecting");
     check(clause.variables.size() == 1 && clause.variables[0] == x && clause.guard == guard &&
-          reduced.parameter_buckets()[0] == tapis::mixed_bucket(0), "Incorrect binder or private bucket");
+                  reduced.parameter_buckets()[0] == tapis::mixed_bucket(0),
+          "Incorrect binder or private bucket");
     auto solution = context.ge(reduced.parameters()[0], zero);
     check(pipeline.lift({{reduced.symbol(), solution}}).at(symbol)->sy_equals(context.ge(p.parameters()[1], zero)),
           "Slice reconstruction selected the wrong source argument");
@@ -131,8 +133,8 @@ namespace {
     auto integer = context.Int.sort(), boolean = context.Bool.sort();
     auto symbol = context.UF.constant("P", {integer, integer, boolean, boolean, boolean}, boolean);
     tapis::Predicate p(symbol, {{"x", true}, {"y"}, {"a"}, {"b"}, {"c"}}, tapis::PredicateKind::invariant);
-    p.set_parameter_buckets({tapis::index_bucket, tapis::data_bucket, tapis::ordinary_bucket,
-                             tapis::ordinary_bucket, tapis::ordinary_bucket});
+    p.set_parameter_buckets({tapis::index_bucket, tapis::data_bucket, tapis::ordinary_bucket, tapis::ordinary_bucket,
+                             tapis::ordinary_bucket});
     const auto &args = p.parameters();
     auto equality = context.eq(args[0], args[1]);
     auto complement = context.eq(args[2], context.Not(args[3]));
@@ -160,7 +162,8 @@ namespace {
     const auto &reduced = problem.predicates()[0];
     const auto &fact = *problem.assertions()[0].chc();
     check(reduced.parameters().size() == 2 && reduced.parameter_info(1).name == "a" &&
-          reduced.parameter_buckets()[0] == tapis::mixed_bucket(0), "Incorrect equality representatives");
+                  reduced.parameter_buckets()[0] == tapis::mixed_bucket(0),
+          "Incorrect equality representatives");
     check(reduced.kind() == p.kind() && !problem.is_unsigned_argument(fact.head, 0) && fact.variables.size() == 2,
           "Incorrect metadata or clause-local substitution after merging");
     check(problem.preanalysis()->strengthened && problem.preanalysis()->invariants.contains(reduced.symbol()),
@@ -204,7 +207,8 @@ namespace {
     check(shared.parameters().size() == 1 && problem.assertions()[4].chc()->body.size() == 2,
           "Factoring dropped the residual or missed a permuted tuple");
     check(problem.is_unsigned_argument(problem.assertions().front().chc()->head, 0) &&
-          !problem.is_unsigned_argument(problem.assertions()[2].chc()->head, 0), "Lost shared actual signedness");
+                  !problem.is_unsigned_argument(problem.assertions()[2].chc()->head, 0),
+          "Lost shared actual signedness");
     auto condition = context.ge(shared.parameters()[0], zero);
     check_lift(pipeline, {{shared.symbol(), condition}, {p.symbol(), yes}, {q.symbol(), yes}});
 
@@ -238,11 +242,11 @@ namespace {
     const auto &shared = pipeline.problem().predicates().back();
     check(shared.parameters().size() == 2 && shared.length(1), "Lost the stable array or its bound");
     auto property = nonnegative(shared.parameters()[1], shared.parameters()[0]);
-    check_lift(pipeline, {{shared.symbol(), property}, {p.symbol(), context.Bool.True()},
-                          {q.symbol(), context.Bool.True()}});
+    check_lift(pipeline,
+               {{shared.symbol(), property}, {p.symbol(), context.Bool.True()}, {q.symbol(), context.Bool.True()}});
   }
 
-}
+} // namespace
 
 int main() {
   check_validation_scope();

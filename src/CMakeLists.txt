@@ -28,6 +28,9 @@ target_link_libraries(tapis_engine_tests PRIVATE tapislib tapis_frontend)
 add_executable(tapis_teacher_tests EXCLUDE_FROM_ALL ../tests/teacher.cc)
 target_link_libraries(tapis_teacher_tests PRIVATE tapislib)
 
+add_executable(tapis_decision_tree_tests EXCLUDE_FROM_ALL ../tests/decision_tree.cc)
+target_link_libraries(tapis_decision_tree_tests PRIVATE tapislib)
+
 add_library(tapis_preprocessing STATIC
         options.cc
         statistics.cc
@@ -60,19 +63,17 @@ add_library(tapislib STATIC
         engines/hornice/teacher/teacher.cc
 
         engines/attributes/attribute.cc
-        engines/hornice/qdt/classifier.cc
+        engines/attributes/attribute_synthesizer.cc
+        engines/attributes/enumerator.cc
+        engines/hornice/qdt/decision_tree.cc
         engines/hornice/qdt/decision_tree_learner.cc
         engines/hornice/qdt/diagram.cc
         engines/hornice/qdt/diagramization/array_elimination.cc
         engines/hornice/qdt/diagramization/equality.cc
         engines/hornice/qdt/diagramization/universal.cc
-        engines/attributes/enumerator.cc
-        engines/attributes/new_attr_synthesizer.cc
         engines/hornice/qdt/learner.cc
         engines/hornice/qdt/quantifier.cc
-        engines/horn_ice_qdt.cc
-        engines/hornice/qdt/general_qdt/classifier.cc)
-target_include_directories(tapislib PRIVATE ../external/rope.hh/include)
+        engines/horn_ice_qdt.cc)
 target_link_libraries(tapislib PUBLIC tapis_preprocessing)
 
 add_library(tapis_frontend STATIC

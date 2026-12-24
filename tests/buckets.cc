@@ -20,18 +20,14 @@ namespace {
   using Buckets = std::vector<tapis::BucketId>;
 
   void check(bool result, const char *description) {
-    if(!result) {
-      throw std::runtime_error(description);
-    }
+    if(!result) { throw std::runtime_error(description); }
   }
 
   template<typename Action>
   void expect_invalid(Action action) {
     try {
       action();
-    } catch(const std::invalid_argument &) {
-      return;
-    }
+    } catch(const std::invalid_argument &) { return; }
     throw std::runtime_error("Expected invalid input to be rejected");
   }
 
@@ -62,12 +58,12 @@ namespace {
     tapis::Assertion reset(tapis::CHCClause{{a}, context.Bool.True(), {}, zeros});
     auto before = p.apply({n, a, i, value, unused, mixed, mixed});
     auto after = q.apply({value, context.add(bound, one), context.div(context.mul(two, n), two)});
-    tapis::Assertion rule(tapis::CHCClause{{n, a, i, value, unused, mixed, bound}, context.lt(i, bound),
-                                         {before}, after});
+    tapis::Assertion rule(
+            tapis::CHCClause{{n, a, i, value, unused, mixed, bound}, context.lt(i, bound), {before}, after});
     tapis::ProblemPipeline pipeline(tapis::Problem(context, {p, q}, {rule, reset, fact}));
     pipeline.analyze(tapis::analysis::BucketAnalysis());
     const auto &predicates = pipeline.problem().predicates();
-    Buckets expected{tapis::index_bucket, tapis::ordinary_bucket, tapis::index_bucket, tapis::data_bucket,
+    Buckets expected{tapis::index_bucket,    tapis::ordinary_bucket, tapis::index_bucket,   tapis::data_bucket,
                      tapis::ordinary_bucket, tapis::mixed_bucket(5), tapis::mixed_bucket(6)};
     check(predicates[0].parameter_buckets() == expected, "Incorrect roles for array accesses or named bound");
     expected.push_back(tapis::index_bucket);
@@ -157,8 +153,8 @@ namespace {
     manager.increase(1);
     view = pipeline.project_views(problem).at(&p);
     check(view.buckets == Buckets{tapis::index_bucket, tapis::data_bucket, tapis::index_bucket,
-                                  tapis::index_quantifier_bucket, tapis::data_bucket,
-                                  tapis::index_quantifier_bucket, tapis::data_bucket},
+                                  tapis::index_quantifier_bucket, tapis::data_bucket, tapis::index_quantifier_bucket,
+                                  tapis::data_bucket},
           "Stale quantifier roles");
     check(p.parameter_buckets() == Buckets{tapis::ordinary_bucket, tapis::index_bucket, tapis::data_bucket},
           "Changed source buckets");
@@ -175,10 +171,10 @@ namespace {
       return options.ice.learner.index_domains;
     };
     const std::pair<const char *, const char *> aliases[] = {
-        {"emp", "empty"}, {"eq", "int.eq"}, {"ub", "int.le"}, {"sub", "int.lt"}, {"int", "int.interval"},
-        {"db", "int.diff"}, {"int+db", "int.dbm"}, {"int+oct", "int.oct"}, {"oct", "int.diff+int.same-sign"},
-        {"octh", "int.octh"}, {"poly", "int.poly"}, {"ub+kmod0", "int.le+int.kmod0"}
-    };
+            {"emp", "empty"},      {"eq", "int.eq"},        {"ub", "int.le"},
+            {"sub", "int.lt"},     {"int", "int.interval"}, {"db", "int.diff"},
+            {"int+db", "int.dbm"}, {"int+oct", "int.oct"},  {"oct", "int.diff+int.same-sign"},
+            {"octh", "int.octh"},  {"poly", "int.poly"},    {"ub+kmod0", "int.le+int.kmod0"}};
     for(auto [legacy, current]: aliases) {
       check(parse(legacy) == parse(current), "Changed the set of enumerators when renaming a domain");
     }
@@ -195,7 +191,7 @@ namespace {
     };
     auto pairs = same_sign(p.parameters());
     pairs->enumerate();
-    check(pairs->attributes().size() == 2, "Expected both same-sign bounds and no differences");
+    check(manager.attributes().at(&p).size() == 2, "Expected both same-sign bounds and no differences");
     check(same_sign({p.parameters()[0]})->has_terminated(), "A same-sign bound needs two terms");
   }
 
@@ -221,7 +217,6 @@ namespace {
       qdt::AttributeManager manager;
       qdt::EnumerationTerms::Enumerators indices, data;
       terms.create_enumerators(&p, manager, source, indices, data);
-      std::size_t equalities = 0;
       bool modulo = false;
       for(const auto &enumerator: indices) {
         if(dynamic_cast<qdt::Kmod0Enumerator *>(enumerator.get())) {
@@ -229,19 +224,16 @@ namespace {
           check(enumerator->terms() == std::vector<tf::Expr>{k}, "Modulo domain used a non-quantifier");
         } else if(!enumerator->has_terminated()) {
           enumerator->enumerate();
-          equalities += enumerator->attributes().size();
         }
       }
+      auto equalities = manager.attributes().at(&p).size();
       check(modulo && equalities == (mix ? 10 : 1), "Incorrect cross-bucket comparisons");
       check(terms.data().size() == 1, "Mixing lost data placeholders");
-      std::size_t flags = 0;
       for(const auto &enumerator: data) {
-        if(!enumerator->has_terminated()) {
-          enumerator->enumerate();
-          flags += enumerator->attributes().size();
-        }
+        if(!enumerator->has_terminated()) { enumerator->enumerate(); }
       }
-      check(flags == 1, "Expected only a Boolean attribute for a singleton data bucket");
+      check(manager.attributes().at(&p).size() == equalities + 1,
+            "Expected only a Boolean attribute for a singleton data bucket");
     }
     options = saved;
   }
@@ -262,7 +254,7 @@ namespace {
     expect_invalid([&] { p.set_parameter_buckets({tapis::index_bucket}); });
   }
 
-}
+} // namespace
 
 int main() {
   tf::Context context;

@@ -23,9 +23,7 @@ namespace {
   namespace ice = tapis::HornICE;
 
   void check(bool result, const char *description) {
-    if(!result) {
-      throw std::runtime_error(description);
-    }
+    if(!result) { throw std::runtime_error(description); }
   }
 
   void check_analysis() {
@@ -41,9 +39,7 @@ namespace {
     // exercise projection independently of the order of APRON variable names.
     auto atom = [&](tf::Expr x, tf::Expr y) {
       std::vector<tf::Expr> args{x, y};
-      for(int i = 2; i <= 10; ++i) {
-        args.push_back(context.Int.value(std::to_string(i))->expr());
-      }
+      for(int i = 2; i <= 10; ++i) { args.push_back(context.Int.value(std::to_string(i))->expr()); }
       args.push_back(x);
       return p.apply(args);
     };
@@ -133,7 +129,8 @@ namespace {
     check(projected->datapoints().size() == 4, "Lost a combination of independent array cells");
     for(auto point: projected->datapoints()) {
       check(point->values().size() == 5 && point->values().at(length)->equals(two) &&
-            !point->values().count(predicate.length(1)), "Did not project a single shared length");
+                    !point->values().count(predicate.length(1)),
+            "Did not project a single shared length");
     }
 
     auto shorter = context.SizedArray.value(integer, {one});
@@ -152,9 +149,7 @@ namespace {
       bool rejected = false;
       try {
         points.get_concrete_datapoint(&predicate, arguments);
-      } catch(const std::invalid_argument &) {
-        rejected = true;
-      }
+      } catch(const std::invalid_argument &) { rejected = true; }
       check(rejected, "Accepted a concrete sample with the wrong arity or sort");
     }
   }
@@ -187,10 +182,11 @@ namespace {
     diagrams.add(std::make_unique<qdt::ArrayEliminationDiagramization>());
     diagrams.add(std::make_unique<qdt::EqualityDiagramization>(problem, problem.preanalysis()->invariants));
     auto view = diagrams.project_views(problem).at(predicate);
-    check(view.dimensions.size() == 5 && view.aliases.size() == 2 && view.aliases.at(predicate->length(0)) == args[2]
-          && view.aliases.at(predicate->length(1)) == args[2], "Did not project both SizedArray lengths onto N");
+    check(view.dimensions.size() == 5 && view.aliases.size() == 2 && view.aliases.at(predicate->length(0)) == args[2] &&
+                  view.aliases.at(predicate->length(1)) == args[2],
+          "Did not project both SizedArray lengths onto N");
     check(qdt::project_term(view, context.SizedArray.size(args[0])) == args[2] &&
-          !qdt::project_term(view, context.SizedArray.size(context.constant("a@0", a->sort()))),
+                  !qdt::project_term(view, context.SizedArray.size(context.constant("a@0", a->sort()))),
           "Length projection lost array identity");
 
     ice::DatapointManager points(z3_context);
@@ -214,7 +210,8 @@ namespace {
     check(booleans->size() == size && sample.at(args[2])->equals(context.Int.value(std::to_string(size))),
           "Decoded array lengths disagree with the shared bound");
     check(size >= 2 && integers->elements()[0]->equals(context.Int.value("0")) &&
-          booleans->elements()[1]->equals(context.Bool.value(true)), "Incorrect sized array counterexample");
+                  booleans->elements()[1]->equals(context.Bool.value(true)),
+          "Incorrect sized array counterexample");
     check(!diagrams.observe(examples) && diagrams.reduce(examples).at(0)->datapoints().size() == size * size,
           "Lost independent combinations of sampled cells");
   }
@@ -240,18 +237,13 @@ namespace {
     auto &arrays = context.SizedArray;
     auto updated = arrays.store(a, zero, one);
     auto past_end = arrays.store(updated, one, zero);
-    auto properties = context.And({
-        context.eq(a, b),
-        context.eq(arrays.size(updated), one),
-        context.eq(arrays.select(updated, zero, zero), one),
-        context.eq(arrays.select(past_end, zero, zero), one),
-        context.eq(arrays.select(past_end, one, minus_one), minus_one),
-        context.eq(arrays.select(arrays.store(updated, zero, minus_one), zero, zero), minus_one),
-        context.eq(arrays.select(a, minus_one, one), one),
-        context.eq(arrays.select(a, one, minus_one), minus_one),
-        context.eq(arrays.store(a, one, zero), a),
-        context.eq(arrays.store(a, minus_one, zero), a)
-    });
+    auto properties = context.And(
+            {context.eq(a, b), context.eq(arrays.size(updated), one),
+             context.eq(arrays.select(updated, zero, zero), one), context.eq(arrays.select(past_end, zero, zero), one),
+             context.eq(arrays.select(past_end, one, minus_one), minus_one),
+             context.eq(arrays.select(arrays.store(updated, zero, minus_one), zero, zero), minus_one),
+             context.eq(arrays.select(a, minus_one, one), one), context.eq(arrays.select(a, one, minus_one), minus_one),
+             context.eq(arrays.store(a, one, zero), a), context.eq(arrays.store(a, minus_one, zero), a)});
     solver.add(context.Not(lowering.lower(properties)));
     check(solver.check() == tf::CheckResult::unsat, "Lowering changed finite reads, writes or equality");
   }
@@ -290,7 +282,8 @@ namespace {
     const auto &values = points[1]->values();
     auto array = std::dynamic_pointer_cast<tf::SizedArrayValue>(values.at(args[0]));
     check(values.size() == 1 && array && array->size() == 1 &&
-          array->elements().front()->equals(context.Int.value("0")), "Incorrect array counterexample");
+                  array->elements().front()->equals(context.Int.value("0")),
+          "Incorrect array counterexample");
   }
 
   void check_array_bounds() {
@@ -325,9 +318,7 @@ namespace {
     tapis::Assertion fact(tapis::CHCClause{{x}, context.Bool.True(), {}, atom});
     for(bool override_signed: {false, true}) {
       tapis::Problem::ArgumentSignedness flags;
-      if(override_signed) {
-        flags.emplace(atom, std::vector<bool>{false});
-      }
+      if(override_signed) { flags.emplace(atom, std::vector<bool>{false}); }
       auto problem = tapis::fe::c::with_domain_constraints(tapis::Problem(context, {p}, {fact}, flags));
       const auto *predicate = &problem.predicate_of(atom);
       auto candidate = context.ge(predicate->parameters()[0], context.Int.value("0")->expr());
@@ -341,7 +332,7 @@ namespace {
     }
   }
 
-}
+} // namespace
 
 int main() {
   check_analysis();

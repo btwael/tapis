@@ -13,18 +13,14 @@ namespace {
   namespace tf = termface::core;
 
   void check(bool result, const char *description) {
-    if(!result) {
-      throw std::runtime_error(description);
-    }
+    if(!result) { throw std::runtime_error(description); }
   }
 
   template<typename Action>
   void expect_invalid(Action action) {
     try {
       action();
-    } catch(const std::invalid_argument &) {
-      return;
-    }
+    } catch(const std::invalid_argument &) { return; }
     throw std::runtime_error("Expected invalid problem input to be rejected");
   }
 
@@ -102,7 +98,8 @@ namespace {
     tapis::ProblemPipeline pipeline(tapis::Problem(context, std::move(predicates), std::move(rules)));
     pipeline.transform(std::make_unique<tapis::preprocessing::PredicatePruning>());
     check(pipeline.problem().assertions().size() == 4 && pipeline.problem().predicates().size() == 2 &&
-          !pipeline.problem().find_predicate(unused), "Incorrect slice for mutually recursive clauses");
+                  !pipeline.problem().find_predicate(unused),
+          "Incorrect slice for mutually recursive clauses");
     auto solution = pipeline.lift({{p, yes}, {q, yes}});
     check(solution.at(unused)->sy_equals(yes), "Missing interpretation for a discarded predicate");
 
@@ -115,7 +112,8 @@ namespace {
     auto ready = context.Bool.constant("ready"), done = context.Bool.constant("done");
     auto blocked = context.Bool.constant("blocked");
     auto yes = context.Bool.True(), no = context.Bool.False();
-    std::vector<tapis::Predicate> predicates{tapis::Predicate(ready), tapis::Predicate(done), tapis::Predicate(blocked)};
+    std::vector<tapis::Predicate> predicates{tapis::Predicate(ready), tapis::Predicate(done),
+                                             tapis::Predicate(blocked)};
     std::vector<tapis::Assertion> rules;
     rules.emplace_back(tapis::CHCClause{{}, yes, {}, ready});
     rules.emplace_back(tapis::CHCClause{{}, yes, {ready, ready}, done});
@@ -178,7 +176,7 @@ namespace {
     check(solution.at(p.symbol())->sy_equals(context.ge(p.parameters().at(0), zero)), "Incorrect hypothesis lift");
   }
 
-}
+} // namespace
 
 int main() {
   tf::Context context;

@@ -19,29 +19,30 @@ namespace tapis::HornICE::qdt {
       return nullptr;
     }
 
-    // Read only the dimensions occurring in this attribute. A diagram can have many more.
-    tf::Value evaluate(const tf::Expr &term, const Datapoint *diagram) {
-      if(term->is_constant()) { return diagram->values().at(term); }
-      if(term->is_literal()) { return std::static_pointer_cast<tf::Literal>(term)->value(); }
-      if(auto operation = std::dynamic_pointer_cast<tf::OpAppExpr>(term)) {
-        if(operation->$operator() == term->context().SizedArray.operators.size.get()) {
-          // Array elimination leaves a scalar length in the diagram.
-          const auto &scalars = diagram->values();
-          if(auto it = scalars.find(term); it != scalars.end()) { return it->second; }
-          for(const auto &[dimension, value]: scalars) {
-            if(sized_array_of(dimension) == operation->arguments().front()) { return value; }
-          }
-          throw std::logic_error("Missing array length in diagram");
-        }
-        std::vector<tf::Value> arguments;
-        arguments.reserve(operation->arguments().size());
-        for(const auto &argument: operation->arguments()) { arguments.push_back(evaluate(argument, diagram)); }
-        if(auto value = operation->$operator()->evaluate(arguments)) { return *value; }
-      }
-      throw std::logic_error("Could not evaluate attribute term " + term->context().to_string(term));
-    }
-
   } // namespace
+
+  //*-- evaluate_term()
+  // Read only the dimensions occurring in this attribute. A diagram can have many more.
+  tf::Value evaluate_term(const tf::Expr &term, const Datapoint *diagram) {
+    if(term->is_constant()) { return diagram->values().at(term); }
+    if(term->is_literal()) { return std::static_pointer_cast<tf::Literal>(term)->value(); }
+    if(auto operation = std::dynamic_pointer_cast<tf::OpAppExpr>(term)) {
+      if(operation->$operator() == term->context().SizedArray.operators.size.get()) {
+        // Array elimination leaves a scalar length in the diagram.
+        const auto &scalars = diagram->values();
+        if(auto it = scalars.find(term); it != scalars.end()) { return it->second; }
+        for(const auto &[dimension, value]: scalars) {
+          if(sized_array_of(dimension) == operation->arguments().front()) { return value; }
+        }
+        throw std::logic_error("Missing array length in diagram");
+      }
+      std::vector<tf::Value> arguments;
+      arguments.reserve(operation->arguments().size());
+      for(const auto &argument: operation->arguments()) { arguments.push_back(evaluate_term(argument, diagram)); }
+      if(auto value = operation->$operator()->evaluate(arguments)) { return *value; }
+    }
+    throw std::logic_error("Could not evaluate attribute term " + term->context().to_string(term));
+  }
 
   //*-- project_term()
   std::optional<tf::Expr> project_term(const LearningView &view, const tf::Expr &term) {
@@ -80,18 +81,28 @@ namespace tapis::HornICE::qdt {
   }
 
   //*-- Attribute
-  Attribute::Attribute(const Predicate *predicate, tf::Expr constraint, std::size_t order)
-      : _predicate(predicate), _constraint(std::move(constraint)), _order(order) {}
+  Attribute::Attribute(const Predicate *predicate, tf::Expr constraint)
+      : _predicate(predicate), _constraint(std::move(constraint)) {}
 
   bool Attribute::satisfied_by(const Datapoint *diagram) const {
     if(auto cached = _sat_cache.find(diagram); cached != _sat_cache.end()) { return cached->second; }
-    auto result = std::dynamic_pointer_cast<tf::BoolValue>(evaluate(_constraint, diagram));
+    auto result = std::dynamic_pointer_cast<tf::BoolValue>(evaluate_term(_constraint, diagram));
     if(!result) { throw std::logic_error("Expected a Boolean attribute"); }
     _sat_cache.emplace(diagram, result->value());
     return result->value();
   }
 
+  bool Attribute::separates(const Datapoints &group) const {
+    if(group.size() < 2) { return false; }
+    bool first = satisfied_by(group.front());
+    return std::any_of(group.begin() + 1, group.end(), [&](auto point) { return satisfied_by(point) != first; });
+  }
+
   //*-- AttributeManager
+  AttributeManager::AttributeManager(const LearningViews &views) {
+    for(const auto &[predicate, view]: views) { _attributes.try_emplace(predicate); }
+  }
+
   // Compare operator trees structurally, while keeping distinct constants with the same spelling separate.
   bool AttributeManager::ConstraintLess::operator()(const tf::Expr &left, const tf::Expr &right) const {
     if(left == right) { return false; }
@@ -114,11 +125,9 @@ namespace tapis::HornICE::qdt {
   }
 
   const Attribute *AttributeManager::get_attribute(const Predicate *predicate, const tf::Expr &constraint) {
-    auto &attributes = _cache[predicate];
-    return &attributes.try_emplace(constraint, predicate, constraint, attributes.size()).first->second;
+    auto [it, inserted] = _cache[predicate].try_emplace(constraint, predicate, constraint);
+    if(inserted) { _attributes[predicate].push_back(&it->second); }
+    return &it->second;
   }
-
-  //*-- AttributeSynthesizer
-  AttributeSynthesizer::~AttributeSynthesizer() = default;
 
 } // namespace tapis::HornICE::qdt

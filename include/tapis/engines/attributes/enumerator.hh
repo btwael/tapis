@@ -21,23 +21,19 @@ namespace tapis::HornICE::qdt {
 
     //*- properties
 
-    inline const std::set<const Attribute *> &attributes() const { return _attributes; }
-
-    inline AttributeManager &attribute_manager() { return _attribute_manager; }
-
-    inline tf::Context &context() { return _context; }
+    inline tf::Context &context() const { return _context; }
 
     virtual bool has_terminated() const = 0;
-
-    virtual bool is_finite() const = 0;
-
-    virtual bool is_incremental() const = 0;
 
     inline const Predicate *predicate() const { return _predicate; }
 
     inline const std::vector<tf::Expr> &terms() const { return _terms; }
 
     //*- methods
+
+    /// After seeding, return a test from this domain that splits the group,
+    /// or nullptr if the domain cannot distinguish its points.
+    virtual tf::Expr separator(const Datapoints &group) const;
 
     virtual void enumerate() = 0;
 
@@ -48,9 +44,9 @@ namespace tapis::HornICE::qdt {
     std::vector<tf::Expr> _terms;
 
   protected:
-    void enumerate_bounds(const std::list<tf::Expr> &bases, long bound);
+    inline void emit(const tf::Expr &test) { _attribute_manager.get_attribute(_predicate, test); }
 
-    std::set<const Attribute *> _attributes;
+    void enumerate_bounds(const std::list<tf::Expr> &bases, long bound);
   };
 
   //*-- EmptyEnumerator
@@ -64,10 +60,6 @@ namespace tapis::HornICE::qdt {
     //*- properties
 
     bool has_terminated() const override;
-
-    bool is_finite() const override;
-
-    bool is_incremental() const override;
 
     //*- methods
 
@@ -85,10 +77,6 @@ namespace tapis::HornICE::qdt {
     //*- properties
 
     bool has_terminated() const override;
-
-    bool is_finite() const override;
-
-    bool is_incremental() const override;
 
     //*- methods
 
@@ -110,10 +98,6 @@ namespace tapis::HornICE::qdt {
 
     bool has_terminated() const override;
 
-    bool is_finite() const override;
-
-    bool is_incremental() const override;
-
     //*- methods
 
     void enumerate() override;
@@ -133,10 +117,6 @@ namespace tapis::HornICE::qdt {
     //*- properties
 
     bool has_terminated() const override;
-
-    bool is_finite() const override;
-
-    bool is_incremental() const override;
 
     //*- methods
 
@@ -158,10 +138,6 @@ namespace tapis::HornICE::qdt {
 
     bool has_terminated() const override;
 
-    bool is_finite() const override;
-
-    bool is_incremental() const override;
-
     //*- methods
 
     void enumerate() override;
@@ -182,11 +158,9 @@ namespace tapis::HornICE::qdt {
 
     bool has_terminated() const override;
 
-    bool is_finite() const override;
-
-    bool is_incremental() const override;
-
     //*- methods
+
+    tf::Expr separator(const Datapoints &group) const override;
 
     void enumerate() override;
 
@@ -208,11 +182,9 @@ namespace tapis::HornICE::qdt {
 
     bool has_terminated() const override;
 
-    bool is_finite() const override;
-
-    bool is_incremental() const override;
-
     //*- methods
+
+    tf::Expr separator(const Datapoints &group) const override;
 
     void enumerate() override;
 
@@ -234,11 +206,9 @@ namespace tapis::HornICE::qdt {
 
     bool has_terminated() const override;
 
-    bool is_finite() const override;
-
-    bool is_incremental() const override;
-
     //*- methods
+
+    tf::Expr separator(const Datapoints &group) const override;
 
     void enumerate() override;
 
@@ -261,11 +231,9 @@ namespace tapis::HornICE::qdt {
 
     bool has_terminated() const override;
 
-    bool is_finite() const override;
-
-    bool is_incremental() const override;
-
     //*- methods
+
+    tf::Expr separator(const Datapoints &group) const override;
 
     void enumerate() override;
 
@@ -287,11 +255,9 @@ namespace tapis::HornICE::qdt {
 
     bool has_terminated() const override;
 
-    bool is_finite() const override;
-
-    bool is_incremental() const override;
-
     //*- methods
+
+    tf::Expr separator(const Datapoints &group) const override;
 
     void enumerate() override;
 
@@ -311,11 +277,9 @@ namespace tapis::HornICE::qdt {
 
     bool has_terminated() const override;
 
-    bool is_finite() const override;
-
-    bool is_incremental() const override;
-
     //*- methods
+
+    tf::Expr separator(const Datapoints &group) const override;
 
     void enumerate() override;
 

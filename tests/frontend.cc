@@ -15,9 +15,7 @@ namespace {
   namespace tf = termface::core;
 
   void check(bool result, const char *description) {
-    if(!result) {
-      throw std::runtime_error(description);
-    }
+    if(!result) { throw std::runtime_error(description); }
   }
 
   template<typename Match>
@@ -51,16 +49,17 @@ namespace {
         }
         return 0;
       }
-    )", "shared.c");
+    )",
+                                         "shared.c");
     tapis::ProblemAnalysis().run(problem);
     check(problem.info()->theories.contains(tapis::Theory::array), "Missing array theory");
     const auto &entry = find_clause(problem, [&](const auto &clause) {
       return clause.is_fact() && problem.predicate_of(clause.head).kind() == tapis::PredicateKind::invariant;
     });
     const auto &invariant = problem.predicate_of(entry.head);
-    check(invariant.parameters().size() == 3 && invariant.parameter_info(0).is_unsigned &&
-          !invariant.length(0) && invariant.length(1) && invariant.length(2) &&
-          invariant.length(1) != invariant.length(2), "Lost the shared bound or merged the two arrays");
+    check(invariant.parameters().size() == 3 && invariant.parameter_info(0).is_unsigned && !invariant.length(0) &&
+                  invariant.length(1) && invariant.length(2) && invariant.length(1) != invariant.length(2),
+          "Lost the shared bound or merged the two arrays");
 
     const auto &query = find_clause(problem, [&](const auto &clause) {
       return clause.is_query() && clause.body.size() == 1 && &problem.predicate_of(clause.body[0]) == &invariant;
@@ -75,7 +74,7 @@ namespace {
     }
     for(std::size_t i = 1; i < args.size(); ++i) {
       check(has_conjunct(entry.guard, context.eq(context.SizedArray.size(inputs[i]), inputs[0])) &&
-            has_conjunct(query.guard, context.eq(context.SizedArray.size(args[i]), args[0])),
+                    has_conjunct(query.guard, context.eq(context.SizedArray.size(args[i]), args[0])),
             "Missing array bound on an invariant argument");
     }
   }
@@ -94,7 +93,8 @@ namespace {
         }
         return 0;
       }
-    )", "lengths.c");
+    )",
+                                         "lengths.c");
     const auto &entry = find_clause(problem, [&](const auto &clause) {
       return clause.is_fact() && problem.predicate_of(clause.head).kind() == tapis::PredicateKind::invariant;
     });
@@ -105,12 +105,14 @@ namespace {
     auto original = context.Int.constant("n@0");
     auto size = context.SizedArray.size(args[2]);
     check(!args[0]->sy_equals(original) && has_conjunct(entry.guard, context.eq(size, original)) &&
-          !has_conjunct(entry.guard, context.eq(size, args[0])), "Reassignment changed a VLA length");
+                  !has_conjunct(entry.guard, context.eq(size, args[0])),
+          "Reassignment changed a VLA length");
 
     std::ostringstream out;
     tapis::write_smtlib(problem, out);
     check(out.str().find("(Array Int Bool) Int") != std::string::npos &&
-          out.str().find("SizedArray") == std::string::npos, "Expected standard SMT-LIB array and length sorts");
+                  out.str().find("SizedArray") == std::string::npos,
+          "Expected standard SMT-LIB array and length sorts");
   }
 
   void check_function_call() {
@@ -124,22 +126,24 @@ namespace {
         assert(a[0] == x);
         return 0;
       }
-    )", "call.c");
+    )",
+                                         "call.c");
     const auto &call = find_clause(problem, [&](const auto &clause) {
       return clause.is_fact() && problem.predicate_of(clause.head).name() == "update@pre";
     });
     const auto &inputs = tapis::arguments_of(call.head);
     check(inputs.size() == 3 && inputs[0] == inputs[1], "Repeated array argument lost symbol identity");
-    check(problem.predicate_of(call.head).parameter_info(2).is_unsigned &&
-          !problem.is_unsigned_argument(call.head, 2), "Lost signed actual argument at an unsigned formal");
+    check(problem.predicate_of(call.head).parameter_info(2).is_unsigned && !problem.is_unsigned_argument(call.head, 2),
+          "Lost signed actual argument at an unsigned formal");
 
     const auto &rule = find_clause(problem, [&](const auto &clause) {
       return !clause.is_query() && problem.predicate_of(clause.head).name() == "update@summary";
     });
     const auto &summary = problem.predicate_of(rule.head);
     check(summary.parameters().size() == 4 && summary.parameter_info(0).is_shadow &&
-          !summary.parameter_info(1).is_shadow && !summary.parameter_info(3).is_shadow &&
-          problem.is_unsigned_argument(rule.head, 2), "Incorrect summary parameters for a modified array");
+                  !summary.parameter_info(1).is_shadow && !summary.parameter_info(3).is_shadow &&
+                  problem.is_unsigned_argument(rule.head, 2),
+          "Incorrect summary parameters for a modified array");
   }
 
   void check_specification_binders() {
@@ -149,7 +153,8 @@ namespace {
         int x;
         assert_exp("(exists ((x@0 Int)) (= x x@0))");
       }
-    )c", "binders.c");
+    )c",
+                                         "binders.c");
     const auto &query = find_clause(problem, [](const auto &clause) { return clause.is_query(); });
     auto negated = std::dynamic_pointer_cast<tf::OpAppExpr>(query.guard);
     check(query.variables.size() == 1 && negated && negated->$operator() == context.Bool.operators.Not.get(),
@@ -170,7 +175,8 @@ namespace {
         unsigned x = 4294967295U;
         assert(x > 0U);
       }
-    )", "unsigned.c");
+    )",
+                                         "unsigned.c");
     std::ostringstream out;
     tapis::write_smtlib(problem, out);
     check(out.str().find("4294967295") != std::string::npos, "Unsigned literal was sign-extended");
@@ -198,17 +204,18 @@ namespace {
         if(i >= 3 || a[i] < 0) return 2;
         return 0;
       }
-    )", "guarded.c", options);
+    )",
+                                         "guarded.c", options);
     auto i = context.Int.constant("i@0");
     auto three = context.Int.value("3")->expr();
     guarded = prune.transform(guarded);
     const auto &queries = guarded.assertions();
     check(queries.size() == 2 && has_conjunct(queries[0].chc()->guard, context.lt(i, three)) &&
-          has_conjunct(queries[1].chc()->guard, context.Not(context.ge(i, three))),
+                  has_conjunct(queries[1].chc()->guard, context.Not(context.ge(i, three))),
           "Short-circuited reads produced unguarded bounds queries");
   }
 
-}
+} // namespace
 
 int main() {
   check_shared_bound();

@@ -16,13 +16,14 @@
 
 namespace tapis::HornICE::qdt {
 
-  static void configure(DiagramPipeline &pipeline, QuantifierManager &manager, bool quantify) {
+  static LearningViews configure(DiagramPipeline &pipeline, QuantifierManager &manager, bool quantify) {
     pipeline.add(std::make_unique<UniversalDiagramization>(manager, quantify));
     pipeline.add(std::make_unique<ArrayEliminationDiagramization>());
     const auto &analysis = manager.problem().preanalysis();
     if(get_options().ice.qdt.eliminate_equalities && analysis && analysis->certified && analysis->strengthened) {
       pipeline.add(std::make_unique<EqualityDiagramization>(manager.problem(), analysis->invariants));
     }
+    return pipeline.project_views(manager.problem());
   }
 
   static std::string dimension_name(const Predicate &predicate, const termface::core::Expr &dimension) {
@@ -40,8 +41,7 @@ namespace tapis::HornICE::qdt {
   void print_learning_views(std::ostream &out, QuantifierManager &manager) {
     z3::context context;
     DiagramPipeline pipeline(context);
-    configure(pipeline, manager, true);
-    auto views = pipeline.project_views(manager.problem());
+    auto views = configure(pipeline, manager, true);
     std::vector<const Predicate *> predicates;
     for(const auto &[predicate, view]: views) { predicates.push_back(predicate); }
     std::sort(predicates.begin(), predicates.end(), [](auto a, auto b) { return a->name() < b->name(); });
@@ -60,12 +60,9 @@ namespace tapis::HornICE::qdt {
   }
 
   //*-- Learner
-  Learner::Learner(QuantifierManager &quantifier_manager, Classifier &classifier, bool quantify)
+  Learner::Learner(QuantifierManager &quantifier_manager, bool quantify)
       : _problem(quantifier_manager.problem()), _source_set(_context), _diagramization(_context),
-        _decision_tree(classifier, _context) {
-    configure(_diagramization, quantifier_manager, quantify);
-    reset_diagrams();
-  }
+        _decision_tree(_context, quantifier_manager, configure(_diagramization, quantifier_manager, quantify)) {}
 
   void Learner::reset_diagrams() {
     // Drop attribute evaluations before the diagrams they reference.

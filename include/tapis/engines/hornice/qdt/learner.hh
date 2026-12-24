@@ -17,7 +17,11 @@ namespace tapis::HornICE::qdt {
   //*-- Learner
   class Learner: public tapis::HornICE::Learner {
   public:
-    Learner(QuantifierManager &quantifier_manager, Classifier &classifier, bool quantify = true);
+    explicit Learner(QuantifierManager &quantifier_manager, bool quantify = true);
+
+    //*- properties
+
+    inline unsigned long initial_value_bound() const { return _decision_tree.initial_value_bound(); }
 
     //*- methods
 

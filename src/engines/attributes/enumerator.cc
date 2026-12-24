@@ -4,9 +4,40 @@
 
 #include "tapis/engines/attributes/enumerator.hh"
 
+#include <algorithm>
+#include <limits>
+#include <string>
 #include <utility>
 
 namespace tapis::HornICE::qdt {
+
+  namespace {
+
+    template<typename Terms>
+    tf::Expr separating_bound(const Terms &bases, const Datapoints &group) {
+      if(group.size() < 2) { return nullptr; }
+      for(const auto &base: bases) {
+        auto first = evaluate_term(base, group.front());
+        for(std::size_t i = 1; i < group.size(); ++i) {
+          auto next = evaluate_term(base, group[i]);
+          if(first->equals(next)) { continue; }
+          // The smaller observed value is a separating non-strict bound.
+          auto &context = base->context();
+          auto test = context.le(base, first->expr());
+          if(!std::static_pointer_cast<tf::BoolValue>(evaluate_term(test, group[i]))->value()) { return test; }
+          return context.le(base, next->expr());
+        }
+      }
+      return nullptr;
+    }
+
+    unsigned long long magnitude(const tf::Value &value) {
+      // The unsigned magnitude also represents the most negative signed integer.
+      auto text = std::static_pointer_cast<tf::IntValue>(value)->value();
+      return std::stoull(text.front() == '-' ? text.substr(1) : text);
+    }
+
+  } // namespace
 
   //*-- Enumerator
   Enumerator::Enumerator(const Predicate *predicate, const std::vector<tf::Expr> &terms,
@@ -15,12 +46,14 @@ namespace tapis::HornICE::qdt {
 
   Enumerator::~Enumerator() = default;
 
+  tf::Expr Enumerator::separator(const Datapoints &) const { return nullptr; }
+
   void Enumerator::enumerate_bounds(const std::list<tf::Expr> &bases, long bound) {
     auto upper = context().Int.value(std::to_string(bound))->expr();
     auto lower = context().Int.value(std::to_string(-bound))->expr();
     for(const auto &base: bases) {
-      if(bound != 0) { _attributes.insert(attribute_manager().get_attribute(predicate(), context().le(base, lower))); }
-      _attributes.insert(attribute_manager().get_attribute(predicate(), context().le(base, upper)));
+      if(bound != 0) { emit(context().le(base, lower)); }
+      emit(context().le(base, upper));
     }
   }
 
@@ -32,10 +65,6 @@ namespace tapis::HornICE::qdt {
   EmptyEnumerator::~EmptyEnumerator() = default;
 
   bool EmptyEnumerator::has_terminated() const { return true; }
-
-  bool EmptyEnumerator::is_finite() const { return true; }
-
-  bool EmptyEnumerator::is_incremental() const { return false; }
 
   void EmptyEnumerator::enumerate() {}
 
@@ -50,16 +79,9 @@ namespace tapis::HornICE::qdt {
 
   bool BooleanEnumerator::has_terminated() const { return _has_terminated; }
 
-  bool BooleanEnumerator::is_finite() const { return true; }
-
-  bool BooleanEnumerator::is_incremental() const { return false; }
-
   void BooleanEnumerator::enumerate() {
     _has_terminated = true;
-    for(const auto &symbol: terms()) {
-      auto attribute = attribute_manager().get_attribute(predicate(), symbol);
-      _attributes.insert(attribute);
-    }
+    for(const auto &symbol: terms()) { emit(symbol); }
   }
 
   //*-- EqualityEnumerator
@@ -71,18 +93,13 @@ namespace tapis::HornICE::qdt {
 
   bool EqualityEnumerator::has_terminated() const { return _has_terminated; }
 
-  bool EqualityEnumerator::is_finite() const { return true; }
-
-  bool EqualityEnumerator::is_incremental() const { return false; }
-
   void EqualityEnumerator::enumerate() {
     _has_terminated = true;
     for(std::size_t i = 0; i + 1 < terms().size(); ++i) {
       const auto &symboli = terms()[i];
       for(std::size_t j = i + 1; j < terms().size(); ++j) {
         const auto &symbolj = terms()[j];
-        auto attribute = attribute_manager().get_attribute(predicate(), context().eq(symboli, symbolj));
-        _attributes.insert(attribute);
+        emit(context().eq(symboli, symbolj));
       }
     }
   }
@@ -96,20 +113,14 @@ namespace tapis::HornICE::qdt {
 
   bool UpperBoundEnumerator::has_terminated() const { return _has_terminated; }
 
-  bool UpperBoundEnumerator::is_finite() const { return true; }
-
-  bool UpperBoundEnumerator::is_incremental() const { return false; }
-
   void UpperBoundEnumerator::enumerate() {
     _has_terminated = true;
     for(std::size_t i = 0; i + 1 < terms().size(); ++i) {
       const auto &symboli = terms()[i];
       for(std::size_t j = i + 1; j < terms().size(); ++j) {
         const auto &symbolj = terms()[j];
-        auto attribute1 = attribute_manager().get_attribute(predicate(), context().le(symboli, symbolj));
-        auto attribute2 = attribute_manager().get_attribute(predicate(), context().le(symbolj, symboli));
-        _attributes.insert(attribute1);
-        _attributes.insert(attribute2);
+        emit(context().le(symboli, symbolj));
+        emit(context().le(symbolj, symboli));
       }
     }
   }
@@ -123,20 +134,14 @@ namespace tapis::HornICE::qdt {
 
   bool StrictUpperBoundEnumerator::has_terminated() const { return _has_terminated; }
 
-  bool StrictUpperBoundEnumerator::is_finite() const { return true; }
-
-  bool StrictUpperBoundEnumerator::is_incremental() const { return false; }
-
   void StrictUpperBoundEnumerator::enumerate() {
     _has_terminated = true;
     for(std::size_t i = 0; i + 1 < terms().size(); ++i) {
       const auto &symboli = terms()[i];
       for(std::size_t j = i + 1; j < terms().size(); ++j) {
         const auto &symbolj = terms()[j];
-        auto attribute1 = attribute_manager().get_attribute(predicate(), context().lt(symboli, symbolj));
-        auto attribute2 = attribute_manager().get_attribute(predicate(), context().lt(symbolj, symboli));
-        _attributes.insert(attribute1);
-        _attributes.insert(attribute2);
+        emit(context().lt(symboli, symbolj));
+        emit(context().lt(symbolj, symboli));
       }
     }
   }
@@ -150,9 +155,7 @@ namespace tapis::HornICE::qdt {
 
   bool IntervalEnumerator::has_terminated() const { return false; }
 
-  bool IntervalEnumerator::is_finite() const { return false; }
-
-  bool IntervalEnumerator::is_incremental() const { return true; }
+  tf::Expr IntervalEnumerator::separator(const Datapoints &group) const { return separating_bound(_bases, group); }
 
   void IntervalEnumerator::enumerate() {
     if(!_has_started) {
@@ -174,9 +177,9 @@ namespace tapis::HornICE::qdt {
 
   bool DifferenceBoundEnumerator::has_terminated() const { return false; }
 
-  bool DifferenceBoundEnumerator::is_finite() const { return false; }
-
-  bool DifferenceBoundEnumerator::is_incremental() const { return true; }
+  tf::Expr DifferenceBoundEnumerator::separator(const Datapoints &group) const {
+    return separating_bound(_bases, group);
+  }
 
   void DifferenceBoundEnumerator::enumerate() {
     if(!_has_started) {
@@ -203,9 +206,7 @@ namespace tapis::HornICE::qdt {
 
   bool OctagonEnumerator::has_terminated() const { return false; }
 
-  bool OctagonEnumerator::is_finite() const { return false; }
-
-  bool OctagonEnumerator::is_incremental() const { return true; }
+  tf::Expr OctagonEnumerator::separator(const Datapoints &group) const { return separating_bound(_bases, group); }
 
   void OctagonEnumerator::enumerate() {
     if(!_has_started) {
@@ -237,9 +238,7 @@ namespace tapis::HornICE::qdt {
 
   bool OctahedronEnumerator::has_terminated() const { return false; }
 
-  bool OctahedronEnumerator::is_finite() const { return false; }
-
-  bool OctahedronEnumerator::is_incremental() const { return true; }
+  tf::Expr OctahedronEnumerator::separator(const Datapoints &group) const { return separating_bound(_bases, group); }
 
   void OctahedronEnumerator::enumerate() {
     if(!_has_started) {
@@ -277,13 +276,13 @@ namespace tapis::HornICE::qdt {
 
   bool PolyhedraEnumerator::has_terminated() const { return false; }
 
-  bool PolyhedraEnumerator::is_finite() const { return false; }
-
-  bool PolyhedraEnumerator::is_incremental() const { return false; }
+  tf::Expr PolyhedraEnumerator::separator(const Datapoints &group) const {
+    // Unit coefficient vectors already cover every varying coordinate.
+    return separating_bound(terms(), group);
+  }
 
   void PolyhedraEnumerator::enumerate() {
     auto bound = _bound++;
-    _attributes.clear();
     std::vector<std::pair<long, tf::Expr>> coefficients;
     for(long k = bound; k > 0; --k) {
       coefficients.emplace_back(-k, context().Int.value(std::to_string(-k))->expr());
@@ -299,7 +298,7 @@ namespace tapis::HornICE::qdt {
           auto left = context().add(products);
           for(const auto &coefficient: coefficients) {
             auto formula = context().le(left, coefficient.second);
-            _attributes.insert(attribute_manager().get_attribute(predicate(), formula));
+            emit(formula);
           }
         }
         return;
@@ -323,9 +322,30 @@ namespace tapis::HornICE::qdt {
 
   bool Kmod0Enumerator::has_terminated() const { return false; }
 
-  bool Kmod0Enumerator::is_finite() const { return false; }
-
-  bool Kmod0Enumerator::is_incremental() const { return true; }
+  tf::Expr Kmod0Enumerator::separator(const Datapoints &group) const {
+    if(group.size() < 2) { return nullptr; }
+    for(const auto &term: terms()) {
+      auto first = magnitude(evaluate_term(term, group.front()));
+      for(std::size_t i = 1; i < group.size(); ++i) {
+        auto next = magnitude(evaluate_term(term, group[i]));
+        if(first == next) { continue; }
+        // The larger magnitude divides itself but not the smaller nonzero
+        // value. Zero is divisible by everything, so choose a non-divisor.
+        auto divisor = std::max(first, next);
+        if(first == 0 || next == 0) {
+          auto nonzero = divisor;
+          divisor = 2;
+          while(nonzero % divisor == 0) { ++divisor; }
+        }
+        auto text = divisor > std::numeric_limits<long long>::max()
+                            ? std::to_string(std::numeric_limits<long long>::min())
+                            : std::to_string(divisor);
+        auto remainder = context().mod(term, context().Int.value(text)->expr());
+        return context().eq(remainder, context().Int.value("0")->expr());
+      }
+    }
+    return nullptr;
+  }
 
   void Kmod0Enumerator::enumerate() {
     auto k = ++_bound;
@@ -333,7 +353,7 @@ namespace tapis::HornICE::qdt {
     auto divisor = context().Int.value(std::to_string(k))->expr();
     for(const auto &term: terms()) {
       auto f = context().eq(context().mod(term, divisor), zero);
-      _attributes.insert(attribute_manager().get_attribute(predicate(), f));
+      emit(f);
     }
   }
 

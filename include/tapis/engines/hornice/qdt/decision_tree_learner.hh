@@ -4,8 +4,9 @@
 
 #pragma once
 
+#include <memory>
 #include <optional>
-#include "tapis/engines/hornice/qdt/classifier.hh"
+#include "tapis/engines/attributes/attribute_synthesizer.hh"
 #include "tapis/engines/hornice/hypothesis.hh"
 
 namespace tapis::HornICE::qdt {
@@ -14,11 +15,13 @@ namespace tapis::HornICE::qdt {
   /// Learn over a fixed set of scalar variables, independently of their origin.
   class DecisionTreeLearner {
   public:
-    DecisionTreeLearner(Classifier &classifier, z3::context &context);
+    DecisionTreeLearner(z3::context &context, QuantifierManager &manager, const LearningViews &views);
 
     //*- properties
 
     inline const DatapointSet &sample() const { return _sample; }
+
+    inline unsigned long initial_value_bound() const { return _attributes->initial_value_bound(); }
 
     //*- methods
 
@@ -29,7 +32,8 @@ namespace tapis::HornICE::qdt {
     void reset(const LearningViews &views);
 
   private:
-    Classifier &_classifier;
+    QuantifierManager &_manager;
+    std::unique_ptr<AttributeSynthesizer> _attributes;
     DatapointSet _sample;
   };
 
