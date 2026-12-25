@@ -18,7 +18,7 @@ namespace tapis::dt {
   std::optional<ice::Hypothesis> Learner::learn() {
     DecisionTree tree;
     while(true) {
-      auto result = tree.learn(_sample, _source.attributes());
+      auto result = tree.learn(_sample, _source.attributes(), _source.preferences());
       if(auto formulas = std::get_if<TreeFormulas>(&result)) {
         ice::Hypothesis hypothesis;
         for(const auto &[predicate, formula]: *formulas) {

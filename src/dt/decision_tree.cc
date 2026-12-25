@@ -4,6 +4,7 @@
 
 #include "tapis/dt/decision_tree.hh"
 
+#include <algorithm>
 #include <cmath>
 #include <deque>
 #include <memory>
@@ -61,6 +62,33 @@ namespace tapis::dt {
         }
       }
       return conflicts;
+    }
+
+    // A preferred test can guard the root exactly when all rows failing
+    // it can be negative together. This also accounts for dependencies
+    // between different predicates and different existential witnesses.
+    attributes::Attributes prefer(ice::DatapointSet &trial, Partitions &partitions, const attributes::Attributes &tests,
+                                  const attributes::Preferences &preferences) {
+      attributes::Attributes selected;
+      for(const auto &group: preferences) {
+        for(auto test: group) {
+          auto &rows = partitions[test->predicate()];
+          if(rows.empty()) { break; }
+          const auto &available = tests.at(test->predicate());
+          auto it = std::find(available.begin(), available.end(), test);
+          if(it == available.end()) { continue; }
+          auto index = it - available.begin();
+          ice::Datapoints rejected;
+          for(const auto &[signature, points]: rows) {
+            if(!signature[index]) { rejected.push_back(points.front()); }
+          }
+          if(!trial.force(rejected, ice::Classification::negative)) { continue; }
+          selected[test->predicate()].push_back(test);
+          std::erase_if(rows, [&](const auto &row) { return !row.first[index]; });
+          break;
+        }
+      }
+      return selected;
     }
 
     //*-- Row
@@ -197,13 +225,15 @@ namespace tapis::dt {
   } // namespace
 
   //*-- DecisionTree
-  TreeResult DecisionTree::learn(ice::DatapointSet &sample, const attributes::Attributes &attributes) const {
+  TreeResult DecisionTree::learn(ice::DatapointSet &sample, const attributes::Attributes &attributes,
+                                 const attributes::Preferences &preferences) const {
     if(!sample.is_consistent()) { return InconsistentSample{}; }
 
     auto partitions = partition(sample, attributes);
     auto trial = sample.working_copy();
     auto conflicts = constrain_signatures(trial, partitions);
     if(!conflicts.empty()) { return conflicts; }
+    auto guards = prefer(trial, partitions, attributes, preferences);
 
     // Close all feasible leaves before choosing the next split. A failed
     // uniform choice stays impossible as the trial gains constraints.
@@ -228,9 +258,12 @@ namespace tapis::dt {
     using Rule = tf::Simplification;
     for(const auto &[predicate, root]: roots) {
       auto &context = predicate->symbol()->context();
-      formulas.emplace(predicate,
-                       context.simplify(root.formula(context),
-                                        {Rule::neutral_elements, Rule::absorbing_elements, Rule::associative_flatten}));
+      auto formula = root.formula(context);
+      if(auto it = guards.find(predicate); it != guards.end()) {
+        for(auto guard: it->second) { formula = context.And(guard->constraint(), formula); }
+      }
+      formulas.emplace(predicate, context.simplify(formula, {Rule::neutral_elements, Rule::absorbing_elements,
+                                                             Rule::associative_flatten}));
     }
     return formulas;
   }

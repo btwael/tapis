@@ -68,6 +68,21 @@ namespace {
     }
   }
 
+  void check_preferences() {
+    Fixture f;
+    auto a = f.point(true, false), b = f.point(false, true);
+    auto either = f.points.get_constraint({a, b}, a->constant() || b->constant());
+    check(f.sample.add_constraint(either), "Invalid existential sample");
+    f.attributes[&f.p] = {f.test(0), f.test(1), f.test(2)};
+    auto fit = [&] {
+      auto result = dt::DecisionTree{}.learn(f.sample, f.attributes, {{f.test(2), f.test(0), f.test(1)}});
+      return std::get<dt::TreeFormulas>(result).at(&f.p);
+    };
+    check(fit() == f.p.parameters()[0], "Did not choose the first feasible preference");
+    check(f.sample.add_constraint(f.points.get_implication({a}, nullptr)), "Preference escaped the trial");
+    check(fit() == f.p.parameters()[1], "Did not revise the witness after a negative example");
+  }
+
   void check_unknown_gain() {
     Fixture f;
     auto a = f.point(false, true), b = f.point(true, true), u = f.point(false, false), v = f.point(true, false);
@@ -143,6 +158,7 @@ namespace {
 
 int main() {
   check_zero_gain();
+  check_preferences();
   check_unknown_gain();
   check_constant_branches();
   check_joint_insufficiency();

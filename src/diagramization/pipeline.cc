@@ -100,8 +100,9 @@ namespace tapis::diagramization {
       }
     }
 
-    for(auto &pass: _passes) {
-      if(pass->refine(sample)) { return true; }
+    // Try additional count targets before widening a Cartesian product.
+    for(auto pass = _passes.rbegin(); pass != _passes.rend(); ++pass) {
+      if((*pass)->refine(sample)) { return true; }
     }
     return false;
   }

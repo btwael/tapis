@@ -21,6 +21,8 @@ namespace tapis::attributes {
 
     const Attributes &attributes() const override { return _manager.attributes(); }
 
+    const Preferences &preferences() const override { return _preferences; }
+
     inline unsigned long initial_value_bound() const { return _program.initial_value_bound(); }
 
     //*- methods
@@ -34,6 +36,7 @@ namespace tapis::attributes {
     const QuantifierManager &_quantifiers;
     const ProgramTermAnalysis _program;
     AttributeManager _manager;
+    Preferences _preferences;
     std::map<const Predicate *, EnumerationTerms::Enumerators> _enumerators;
   };
 

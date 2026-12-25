@@ -121,6 +121,7 @@ namespace tapis::attributes {
       if(operation.$operator() == context.Array.operators.store.get() ||
          operation.$operator() == context.SizedArray.operators.store.get()) {
         if(!args[2]->sort()->is_int()) { return; }
+        if(args[2]->is_literal()) { _analysis._stored_integers.push_back(args[2]); }
         auto data = pattern.parameter(context, true);
         if(auto value = _pattern(args[2], pattern)) { pattern.formula = context.eq(data, value); }
       } else if(is_comparison(operation.$operator()->name()) && args.front()->sort()->is_int()) {

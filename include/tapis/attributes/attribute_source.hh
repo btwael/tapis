@@ -19,6 +19,11 @@ namespace tapis::attributes {
 
     virtual const Attributes &attributes() const = 0;
 
+    virtual const Preferences &preferences() const {
+      static const Preferences empty;
+      return empty;
+    }
+
     //*- methods
 
     /// Return true only if a new test separates a previously tied group.

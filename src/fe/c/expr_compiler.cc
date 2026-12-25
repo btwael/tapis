@@ -95,6 +95,8 @@ namespace tapis::fe::c {
     if(name == "[]" && arguments.size() == 3) {
       return context.SizedArray.store(arguments[0], arguments[1], arguments[2]);
     }
+    if(name == "sum") return context.apply(*context.SizedArray.operators.sum, std::move(arguments));
+    if(name == "count") return context.apply(*context.SizedArray.operators.count, std::move(arguments));
     if(name == "-" && arguments.size() == 1) return context.neg(arguments[0]);
     if(name == "/" && arguments.size() == 2) return context.div(arguments[0], arguments[1]);
 

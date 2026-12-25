@@ -10,9 +10,11 @@
 #include <utility>
 #include <variant>
 #include "termface/solvers/z3/solver.hh"
+#include "tapis/aggregation/encoding.hh"
 #include "tapis/quantifier.hh"
 #include "tapis/ice/teacher/teacher.hh"
 #include "tapis/options.hh"
+#include "tapis/validation.hh"
 
 namespace {
 
@@ -114,6 +116,130 @@ namespace {
     bound_values = false;
     run(0, 2);
     bound_values = true;
+  }
+
+  void check_aggregate_lemmas() {
+    tf::Context context;
+    termface::solvers::z3::Solver solver(context);
+    solver.set_timeout(3000);
+    auto a = context.SizedArray.constant("a", context.Int.sort());
+    auto n = context.SizedArray.size(a);
+    auto zero = context.Int.value("0")->expr(), two = context.Int.value("2")->expr();
+    auto k = context.Int.constant("k");
+    auto inside = context.And(context.le(zero, k), context.lt(k, n));
+    auto cell = context.SizedArray.select(a, k, zero);
+    auto uniform = context.forall({k}, context.implies(inside, context.eq(cell, two)));
+    auto sum = context.SizedArray.sum(a, context.neg(two), context.add(n, two));
+    auto count = context.SizedArray.count(a, zero, n, two);
+    auto expected = context.And(context.eq(sum, context.mul(two, n)), context.eq(count, n));
+    auto violation = context.And(uniform, context.Not(expected));
+    check(tapis::aggregation::check(solver, violation) == tf::CheckResult::unsat,
+          "Constant-segment lemmas failed for a symbolic array length");
+    solver.reset();
+    auto different = context.And({context.eq(n, two), context.Not(uniform), context.Not(expected)});
+    check(tapis::aggregation::check(solver, different) == tf::CheckResult::sat,
+          "An equality under a negated quantifier was assumed unconditionally");
+    solver.reset();
+    // The final endpoint equation alone cannot determine both cells. A
+    // satisfying relaxed assignment must be checked against exact prefixes.
+    auto z0 = context.eq(context.SizedArray.select(a, zero, zero), zero);
+    auto z1 = context.eq(context.SizedArray.select(a, context.Int.value("1")->expr(), zero), zero);
+    auto mismatch = context.And({context.eq(n, two), z0, z1, context.Not(context.eq(sum, zero))});
+    unsigned long queries = 0;
+    check(tapis::aggregation::check(solver, mismatch, &queries) == tf::CheckResult::unsat && queries == 2,
+          "A relaxed model was used as a counterexample");
+  }
+
+  void check_aggregate_induction(bool count) {
+    tf::Context context;
+    const auto &arrays = context.SizedArray;
+    auto integer = context.Int.sort();
+    auto zero = context.Int.value("0")->expr(), one = context.Int.value("1")->expr();
+    auto a = arrays.constant("a", integer);
+    auto i = context.Int.constant("i"), total = context.Int.constant("total"), v = context.Int.constant("v");
+    auto aggregate = [&](const tf::Expr &array, const tf::Expr &end, const tf::Expr &value) {
+      return count ? arrays.count(array, zero, end, value) : arrays.sum(array, zero, end);
+    };
+    tapis::Predicate p(context.UF.constant("P", {a->sort(), integer, integer, integer}, context.Bool.sort()));
+    auto atom = p.apply({a, i, total, v});
+    auto cell = arrays.select(a, i, zero);
+    auto delta = count ? context.ite(context.eq(cell, v), one, zero) : cell;
+    auto guard = context.And(context.le(zero, i), context.lt(i, arrays.size(a)));
+    auto next = p.apply({a, context.add(i, one), context.add(total, delta), v});
+    auto mismatch = context.Not(context.eq(total, aggregate(a, arrays.size(a), v)));
+    auto exit = context.And(context.eq(i, arrays.size(a)), mismatch);
+    tapis::Assertion fact(tapis::CHCClause{{a, v}, context.Bool.True(), {}, p.apply({a, zero, zero, v})});
+    tapis::Assertion step(tapis::CHCClause{{a, i, total, v}, guard, {atom}, next});
+    tapis::Assertion query(tapis::CHCClause{{a, i, total, v}, exit, {atom}, context.Bool.False()});
+    tapis::Problem problem(context, {p}, {fact, step, query});
+    auto predicate = &problem.predicates().front();
+    const auto &args = predicate->parameters();
+    auto correct = context.eq(args[2], aggregate(args[0], args[1], args[3]));
+    auto off_by_one = context.eq(args[2], aggregate(args[0], context.sub(args[1], one), args[3]));
+
+    z3::context z3_context;
+    ice::DatapointManager points(z3_context);
+    auto solver = std::make_unique<CountingSolver>(context);
+    solver->set_timeout(3000);
+    ice::Teacher teacher(problem, points, std::move(solver), 1);
+    check(std::holds_alternative<ice::Valid>(teacher.check({{predicate, {predicate, correct}}})),
+          "Teacher failed to prove the prefix recurrence");
+    check(tapis::validate_solution(problem, {{predicate->symbol(), correct}}, 3000) == tapis::Validation::valid,
+          "Validation failed to prove the prefix recurrence");
+    auto result = teacher.check({{predicate, {predicate, off_by_one}}});
+    check(!std::get<ice::DatapointConstraints>(result).empty(), "Missing counterexample to a short prefix");
+    check(tapis::validate_solution(problem, {{predicate->symbol(), off_by_one}}, 3000) == tapis::Validation::invalid,
+          "Validation missed a short prefix");
+  }
+
+  void check_aggregate_widening() {
+    tf::Context context;
+    auto a = context.SizedArray.constant("a", context.Int.sort());
+    auto zero = context.Int.value("0");
+    auto two = context.Int.value("2")->expr(), three = context.Int.value("3")->expr();
+    tapis::Predicate p(context.UF.constant("P", {a->sort()}, context.Bool.sort()));
+    tapis::Assertion fact(tapis::CHCClause{{a}, context.Bool.True(), {}, p.apply({a})});
+    tapis::Problem problem(context, {p}, {fact});
+    auto predicate = &problem.predicates().front();
+    auto array = predicate->parameters()[0];
+    // The clipped prefix cannot contain three zeros at the initial length bound of two.
+    auto count = context.SizedArray.count(array, zero->expr(), three, zero->expr());
+    auto candidate = context.le(count, two);
+    z3::context z3_context;
+    ice::DatapointManager points(z3_context);
+    ice::Teacher teacher(problem, points);
+    auto result = teacher.check({{predicate, {predicate, candidate}}});
+    const auto &examples = std::get<ice::DatapointConstraints>(result);
+    auto expected = context.SizedArray.value(context.Int.sort(), {zero, zero, zero});
+    check(examples.size() == 1 && examples.front()->datapoints().front()->values().at(array)->equals(expected),
+          "Failed to widen the count counterexample to three zeros");
+  }
+
+  void check_quantified_prefix() {
+    tf::Context context;
+    const auto &arrays = context.SizedArray;
+    auto a = arrays.constant("a", context.Int.sort()), b = arrays.constant("b", context.Int.sort());
+    auto zero = context.Int.value("0")->expr(), one = context.Int.value("1")->expr();
+    auto two = context.Int.value("2")->expr();
+    auto guard = context.And({context.eq(arrays.size(a), two), context.eq(arrays.size(b), two),
+                              context.eq(arrays.select(b, zero, zero), zero),
+                              context.eq(arrays.select(b, one, zero), arrays.select(a, zero, zero))});
+    tapis::Predicate p(context.UF.constant("P", {a->sort(), b->sort()}, context.Bool.sort()));
+    tapis::Assertion fact(tapis::CHCClause{{a, b}, guard, {}, p.apply({a, b})});
+    tapis::Problem problem(context, {p}, {fact});
+    auto predicate = &problem.predicates().front();
+    const auto &args = predicate->parameters();
+    auto k = context.Int.constant("k");
+    auto domain = context.And(context.le(zero, k), context.lt(k, predicate->length(1)));
+    auto prefix = context.eq(arrays.select(args[1], k, zero), arrays.sum(args[0], zero, k));
+    auto body = context.forall({k}, context.implies(domain, prefix));
+    z3::context z3_context;
+    ice::DatapointManager points(z3_context);
+    ice::Teacher teacher(problem, points, 1);
+    check(std::holds_alternative<ice::Valid>(teacher.check({{predicate, {predicate, body, true}}})),
+          "Teacher lost the quantified prefix bound");
+    check(tapis::validate_solution(problem, {{predicate->symbol(), body}}, 3000) == tapis::Validation::valid,
+          "Validation lost the quantified prefix bound");
   }
 
   void check_nonlinear_clause() {
@@ -236,6 +362,55 @@ namespace {
     }
   }
 
+  void check_aggregate_endpoints() {
+    tf::Context context;
+    const auto &arrays = context.SizedArray;
+    auto a = arrays.constant("a", context.Int.sort());
+    auto zero = context.Int.value("0")->expr(), one = context.Int.value("1")->expr();
+    auto two = context.Int.value("2")->expr();
+    auto guard = context.And({context.eq(arrays.size(a), two), context.eq(arrays.select(a, zero, zero), one),
+                              context.eq(arrays.select(a, one, zero), one)});
+    tapis::Predicate p(context.UF.constant("P", {a->sort()}, context.Bool.sort()));
+    auto atom = p.apply({a});
+    tapis::CHCClause fact{{a}, guard, {}, atom};
+    tapis::CHCClause property{{a}, guard, {atom}, context.Bool.False()};
+    tapis::CHCClause empty{{a}, context.eq(arrays.size(a), zero), {}, atom};
+    tapis::Problem problem(context, {p}, {tapis::Assertion(fact), tapis::Assertion(property), tapis::Assertion(empty)});
+    auto predicate = &problem.predicates().front();
+    auto array = predicate->parameters()[0], length = predicate->length(0);
+    auto q = context.Int.constant("q"), k = context.Int.constant("k");
+    auto endpoint = [&](const tf::Expr &test) {
+      return context.exists({q}, context.And({context.le(zero, q), context.le(q, length), test}));
+    };
+    auto indices = context.And(context.le(zero, k), context.lt(k, length));
+    ice::SearchBounds bounds{2, 1};
+    CountingSolver solver(context);
+    auto value = context.Int.value("1");
+    auto literal = arrays.value(context.Int.sort(), {value, value, value})->expr();
+    auto last = endpoint(context.And(context.eq(q, two), context.lt(q, arrays.size(literal))));
+    ice::Hypothesis at_limit{{predicate, ice::LambdaDefinition(predicate, last, true)}};
+    ice::ClauseQuery limit_query(problem, at_limit, bounds, solver);
+    check(limit_query.check(fact, ice::QueryMode::bounded_size) == tf::CheckResult::unsat,
+          "Treated a comparison with an array literal as an element guard");
+    for(auto prefix: {arrays.sum(array, zero, q), arrays.count(array, zero, q, one)}) {
+      // On [1, 1], only q = 2 works. On [], q = 0 still works.
+      auto full = endpoint(context.eq(prefix, length));
+      auto nested = context.forall({k}, context.implies(indices, endpoint(context.gt(prefix, k))));
+      auto mixed = context.And(full, nested);
+      ice::LambdaDefinition definition(predicate, mixed, true);
+      check(!has_quantifier(definition.bounded_body(2)), "Failed to expand a nested endpoint");
+      check(has_quantifier(definition.bounded_body(16)), "Overlooked the inclusive endpoint in the expansion limit");
+      ice::Hypothesis hypothesis{{predicate, definition}};
+      ice::ClauseQuery query(problem, hypothesis, bounds, solver);
+      for(auto mode: {ice::QueryMode::bounded_values, ice::QueryMode::bounded_size}) {
+        check(query.check(fact, mode) == tf::CheckResult::unsat, "Lost the endpoint equal to the array length");
+        check(!has_quantifier(solver.last_assertion, tf::Quantifier::exists), "Retained a bounded head endpoint");
+        check(query.check(property, mode) == tf::CheckResult::sat, "Lost the endpoint in a clause body");
+        check(query.check(empty, mode) == tf::CheckResult::unsat, "Omitted the empty prefix of an empty array");
+      }
+    }
+  }
+
   void check_mixed_predicate() {
     tf::Context context;
     auto a = context.SizedArray.constant("a", context.Int.sort());
@@ -335,10 +510,16 @@ namespace {
 
 int main() {
   check_search();
+  check_aggregate_induction(false);
+  check_aggregate_induction(true);
+  check_aggregate_lemmas();
+  check_aggregate_widening();
+  check_quantified_prefix();
   check_nonlinear_clause();
   check_unknown();
   check_guarded_antecedent();
   check_existential_head();
+  check_aggregate_endpoints();
   check_mixed_predicate();
   check_alternation();
 }

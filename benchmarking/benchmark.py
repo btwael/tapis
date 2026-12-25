@@ -31,6 +31,13 @@ def get_command(tool, name):
         command += " --qdt.quantifiers " + str(benchmark["parameters"]["tapis"]["quantifiers"])
         if "quantification" in benchmark["parameters"]["tapis"]:
             command += " --quantification " + shlex.quote(benchmark["parameters"]["tapis"]["quantification"])
+        if "aggregation" in benchmark["parameters"]["tapis"]:
+            command += " --aggregation " + shlex.quote(benchmark["parameters"]["tapis"]["aggregation"])
+            parameters = benchmark["parameters"]["tapis"]
+            if "aggregators" in parameters:
+                command += " --qdt.aggregators " + str(parameters["aggregators"])
+            if "aggregation_scope" in parameters:
+                command += " --qdt.aggregation-scope " + shlex.quote(parameters["aggregation_scope"])
         if "attr_from_spec" in benchmark["parameters"]["tapis"] and benchmark["parameters"]["tapis"][
             "attr_from_spec"] == False:
             command += " --no-ice.learner.attr_from_spec "
@@ -131,7 +138,7 @@ def get_result(tool, benchmark):
         if os.path.isfile(bench_res_path):
             with open(bench_res_path, 'r') as f:
                 data = json.load(f)
-                if info["source"] in ("existential", "mixed", "nested"):
+                if info["source"] in ("existential", "mixed", "nested", "aggregation"):
                     expected = info["expected_verdict"].upper()
                     return any(elapsed <= timeout and output.strip().splitlines()[-1:] == [expected]
                                for elapsed, output in data["times"])
@@ -456,9 +463,9 @@ elif command == "results":
               "    - unsafe: " + str(results["sv-comp"]["unsafe"]) + "/37")
         if tool == "tapis":
             # Keep the original 215-program comparison separate.
-            for source in ("existential", "mixed", "nested"):
+            for source in ("existential", "mixed", "nested", "aggregation"):
                 counts = results[source]
-                suite = [b for b in benchmarks if b["source"] == source]
+                suite = [b for b in benchmarks if b["source"] == source and tool in b["supported_by"]]
                 recursive = sum(b["features"]["recursive-procedures"] for b in suite)
                 print(f"  - {source.capitalize()} (separate suite):\n"
                       f"    - iterative: {counts['iterative']}/{len(suite) - recursive}\n"

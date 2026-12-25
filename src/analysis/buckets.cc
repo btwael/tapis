@@ -98,6 +98,11 @@ namespace tapis::analysis {
           _mark(arguments[2], data);
         } else if(name == "SizedArray.size") {
           _mark(operation, index);
+        } else if(name == "SizedArray.sum" || name == "SizedArray.count") {
+          _mark(arguments[1], index);
+          _mark(arguments[2], index);
+          if(name == "SizedArray.count") { _mark(arguments[3], data); }
+          _mark(operation, data);
         } else if((name == "+" || name == "-") && operation->sort()->is_int()) {
           for(const auto &argument: arguments) { _connect(operation, argument); }
         } else if((name == "*" || name == "div" || name == "mod") && operation->sort()->is_int()) {

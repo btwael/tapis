@@ -22,6 +22,10 @@ namespace tapis {
     /// Each omitted scalar maps directly to its surviving representative.
     Aliases aliases;
 
+    /// Each selected array has its own tuple of inclusive aggregation endpoints.
+    std::map<termface::core::Expr, std::vector<termface::core::Expr>> endpoints;
+    std::vector<termface::core::Expr> endpoint_indices;
+
     /// A fresh learning predicate borrows its program terms from this declaration.
     const Predicate *source = nullptr;
   };

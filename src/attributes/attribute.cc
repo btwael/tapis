@@ -27,7 +27,12 @@ namespace tapis::attributes {
     if(term->is_constant()) { return point->values().at(term); }
     if(term->is_literal()) { return std::static_pointer_cast<tf::Literal>(term)->value(); }
     if(auto operation = std::dynamic_pointer_cast<tf::OpAppExpr>(term)) {
-      if(operation->$operator() == term->context().SizedArray.operators.size.get()) {
+      const auto &arrays = term->context().SizedArray.operators;
+      if(operation->$operator() == arrays.sum.get() || operation->$operator() == arrays.count.get()) {
+        // The entire term is a dimension. Its array has already been eliminated.
+        return point->values().at(term);
+      }
+      if(operation->$operator() == arrays.size.get()) {
         // Array elimination leaves a scalar length in the projected datapoint.
         const auto &scalars = point->values();
         if(auto it = scalars.find(term); it != scalars.end()) { return it->second; }

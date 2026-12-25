@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <set>
 #include <string>
+#include "tapis/aggregation/plan.hh"
 #include "tapis/quantification_plan.hh"
 
 namespace tapis {
@@ -82,6 +83,9 @@ namespace tapis {
 
       class QDTOptions {
       public:
+        aggregation::Plan aggregation;
+        unsigned long aggregators = 1;
+        bool outer_aggregation = false;
         QuantificationPlan quantification;
         unsigned long quantifier_numbers = 1;
         bool bounded_data_values = true;

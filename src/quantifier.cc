@@ -113,6 +113,7 @@ namespace tapis {
   }
 
   tf::Expr QuantifierManager::quantify(const Predicate *predicate, tf::Expr body) const {
+    if(_left.empty()) { return quantify_block(predicate, std::move(body), {}, tf::Quantifier::forall); }
     for(auto it = _left.rbegin(); it != _left.rend(); ++it) {
       body = quantify_block(predicate, std::move(body), it->indices(predicate), it->kind());
     }
@@ -121,6 +122,7 @@ namespace tapis {
 
   tf::Expr QuantifierManager::quantify(const Predicate *predicate, tf::Expr body, tf::Quantifier kind,
                                        bool only_substitute) const {
+    if(_left.empty()) { return quantify_block(predicate, std::move(body), {}, kind, only_substitute); }
     return quantify_block(predicate, std::move(body), _left.front().indices(predicate), kind, only_substitute);
   }
 

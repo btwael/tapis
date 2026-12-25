@@ -44,6 +44,8 @@ namespace tapis::diagramization {
     if(found == _aliases.end()) { return; }
 
     LearningView reduced;
+    reduced.endpoints = std::move(view.endpoints);
+    reduced.endpoint_indices = std::move(view.endpoint_indices);
     reduced.aliases = found->second;
     std::map<termface::core::Expr, std::size_t> positions;
     for(auto variable: view.dimensions) {

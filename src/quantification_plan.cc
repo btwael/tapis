@@ -11,7 +11,7 @@ namespace tapis {
   namespace {
 
     [[noreturn]] void invalid_prefix() {
-      throw std::invalid_argument("Expected forall or exists blocks separated by '.' and optionally two prefixes "
+      throw std::invalid_argument("Expected none or forall/exists blocks separated by '.' and optionally two prefixes "
                                   "joined by '&' or '|' for --quantification");
     }
 
@@ -37,6 +37,7 @@ namespace tapis {
     }
 
     QuantificationPlan::Prefix prefix(std::string_view text) {
+      if(text == "none") { return {}; }
       QuantificationPlan::Prefix result;
       while(true) {
         auto end = text.find('.');

@@ -129,6 +129,7 @@ namespace tapis {
     fe::c::Options frontend;
     frontend.quantify_for_assert = options.chc_quantify_for_assert;
     auto input = fe::c::compile_file(context, options.path, frontend);
+    options.ice.qdt.aggregation.validate(input);
     // Preserve the existing C-to-SMT export boundary. Solver-specific C
     // assumptions must precede every transformation used for verification.
     bool exporting = options.mode == Mode::c_to_smtlib;

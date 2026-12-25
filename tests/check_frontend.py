@@ -29,9 +29,9 @@ def compile_chcs(tapis, source):
     if not lines or lines[0] != "(set-logic HORN)" or lines[-1] != "(check-sat)":
         raise ValueError("Expected a complete SMT-LIB HORN script")
 
-    # Pass only declarations and assertions to the parser. Never request a satisfiability check.
+    # Pass only declarations, definitions and assertions. Never request a satisfiability check.
     lines.pop()
-    if any(not line.startswith(("(declare-fun ", "(assert ")) for line in lines[1:]):
+    if any(not line.startswith(("(declare-fun ", "(define-fun-rec ", "(assert ")) for line in lines[1:]):
         raise ValueError("Unexpected SMT-LIB command")
     text = "\n".join(lines) + "\n"
     if "(check-sat" in text:
@@ -70,6 +70,21 @@ def check_examples(tapis, directory):
         ("specification", """
             int main() { int x; assert_exp("(exists ((j Int)) (= j x))"); return 0; }
         """, 1, "(exists ((j Int)) (= j |x@0|))"),
+        ("prefix_sum", """
+            int main() {
+                int a[3]; a[1] = 4;
+                assert_exp("(forall ((i Int)) (>= (sum a 0 i) 0))");
+                return 0;
+            }
+        """, 1, "(ite (< i |a@1!size|) i |a@1!size|)"),
+        ("count_range", """
+            int main() {
+                int a[3], l, u, v;
+                assume_exp("(= (count a l u v) 0)");
+                assert_exp("(= (count a u l v) 0)");
+                return 0;
+            }
+        """, 1, "(ite (< |l@0| |u@0|) (- (!count.prefix"),
         ("prototype", """
             int f(int x);
             int f(int x) { return x; }

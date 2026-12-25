@@ -168,6 +168,17 @@ namespace {
           "Specification binder collides with SSA variable");
   }
 
+  void check_aggregate_sorts() {
+    for(auto term: {"(sum a 0)", "(count a 0 2)", "(sum b 0 2)", "(count a 0 2 true)", "(sum a false 2)"}) {
+      tf::Context context;
+      auto source = std::string("int main() { int a[2]; _Bool b[2]; assert_exp(\"(= ") + term + " 0)\"); }";
+      try {
+        tapis::fe::c::compile(context, source, "invalid-aggregate.c");
+      } catch(const std::invalid_argument &) { continue; }
+      throw std::runtime_error(std::string("Accepted ill-typed aggregate ") + term);
+    }
+  }
+
   void check_unsigned_literal() {
     tf::Context context;
     auto problem = tapis::fe::c::compile(context, R"(
@@ -241,6 +252,7 @@ int main() {
   check_declaration_lengths();
   check_function_call();
   check_specification_binders();
+  check_aggregate_sorts();
   check_unsigned_literal();
   check_query_selection();
 }

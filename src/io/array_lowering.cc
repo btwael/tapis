@@ -24,7 +24,8 @@ namespace tapis {
   } // namespace
 
   //*-- ArrayLowering
-  ArrayLowering::ArrayLowering(tf::Context &context) : _context(context), _zero(context.Int.value("0")->expr()) {}
+  ArrayLowering::ArrayLowering(tf::Context &context, Prefixes *prefixes)
+      : _context(context), _zero(context.Int.value("0")->expr()), _prefixes(prefixes) {}
 
   tf::Expr ArrayLowering::lower(const tf::Expr &expression) {
     reserve(expression);
@@ -123,6 +124,9 @@ namespace tapis {
     for(const auto &argument: operation.arguments()) { args.push_back(translate(argument)); }
 
     if(op == arrays.size.get()) { return {args[0].length, nullptr}; }
+    if(op == arrays.sum.get() || op == arrays.count.get()) {
+      return {aggregate(args, op == arrays.count.get()), nullptr};
+    }
     if(op == arrays.select.get() || op == arrays.store.get()) {
       const auto &[data, length] = args[0];
       const auto &index = args[1].value;
@@ -156,6 +160,32 @@ namespace tapis {
       operands.push_back(argument.value);
     }
     return {_context.apply(*op, std::move(operands)), nullptr};
+  }
+
+  tf::Expr ArrayLowering::aggregate(const std::vector<Term> &arguments, bool count) {
+    if(!_prefixes) { throw std::invalid_argument("Aggregate export requires prefix definitions"); }
+    const auto &[data, length] = arguments[0];
+    auto &symbol = count ? _prefixes->count : _prefixes->sum;
+    if(!symbol) {
+      auto integer = _context.Int.sort();
+      std::vector<tf::Sort> domain{data->sort(), integer};
+      if(count) { domain.push_back(integer); }
+      symbol = _context.fresh_constant(count ? "!count.prefix" : "!sum.prefix",
+                                       _context.UF.sort(std::move(domain), integer));
+    }
+
+    // The recursive definition returns zero at nonpositive endpoints. Cap the
+    // upper end here so that count never observes the backing array's tail.
+    auto prefix = [&](const tf::Expr &end) {
+      auto clipped = _context.ite(_context.lt(end, length), end, length);
+      std::vector<tf::Expr> operands{data, clipped};
+      if(count) { operands.push_back(arguments[3].value); }
+      return _context.apply(symbol, std::move(operands));
+    };
+    const auto &lower = arguments[1].value;
+    const auto &upper = arguments[2].value;
+    if(lower->sy_equals(_zero)) { return prefix(upper); }
+    return _context.ite(_context.lt(lower, upper), _context.sub(prefix(upper), prefix(lower)), _zero);
   }
 
   tf::Expr ArrayLowering::translate_quantifier(const tf::QuantifiedExpr &quantified) {

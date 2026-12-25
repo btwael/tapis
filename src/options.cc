@@ -161,6 +161,16 @@ namespace tapis {
         ice.learner.index_domains = domains(value);
       } else if(name == "ice.learner.data_domains") {
         ice.learner.data_domains = domains(value);
+      } else if(name == "aggregation") {
+        ice.qdt.aggregation = aggregation::Plan::parse(value);
+      } else if(name == "qdt.aggregators") {
+        number(value, ice.qdt.aggregators);
+      } else if(name == "qdt.aggregation-scope") {
+        if(value == "inner") ice.qdt.outer_aggregation = false;
+        else if(value == "outer")
+          ice.qdt.outer_aggregation = true;
+        else
+          throw std::invalid_argument("Expected inner or outer for --qdt.aggregation-scope");
       } else if(name == "qdt.quantifiers") {
         number(value, ice.qdt.quantifier_numbers);
       } else if(name == "quantification" || name == "qdt.quantification") {

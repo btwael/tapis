@@ -11,6 +11,8 @@ namespace tapis::diagramization {
   //*-- ArrayElimination
   void ArrayElimination::project_view(const Predicate *, LearningView &view) const {
     LearningView scalars;
+    scalars.endpoints = std::move(view.endpoints);
+    scalars.endpoint_indices = std::move(view.endpoint_indices);
     for(std::size_t i = 0; i < view.dimensions.size(); ++i) {
       const auto &sort = view.dimensions[i]->sort();
       if(!sort->is_array() && !sort->is_sized_array()) {

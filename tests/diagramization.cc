@@ -6,15 +6,20 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 #include "termface/solvers/z3/solver.hh"
+#include "tapis/attributes/attribute.hh"
+#include "tapis/diagramization/aggregation.hh"
 #include "tapis/diagramization/array_elimination.hh"
 #include "tapis/diagramization/composition.hh"
+#include "tapis/diagramization/endpoints.hh"
 #include "tapis/diagramization/equality.hh"
 #include "tapis/diagramization/existential.hh"
 #include "tapis/diagramization/pipeline.hh"
 #include "tapis/diagramization/universal.hh"
+#include "tapis/options.hh"
 #include "tapis/qdt/learner.hh"
 
 namespace {
@@ -357,6 +362,245 @@ namespace {
           "An omitted array should cause neither unbounded refinement nor concrete unsafety");
   }
 
+  tf::Expr find_dimension(const tapis::LearningView &view, const tf::Expr &term) {
+    for(const auto &column: view.dimensions) {
+      if(column->sy_equals(term)) { return column; }
+    }
+    throw std::runtime_error("Missing aggregate dimension");
+  }
+
+  void check_aggregation() {
+    tf::Context context;
+    auto integer = context.Int.sort();
+    auto array = context.SizedArray.sort(integer);
+    tapis::Predicate p(context.UF.constant("P", {array, integer, integer, integer}, context.Bool.sort()),
+                       {{"a"}, {"lo"}, {"hi"}, {"v"}});
+    auto zero = context.Int.value("0");
+    auto one = context.Int.value("1");
+    auto arguments = p.parameters();
+    auto atom = p.apply(arguments);
+    auto index = context.sub(arguments[2], one->expr());
+    auto guard = context.eq(context.SizedArray.select(arguments[0], index, zero->expr()), arguments[3]);
+    tapis::Problem problem(context, {p}, {tapis::Assertion(tapis::CHCClause{arguments, guard, {atom}, atom})});
+    problem.set_parameter_buckets(
+            p.symbol(), {tapis::ordinary_bucket, tapis::index_bucket, tapis::index_bucket, tapis::data_bucket});
+    auto source = &problem.predicates().front();
+    const auto &args = source->parameters();
+    auto cells = context.SizedArray.value(integer, {context.Int.value("9223372036854775807"), one, zero});
+    auto empty = context.SizedArray.value(integer, {});
+    z3::context z3;
+    ice::DatapointManager points(z3);
+    diagramization::Pipeline pipeline(z3);
+    auto plan = tapis::aggregation::Plan::parse("sum[a],count[a]");
+    pipeline.add(std::make_unique<diagramization::Aggregation>(problem, plan));
+    pipeline.add(std::make_unique<diagramization::ArrayElimination>());
+    auto views = pipeline.project_views(problem);
+    auto project = [&](const tf::Value &input, const char *lower, const char *upper) {
+      auto point =
+              points.get_concrete_datapoint(source, {input, context.Int.value(lower), context.Int.value(upper), zero});
+      return pipeline.reduce({points.get_implication({}, point)}).front()->datapoints().at(0);
+    };
+    auto value = [&](const ice::Datapoint *point, const tf::Expr &term) {
+      return tapis::attributes::evaluate_term(find_dimension(views.at(source), term), point)->to_string();
+    };
+    auto sum = context.SizedArray.sum(args[0], zero->expr(), args[2]);
+    auto count = context.SizedArray.count(args[0], zero->expr(), args[2], args[3]);
+    for(const auto &column: views.at(source).dimensions) {
+      if(auto term = tapis::aggregation::Term::match(column)) {
+        check(term->lower() != args[1] && term->upper() != args[1] &&
+                      (!term->counted_value() || term->counted_value() == args[3]),
+              "Use the actual subscript and guard before trying unrelated bounds and count targets");
+      }
+    }
+    auto clipped = project(cells, "-2", "7");
+    check(value(clipped, sum) == "9223372036854775808" && value(clipped, count) == "1",
+          "Clipped aggregates must be exact and ignore out-of-bounds cells");
+    auto no_cells = project(empty, "-2", "7");
+    check(value(no_cells, sum) == "0" && value(no_cells, count) == "0", "An empty array has zero aggregates");
+
+    ice::DatapointSet sample(z3);
+    check(pipeline.refine(sample), "Expected range refinement for two independent bounds");
+    pipeline.clear();
+    views = pipeline.project_views(problem);
+    auto range = context.SizedArray.sum(args[0], args[1], args[2]);
+    auto suffix = context.SizedArray.count(args[0], args[1], source->length(0), zero->expr());
+    check(value(project(cells, "-2", "7"), suffix) == "1", "Missing count targets after refinement");
+    check(value(project(cells, "1", "2"), range) == "1" && value(project(cells, "2", "1"), range) == "0",
+          "Ranges must be half-open and empty when reversed");
+    check(!pipeline.refine(sample), "Repeated range refinement");
+  }
+
+  void check_quantified_aggregation() {
+    tf::Context context;
+    auto integer = context.Int.sort();
+    auto array = context.SizedArray.sort(integer);
+    tapis::Predicate p(context.UF.constant("P", {array, array}, context.Bool.sort()), {{"a"}, {"b"}});
+    tapis::Problem problem(context, {p}, {});
+    auto source = &problem.predicates().front();
+    auto zero = context.Int.value("0");
+    auto two = context.Int.value("2");
+    auto a = context.SizedArray.value(integer, {two, two, zero});
+    auto b = context.SizedArray.value(integer, {zero, two});
+    tapis::QuantifierManager manager(problem, 1, tapis::QuantificationPlan::parse("forall[b]"));
+    z3::context z3;
+    ice::DatapointManager points(z3);
+    diagramization::Pipeline pipeline(z3);
+    pipeline.add(std::make_unique<diagramization::Quantification>(manager, 0));
+    auto plan = tapis::aggregation::Plan::parse("sum[a],count[a]");
+    pipeline.add(std::make_unique<diagramization::Aggregation>(problem, plan));
+    pipeline.add(std::make_unique<diagramization::ArrayElimination>());
+    auto views = pipeline.project_views(problem);
+    const auto &view = views.at(source);
+    auto index = manager.quantifiers(source).front();
+    auto first = source->parameters()[0];
+    auto sum = find_dimension(view, context.SizedArray.sum(first, zero->expr(), index->quantifier));
+    auto count =
+            find_dimension(view, context.SizedArray.count(first, zero->expr(), source->length(0), index->accessor));
+    for(const auto &column: view.dimensions) {
+      if(auto term = tapis::aggregation::Term::match(column)) {
+        check(term->array() == first, "An ignored array acquired aggregate dimensions");
+      }
+    }
+    auto point = points.get_concrete_datapoint(source, {a, b});
+    auto projection = pipeline.reduce({points.get_implication({}, point)}).front();
+    const auto &leaves = projection->datapoints();
+    auto test = context.eq(sum, count);
+    tapis::attributes::Attribute attribute(source, test);
+    check(leaves.size() == 2 && !attribute.satisfied_by(leaves[0]) && attribute.satisfied_by(leaves[1]),
+          "An aggregate must use the current index and counted cell of the other array");
+    ice::Hypothesis solution{{source, {source, test}}};
+    pipeline.lift(solution);
+    check(source->accepts_definition(solution.at(source).body()), "A bound or counted cell escaped aggregate lifting");
+  }
+
+  void check_endpoints() {
+    tf::Context context;
+    auto integer = context.Int.sort();
+    auto array = context.SizedArray.sort(integer);
+    tapis::Predicate p(context.UF.constant("P", {array, array}, context.Bool.sort()), {{"a"}, {"b"}});
+    tapis::Problem problem(context, {p}, {});
+    auto source = &problem.predicates().front();
+    auto a = source->parameters()[0];
+    auto zero = context.Int.value("0"), one = context.Int.value("1");
+    auto cells = context.SizedArray.value(integer, {one, zero, one});
+    z3::context z3;
+    ice::DatapointManager points(z3);
+    diagramization::Pipeline pipeline(z3);
+    auto plan = tapis::aggregation::Plan::parse("sum[a],count[a]");
+    pipeline.add(std::make_unique<diagramization::Endpoints>(plan, 1));
+    pipeline.add(std::make_unique<diagramization::Aggregation>(problem, plan));
+    pipeline.add(std::make_unique<diagramization::ArrayElimination>());
+    auto views = pipeline.project_views(problem);
+    const auto &cuts = views.at(source).endpoints;
+    check(cuts.size() == 1 && cuts.at(a).size() == 1, "Sum and count must share one cut on the selected array");
+    auto q = cuts.at(a).front();
+    auto sum = find_dimension(views.at(source), context.SizedArray.sum(a, zero->expr(), q));
+    auto count = find_dimension(views.at(source), context.SizedArray.count(a, zero->expr(), q, zero->expr()));
+    auto fact = [&](const tf::Value &value) {
+      return points.get_implication({}, points.get_concrete_datapoint(source, {value, cells}));
+    };
+    auto empty = pipeline.reduce({fact(context.SizedArray.value(integer, {}))}).front();
+    auto value = [](const ice::Datapoint *point, const tf::Expr &term) {
+      return point->values().at(term)->to_string();
+    };
+    check(empty->datapoints().size() == 1 && value(empty->datapoints()[0], q) == "0" &&
+                  value(empty->datapoints()[0], sum) == "0" && value(empty->datapoints()[0], count) == "0",
+          "An empty array has exactly one endpoint");
+    auto positive = fact(cells);
+    auto projection = pipeline.reduce({positive}).front();
+    const auto &leaves = projection->datapoints();
+    check(leaves.size() == 4 && value(leaves[1], sum) == "1" && value(leaves[1], count) == "0" &&
+                  value(leaves[3], q) == "3" && value(leaves[3], sum) == "2" && value(leaves[3], count) == "1",
+          "Missing or incorrect inclusive endpoint");
+
+    // At every single cut [1,0,1] agrees with one of the negatives.
+    // Cuts 1 and 2 together distinguish it from both.
+    auto negative = [&](std::vector<tf::Value> elements) {
+      auto input = context.SizedArray.value(integer, std::move(elements));
+      return points.get_implication({points.get_concrete_datapoint(source, {input, cells})}, nullptr);
+    };
+    ice::DatapointSet concrete(z3), reduced(z3);
+    check(concrete.add_constraints({negative({one, one, zero}), negative({zero, one, one}), positive}) &&
+                  !reduced.add_constraints(pipeline.reduce(concrete.constraints())),
+          "Expected a conflict only in the one-cut projection");
+    check(pipeline.refine(concrete), "Failed to refine the endpoint width");
+    reduced.clear();
+    pipeline.clear();
+    views = pipeline.project_views(problem);
+    const auto &pair = views.at(source).endpoints.at(a);
+    check(pair.size() == 2 && reduced.add_constraints(pipeline.reduce(concrete.constraints())),
+          "Two cuts should resolve the projected conflict on replay");
+    auto range = find_dimension(views.at(source), context.SizedArray.sum(a, pair[0], pair[1]));
+    auto hits = find_dimension(views.at(source), context.SizedArray.count(a, pair[0], pair[1], zero->expr()));
+    const auto &tuples = pipeline.reduce({positive}).front()->datapoints();
+    check(tuples.size() == 16 && value(tuples[7], range) == "1" && value(tuples[7], hits) == "1" &&
+                  value(tuples[13], range) == "0" && value(tuples[13], hits) == "0",
+          "Expected the full endpoint product including [1,3) and [3,1)");
+  }
+
+  void check_endpoint_order(bool outer) {
+    Arrays a;
+    z3::context z3;
+    ice::DatapointManager points(z3);
+    tapis::QuantifierManager manager(a.problem, 1);
+    diagramization::Pipeline pipeline(z3);
+    auto plan = tapis::aggregation::Plan::parse("count");
+    auto endpoints = std::make_unique<diagramization::Endpoints>(plan, 1);
+    if(outer) { pipeline.add(std::move(endpoints)); }
+    pipeline.add(std::make_unique<diagramization::Quantification>(manager, 0));
+    if(!outer) { pipeline.add(std::move(endpoints)); }
+    pipeline.add(std::make_unique<diagramization::Aggregation>(a.problem, plan));
+    pipeline.add(std::make_unique<diagramization::ArrayElimination>());
+    auto views = pipeline.project_views(a.problem);
+    const auto &view = views.at(a.predicate);
+    auto array = a.predicate->parameters()[0];
+    auto q = view.endpoints.at(array).front();
+    auto k = manager.quantifiers(a.predicate).front();
+    auto zero = a.context.Int.value("0")->expr(), one = a.context.Int.value("1")->expr();
+    auto count = find_dimension(view, a.context.SizedArray.count(array, zero, q, k->accessor));
+    // q = k + 1 can be eliminated inside forall, but one outer q cannot
+    // depend on k. The counted cell must remain bound in either order.
+    auto next = a.context.eq(q, a.context.add(k->quantifier, one));
+    auto matrix = a.context.And(next, a.context.lt(zero, count));
+    auto pair = a.point(points, {3, 5});
+    auto projected = pipeline.reduce({points.get_implication({}, pair)}).front();
+    tapis::attributes::Attribute test(a.predicate, matrix);
+    z3::solver solver(z3);
+    for(auto leaf: projected->datapoints()) { solver.add(leaf->constant() == z3.bool_val(test.satisfied_by(leaf))); }
+    solver.add(outer ? projected->formula() : !projected->formula());
+    check(projected->datapoints().size() == 6 && solver.check() == z3::unsat, "Incorrect nesting of endpoint labels");
+    ice::Hypothesis solution{{a.predicate, {a.predicate, matrix}}};
+    pipeline.lift(solution);
+    const auto &definition = solution.at(a.predicate);
+    check(a.predicate->accepts_definition(definition.body()), "An endpoint or counted cell escaped its scope");
+    auto body = definition.bounded_body(2);
+    a.check_label(body, pair, !outer);
+    a.check_label(body, a.point(points, {3}), true);
+    a.check_label(body, a.point(points, {}), true);
+  }
+
+  void check_endpoint_replay() {
+    Arrays a;
+    auto &options = tapis::get_options().ice.qdt;
+    auto saved = options;
+    options.aggregation = tapis::aggregation::Plan::parse("sum,count");
+    options.aggregators = 1;
+    tapis::QuantifierManager manager(a.problem, 1, tapis::QuantificationPlan::parse("none"));
+    tapis::qdt::Learner learner(manager);
+    auto &points = learner.datapoint_manager();
+    auto left = a.point(points, {1, 1, 0}), right = a.point(points, {0, 1, 1}), both = a.point(points, {1, 0, 1});
+    auto first =
+            learner.synthesize({points.get_implication({left}, nullptr), points.get_implication({right}, nullptr)});
+    check(std::holds_alternative<ice::Hypothesis>(first), "Failed to learn the negative samples");
+    auto result = learner.synthesize({points.get_implication({}, both)});
+    options = saved;
+    check(std::holds_alternative<ice::Hypothesis>(result), "Failed to refine endpoints automatically");
+    auto body = std::get<ice::Hypothesis>(result).at(a.predicate).bounded_body(3);
+    a.check_label(body, left, false);
+    a.check_label(body, right, false);
+    a.check_label(body, both, true);
+  }
+
   void check_zero_indices() {
     Arrays a;
     z3::context context;
@@ -388,4 +632,10 @@ int main() {
   check_nested("forall.exists");
   check_nested("exists.forall");
   check_selected_arrays();
+  check_aggregation();
+  check_quantified_aggregation();
+  check_endpoints();
+  check_endpoint_order(false);
+  check_endpoint_order(true);
+  check_endpoint_replay();
 }

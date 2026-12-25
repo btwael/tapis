@@ -221,7 +221,9 @@ Tapis accepts a subset of the C language with support for procedure calls. For e
 - `--quantification <mode>`
   Choose the quantifiers for learned invariants and procedure contracts.
   The default is `forall`. Use `exists` to learn existentially quantified
-  properties. Quantifiers in the input specification are unchanged.
+  properties. Use `none` to omit quantified element indices. Aggregation
+  endpoints have their own scope and can still be existentially quantified.
+  Quantifiers in the input specification are unchanged.
 
   A dot nests quantifier blocks from outermost to innermost. The blocks
   share one classifier, which can compare indices and values across blocks.
@@ -243,6 +245,45 @@ Tapis accepts a subset of the C language with support for procedure calls. For e
   `'forall|exists'` requires at least one. Either side can have nested
   blocks, as in `'forall&exists.forall'`. Quote arguments containing
   brackets, `&` or `|` to protect them from the shell.
+
+- `--aggregation <operators>`
+  Enable aggregate terms over integer arrays in learned invariants and
+  procedure contracts. The default is disabled.
+
+  - `--aggregation sum` allows sums of array elements.
+  - `--aggregation count` allows counts of occurrences of a given value.
+  - `--aggregation sum,count` allows both operators on all observed integer arrays.
+  - `--aggregation 'sum[a],count[b]'` restricts sums to `a` and counts to `b`.
+
+  Use `--aggregation 'sum[source]' --quantification 'none&forall[prefix]'`
+  to combine an unquantified running total with a property relating each
+  `prefix[k]` to the sum of the first `k` elements of `source`.
+
+- `--qdt.aggregators <number>`
+  Set the initial number of existential endpoints per selected array.
+  The default is `1`. Each endpoint ranges from zero through the array
+  length, inclusive. Even an empty array has the endpoint zero.
+  When both operators are enabled they share the same endpoints.
+
+  A single endpoint `q` provides the prefix `[0,q)`, suffix `[q,size(a))`
+  and the full array. Two endpoints also provide intervals such as
+  `[q1,q2)`. Tapis can increase the number of endpoints and replay the
+  sample when the current observations cannot distinguish the examples.
+  With `m` endpoints on an array of length `n`, there are `(n+1)^m`
+  endpoint tuples. Set the option to `0` to use ranges derived directly
+  from program indices and the specification instead.
+
+  The learner prefers endpoint equalities compatible with the sample.
+  For example, when it learns `q = i + 1` and `s = (sum a 0 q)`, the
+  lifted invariant uses `(sum a 0 (+ i 1))` and retains the checks
+  `0 <= i + 1 <= size(a)`. Endpoints without a definition remain
+  existentially quantified.
+
+- `--qdt.aggregation-scope inner|outer`
+  Place endpoints inside (default) or outside the element quantifiers
+  of each classifier. With `--quantification forall`, `inner` permits a
+  different endpoint for each index (`∀k. ∃q`). With `outer` a single
+  endpoint must work for every index (`∃q. ∀k`).
 
 - `--qdt.quantifiers [number]`  
   Set the initial number of index variables per array in each block.

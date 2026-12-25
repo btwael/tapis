@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include "termface/z3.hh"
+#include "tapis/aggregation/encoding.hh"
 #include "variables.hh"
 
 namespace tapis {
@@ -87,8 +88,7 @@ namespace tapis {
       for(const auto &atom: clause.body) conditions.push_back(instantiate(problem, solution, atom));
       auto lhs = conditions.size() == 1 ? conditions.front() : context.And(std::move(conditions));
       solver.reset();
-      solver.add(violation(clause, lhs, head));
-      auto result = solver.check();
+      auto result = aggregation::check(solver, violation(clause, lhs, head));
       if(result == tf::CheckResult::sat) return Validation::invalid;
       if(result == tf::CheckResult::unknown) return Validation::unknown;
     }

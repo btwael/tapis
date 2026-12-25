@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include "tapis/aggregation/encoding.hh"
 #include "tapis/statistics.hh"
 #include "tapis/validation.hh"
 
@@ -144,9 +145,9 @@ namespace tapis::ice {
     if(bounded) {
       for(const auto &atom: clause.body) { _constrain(atom, mode); }
       if(!clause.is_query()) { _constrain(clause.head, mode); }
-      _solver.add(context.Not(context.implies(lhs, rhs)));
+      _solver.add(aggregation::bounded(context.Not(context.implies(lhs, rhs)), _bounds.max_size));
     } else {
-      _solver.add(violation(clause, lhs, rhs));
+      return aggregation::check(_solver, violation(clause, lhs, rhs), &get_statistics().smt.queries);
     }
     ++get_statistics().smt.queries;
     auto result = _solver.check();

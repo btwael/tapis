@@ -17,7 +17,13 @@ namespace tapis {
   /// Share one instance across the declarations and assertions of a problem.
   class ArrayLowering {
   public:
-    explicit ArrayLowering(termface::core::Context &context);
+    /// Only lower aggregates when the caller can emit their recursive definitions.
+    struct Prefixes {
+      termface::core::Expr sum;
+      termface::core::Expr count;
+    };
+
+    explicit ArrayLowering(termface::core::Context &context, Prefixes *prefixes = nullptr);
 
     //*- methods
 
@@ -38,6 +44,7 @@ namespace tapis {
 
     termface::core::Context &_context;
     termface::core::Expr _zero;
+    Prefixes *_prefixes;
     std::unordered_map<termface::core::Expr, Term> _cache;
     std::unordered_set<std::string> _names;
 
@@ -48,6 +55,8 @@ namespace tapis {
     Term translate_constant(const termface::core::Expr &expression);
 
     Term translate_operation(const termface::core::OpAppExpr &operation);
+
+    termface::core::Expr aggregate(const std::vector<Term> &arguments, bool count);
 
     termface::core::Expr translate_quantifier(const termface::core::QuantifiedExpr &quantified);
 

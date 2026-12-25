@@ -23,7 +23,8 @@ namespace tapis::dt {
   public:
     //*- methods
 
-    TreeResult learn(ice::DatapointSet &sample, const attributes::Attributes &attributes) const;
+    TreeResult learn(ice::DatapointSet &sample, const attributes::Attributes &attributes,
+                     const attributes::Preferences &preferences = {}) const;
   };
 
 } // namespace tapis::dt

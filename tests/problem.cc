@@ -76,10 +76,36 @@ namespace {
     std::ostringstream out;
     tapis::write_smtlib(problem, out);
     auto script = out.str();
+    check(script.find("define-fun-rec") == std::string::npos, "Exported unused aggregate definitions");
     check(script.find("(declare-fun done () Bool)") != std::string::npos, "Missing nullary declaration");
     check(script.find("(div |let| (- 2))") != std::string::npos, "Incorrect integer division or quoting");
     check(script.find("(assert (=> done false))") != std::string::npos, "Incorrect ground query");
     expect_invalid([&] { tapis::write_smtlib(tapis::Problem(context, {}, {tapis::Assertion(guard)}), out); });
+  }
+
+  void check_aggregate_export() {
+    tf::Context context;
+    auto a = context.SizedArray.constant("a", context.Int.sort());
+    auto i = context.Int.constant("!sum.prefix!0");
+    auto j = context.Int.constant("!count.prefix!0");
+    auto zero = context.Int.value("0")->expr();
+    auto sum = context.SizedArray.sum(a, zero, i);
+    auto count = context.SizedArray.count(a, j, i, sum);
+    auto guard = context.eq(sum, count);
+    tapis::Assertion query(tapis::CHCClause{{a, i, j}, guard, {}, context.Bool.False()});
+    std::ostringstream out;
+    tapis::write_smtlib(tapis::Problem(context, {}, {query}), out);
+    auto script = out.str();
+    for(auto prefix: {"!sum.prefix!", "!count.prefix!"}) {
+      auto declaration = std::string("(define-fun-rec ") + prefix;
+      auto pos = script.find(declaration);
+      check(pos != std::string::npos && script.find(declaration, pos + 1) == std::string::npos,
+            "Expected one definition per aggregate operator");
+      check(script.find(declaration + "0 ") == std::string::npos, "An aggregate prefix captured an input variable");
+    }
+    check(script.find("SizedArray") == std::string::npos &&
+                  script.find("(ite (= (select a i) v) 1 0)") != std::string::npos,
+          "Incorrect export of nested aggregates");
   }
 
   void check_pruning(tf::Context &context) {
@@ -185,4 +211,5 @@ int main() {
   check_forward_pruning(context);
   check_pipeline(context);
   check_export(context);
+  check_aggregate_export();
 }

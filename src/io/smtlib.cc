@@ -33,6 +33,18 @@ namespace tapis {
 
       using tf::Printer::visit;
 
+      void define_prefix(const tf::Expr &symbol, bool count) {
+        if(!symbol) { return; }
+        _out << "(define-fun-rec ";
+        print(symbol);
+        _out << " ((a (Array Int Int)) (n Int)";
+        if(count) { _out << " (v Int)"; }
+        _out << ") Int (ite (<= n 0) 0 (let ((i (- n 1))) (+ (";
+        print(symbol);
+        _out << " a i" << (count ? " v" : "") << ") ";
+        _out << (count ? "(ite (= (select a i) v) 1 0)" : "(select a i)") << "))))\n";
+      }
+
       void visit(const tf::Constant &constant) override {
         const auto &name = constant.name();
         static constexpr std::string_view simple =
@@ -100,7 +112,8 @@ namespace tapis {
 
   //*-- write_smtlib()
   void write_smtlib(const Problem &problem, std::ostream &out) {
-    ArrayLowering lowering(problem.context());
+    ArrayLowering::Prefixes prefixes;
+    ArrayLowering lowering(problem.context(), &prefixes);
     for(const auto &assertion: problem.assertions()) {
       if(!assertion.chc()) { throw std::invalid_argument("HORN export requires a CHC for each assertion"); }
       for(const auto &variable: assertion.chc()->variables) { lowering.reserve(variable); }
@@ -120,9 +133,15 @@ namespace tapis {
       }
       out << ") Bool)\n";
     }
-    for(const auto &assertion: problem.assertions()) {
+    // Discover the prefix functions actually used before printing their applications.
+    std::vector<tf::Expr> formulas;
+    formulas.reserve(problem.assertions().size());
+    for(const auto &assertion: problem.assertions()) { formulas.push_back(lowering.lower(assertion.formula())); }
+    printer.define_prefix(prefixes.sum, false);
+    printer.define_prefix(prefixes.count, true);
+    for(const auto &formula: formulas) {
       out << "(assert ";
-      printer.print(lowering.lower(assertion.formula()));
+      printer.print(formula);
       out << ")\n";
     }
     out << "(check-sat)\n";

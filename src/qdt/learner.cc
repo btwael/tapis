@@ -9,8 +9,10 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include "tapis/diagramization/aggregation.hh"
 #include "tapis/diagramization/array_elimination.hh"
 #include "tapis/diagramization/composition.hh"
+#include "tapis/diagramization/endpoints.hh"
 #include "tapis/diagramization/equality.hh"
 #include "tapis/diagramization/quantification.hh"
 #include "tapis/options.hh"
@@ -33,10 +35,21 @@ namespace tapis::qdt {
       pipeline.add(std::move(composition));
     }
 
+    const auto &qdt = get_options().ice.qdt;
+    auto endpoints = [&] {
+      if(qdt.aggregators && !qdt.aggregation.empty()) {
+        pipeline.add(std::make_unique<diagramization::Endpoints>(qdt.aggregation, qdt.aggregators));
+      }
+    };
+    if(qdt.outer_aggregation) { endpoints(); }
     for(std::size_t depth = 0; depth < manager.depth(); ++depth) {
       auto stage = std::make_unique<diagramization::Quantification>(manager, depth, quantify);
       for(auto predicate: right) { stage->use_right_prefix(predicate); }
       pipeline.add(std::move(stage));
+    }
+    if(!qdt.outer_aggregation) { endpoints(); }
+    if(!qdt.aggregation.empty()) {
+      pipeline.add(std::make_unique<diagramization::Aggregation>(manager.problem(), qdt.aggregation));
     }
     pipeline.add(std::make_unique<diagramization::ArrayElimination>());
     const auto &analysis = manager.problem().preanalysis();
@@ -69,6 +82,7 @@ namespace tapis::qdt {
       const auto &view = views.at(predicate);
       auto dimensions = view.dimensions.size();
       out << "Dimensions " << predicate->name() << ": " << dimensions + view.aliases.size() << " -> " << dimensions;
+      if(!view.endpoints.empty()) { out << " [endpoints per array = " << view.endpoints.begin()->second.size() << ']'; }
       for(const auto &dimension: predicate->view().dimensions) {
         if(auto alias = view.aliases.find(dimension); alias != view.aliases.end()) {
           out << " [" << dimension_name(*predicate, dimension) << " = " << dimension_name(*predicate, alias->second)
@@ -102,28 +116,30 @@ namespace tapis::qdt {
       reset_projection();
       pending = &_concrete_sample.constraints();
     }
-    while(!_decision_tree.add_constraints(_diagramization.reduce(*pending))) {
+    while(true) {
+      if(_decision_tree.add_constraints(_diagramization.reduce(*pending))) {
+#ifndef NDEBUG
+        std::cout << "Datapoints: " << _concrete_sample.datapoints().size()
+                  << " - Diagrams: " << _decision_tree.sample().datapoints().size() << "\n";
+#endif
+        if(auto hypothesis = _decision_tree.learn()) {
+          _diagramization.lift(*hypothesis);
+#ifndef NDEBUG
+          for(const auto &[predicate, definition]: *hypothesis) {
+            std::cout << "    -" << predicate->name() << ": "
+                      << definition.body()->context().to_string(definition.body()) << "\n";
+          }
+#endif
+          return std::move(*hypothesis);
+        }
+        // Even distinct diagrams can still have identical test signatures.
+        const auto &options = get_options().ice.qdt;
+        if(!options.aggregators || options.aggregation.empty()) { return ice::LearningFailure::insufficient; }
+      }
       if(!_diagramization.refine(_concrete_sample)) { return ice::LearningFailure::insufficient; }
-
       reset_projection();
       pending = &_concrete_sample.constraints();
     }
-
-#ifndef NDEBUG
-    std::cout << "Datapoints: " << _concrete_sample.datapoints().size()
-              << " - Diagrams: " << _decision_tree.sample().datapoints().size() << "\n";
-#endif
-    auto hypothesis = _decision_tree.learn();
-    if(!hypothesis) { return ice::LearningFailure::insufficient; }
-
-    _diagramization.lift(*hypothesis);
-#ifndef NDEBUG
-    for(const auto &[predicate, definition]: *hypothesis) {
-      std::cout << "    -" << predicate->name() << ": " << definition.body()->context().to_string(definition.body())
-                << "\n";
-    }
-#endif
-    return std::move(*hypothesis);
   }
 
 } // namespace tapis::qdt

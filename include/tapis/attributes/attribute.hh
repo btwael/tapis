@@ -51,6 +51,8 @@ namespace tapis::attributes {
   };
 
   using Attributes = std::map<const Predicate *, std::vector<const Attribute *>>;
+  /// Within each group, try to require one test on every positive leaf.
+  using Preferences = std::vector<std::vector<const Attribute *>>;
   using UnresolvedGroups = std::map<const Predicate *, std::vector<ice::Datapoints>>;
 
 } // namespace tapis::attributes

@@ -4,6 +4,10 @@
 
 add_library(tapis_problem STATIC
         problem.cc
+        aggregation/term.cc
+        aggregation/endpoint.cc
+        aggregation/encoding.cc
+        aggregation/plan.cc
         io/array_lowering.cc
         analysis/chc.cc
         analysis/buckets.cc
@@ -15,6 +19,9 @@ target_link_libraries(tapis_problem PUBLIC termface::core)
 
 add_executable(tapis_problem_tests EXCLUDE_FROM_ALL ../tests/problem.cc)
 target_link_libraries(tapis_problem_tests PRIVATE tapis_problem)
+
+add_executable(tapis_aggregation_tests EXCLUDE_FROM_ALL ../tests/aggregation.cc)
+target_link_libraries(tapis_aggregation_tests PRIVATE tapis_problem)
 
 add_executable(tapis_bucket_tests EXCLUDE_FROM_ALL ../tests/buckets.cc)
 target_link_libraries(tapis_bucket_tests PRIVATE tapis_problem tapislib termface::solver::z3)
@@ -92,6 +99,8 @@ add_library(tapislib STATIC
         attributes/domains/polyhedra.cc
         attributes/domains/modulo.cc
 
+        diagramization/aggregation.cc
+        diagramization/endpoints.cc
         diagramization/problem.cc
         diagramization/pass.cc
         diagramization/composition.cc
@@ -101,7 +110,8 @@ add_library(tapislib STATIC
         diagramization/quantification.cc
 
         qdt/learner.cc)
-target_link_libraries(tapislib PUBLIC tapis_preprocessing tapis_dt)
+target_include_directories(tapislib SYSTEM PRIVATE "${APRON_GMP_INCLUDE_DIR}")
+target_link_libraries(tapislib PUBLIC tapis_preprocessing tapis_dt PRIVATE "${APRON_GMPXX_LIBRARY}" "${APRON_GMP_LIBRARY}")
 
 add_library(tapis_frontend STATIC
         ../external/sexpresso/sexpresso/sexpresso.cpp

@@ -5814,6 +5814,40 @@ benchmarks.extend(_quantified_benchmark(name, "nested", "exists.forall") for nam
 ))
 
 
+def _aggregation_benchmark(name, verdict, aggregation, quantification="none", mix=False):
+    benchmark = _quantified_benchmark(name, "aggregation", quantification)
+    benchmark["expected_verdict"] = verdict
+    benchmark["features"]["aggregation"] = True
+    benchmark["features"]["index-data-mixing"] = mix
+    benchmark["parameters"]["tapis"].update({
+        "aggregation": aggregation,
+        "data_domain": "int.eq+int.interval",
+        "attr_from_program": not name.startswith("array-count-swap"),
+        "quantifiers": 2 if name == "array-bubble-sort-permutation.c" else 1,
+        "mix_data_indexes": mix,
+    })
+    return benchmark
+
+
+benchmarks.extend((
+    _aggregation_benchmark("array-sum-constant.c", "safe", "sum", "forall", mix=True),
+    _aggregation_benchmark("array-sum-cancel.c", "safe", "sum"),
+    _aggregation_benchmark("array-sum-cancel-unsafe.c", "unsafe", "sum"),
+    _aggregation_benchmark("array-count-partition.c", "safe", "count"),
+    _aggregation_benchmark("array-count-swap.c", "safe", "count"),
+    _aggregation_benchmark("array-count-swap-unsafe.c", "unsafe", "count", "forall"),
+    _aggregation_benchmark("array-sum-fwd.c", "safe", "sum"),
+    _aggregation_benchmark("array-sum-range-unsafe.c", "unsafe", "sum"),
+    _aggregation_benchmark("array-prefix-sum-fwd.c", "safe", "sum[source]", "none&forall[prefix]"),
+    _aggregation_benchmark("array-count-zero.c", "safe", "count"),
+    _aggregation_benchmark("array-count-first-unsafe.c", "unsafe", "count"),
+    _aggregation_benchmark("array-sum-count.c", "safe", "sum,count"),
+    _aggregation_benchmark("array-bubble-sort-permutation.c", "safe", "count[source,target]", "forall[source]&forall[target]"),
+    _aggregation_benchmark("array-sum-fwd-rec.c", "safe", "sum"),
+    _aggregation_benchmark("array-count-bwd-rec.c", "safe", "count"),
+))
+
+
 def get_benchmark_info(name):
     for b in benchmarks:
         if b["name"] == name:
