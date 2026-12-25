@@ -77,12 +77,15 @@ namespace tapis::fe::c {
 
     auto variable = _session.local(decl->getNameAsString(), _session.compile_type(decl->getType()));
     for(auto &path: paths) path.store().declare(variable, decl);
-    if(!decl->hasInit()) return paths;
+    if(!decl->hasInit()) {
+      if(variable->type.is_unsigned) _session.register_unsigned_input(variable);
+      return paths;
+    }
 
     PathSet result;
     for(auto &path: paths) {
       for(auto &[value, next]: _expressions.compile(decl->getInit(), std::move(path))) {
-        next.assume(_session.context().eq(next.store().value(variable), value));
+        next.assume(_session.context().eq(next.store().value(variable), convert_value(value, variable->type.sort)));
         ExprCompiler::mark_data(variable, value);
         result.add(std::move(next));
       }
@@ -101,7 +104,7 @@ namespace tapis::fe::c {
     if(auto vla = llvm::dyn_cast<clang::VariableArrayType>(array)) {
       if(auto ref = llvm::dyn_cast<clang::DeclRefExpr>(vla->getSizeExpr()->IgnoreParenImpCasts())) {
         auto size = llvm::dyn_cast<clang::VarDecl>(ref->getDecl());
-        if(size && !_modified.count(size)) {
+        if(size && !_modified.count(size) && _session.compile_type(size->getType()).sort->is_int()) {
           variable->bound = paths.front().store().variable(size);
           for(auto &path: paths) path.store().declare(variable, decl);
           return paths;
@@ -112,7 +115,7 @@ namespace tapis::fe::c {
     PathSet result;
     auto declare = [&](Path &path, const Expr &size) {
       path.store().declare(variable, decl);
-      path.assume(context.eq(context.SizedArray.size(path.store().value(variable)), size));
+      path.assume(context.eq(context.SizedArray.size(path.store().value(variable)), integer_value(size)));
       result.add(std::move(path));
     };
     if(auto vla = llvm::dyn_cast<clang::VariableArrayType>(array)) {

@@ -17,7 +17,7 @@ namespace tapis::fe::c {
       auto element = compile_type(type->getPointeeType());
       return {_context.SizedArray.sort(element.sort), element.is_unsigned};
     }
-    if(type->isBooleanType() || (type->isTypedefNameType() && type.getAsString() == "bool")) {
+    if(type->isBooleanType() || (type->isTypedefNameType() && type.getUnqualifiedType().getAsString() == "bool")) {
       return {_context.Bool.sort()};
     }
     if(type->isVoidType()) return {};

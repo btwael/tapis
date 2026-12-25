@@ -17,7 +17,7 @@ namespace tapis::fe::c {
       : _session(session), _declarations(declarations), _expressions(expressions) {}
 
   PathSet StmtCompiler::compile(clang::Stmt *stmt, PathSet paths) {
-    if(!stmt || paths.empty()) return paths;
+    if(!stmt || paths.empty() || llvm::isa<clang::NullStmt>(stmt)) return paths;
     if(auto block = llvm::dyn_cast<clang::CompoundStmt>(stmt)) return compile(block, std::move(paths));
     if(auto decl = llvm::dyn_cast<clang::DeclStmt>(stmt)) return _declarations.compile(decl, std::move(paths));
     if(auto branch = llvm::dyn_cast<clang::IfStmt>(stmt)) return compile(branch, std::move(paths));
@@ -25,6 +25,9 @@ namespace tapis::fe::c {
     if(auto for_stmt = llvm::dyn_cast<clang::ForStmt>(stmt)) return compile(for_stmt, std::move(paths));
     if(auto while_stmt = llvm::dyn_cast<clang::WhileStmt>(stmt)) {
       return loop(while_stmt->getCond(), while_stmt->getBody(), nullptr, std::move(paths));
+    }
+    if(auto do_stmt = llvm::dyn_cast<clang::DoStmt>(stmt)) {
+      return loop(do_stmt->getCond(), do_stmt->getBody(), nullptr, std::move(paths), TestPosition::after_body);
     }
     if(llvm::isa<clang::BreakStmt>(stmt)) {
       auto &loop = _loops.back();
@@ -62,7 +65,7 @@ namespace tapis::fe::c {
         for(auto &[value, next]: _expressions.compile(stmt->getRetValue(), std::move(path))) {
           if(auto variable = _session.variable_of(value); variable && variable->is_data) result->is_data = true;
           next.store().declare(result);
-          next.assume(_session.context().eq(next.store().value(result), value));
+          next.assume(_session.context().eq(next.store().value(result), convert_value(value, result->type.sort)));
           next.emit(function->summary);
         }
       }
@@ -84,7 +87,8 @@ namespace tapis::fe::c {
     return paths;
   }
 
-  PathSet StmtCompiler::loop(clang::Expr *condition, clang::Stmt *body, clang::Expr *increment, PathSet paths) {
+  PathSet StmtCompiler::loop(clang::Expr *condition, clang::Stmt *body, clang::Expr *increment, PathSet paths,
+                             TestPosition test) {
     // All incoming paths establish the same invariant, with one ordered parameter list.
     auto invariant = _session.invariant(paths.front().store().variables());
     paths.emit(invariant);
@@ -95,10 +99,16 @@ namespace tapis::fe::c {
     auto depth = head.store().depth();
     PathSet iteration(std::move(head));
     PathSet exits;
-    if(condition) std::tie(iteration, exits) = _expressions.split(condition, std::move(iteration));
+    if(condition && test == TestPosition::before_body) {
+      std::tie(iteration, exits) = _expressions.split(condition, std::move(iteration));
+    }
 
     _loops.push_back({depth, std::move(exits)});
     iteration = compile(body, std::move(iteration));
+    if(test == TestPosition::after_body) {
+      std::tie(iteration, exits) = _expressions.split(condition, std::move(iteration));
+      _loops.back().exits.extend(std::move(exits));
+    }
     if(increment) iteration = _expressions.execute(increment, std::move(iteration));
     iteration.emit(invariant);
 

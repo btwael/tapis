@@ -33,6 +33,8 @@ namespace tapis::fe::c {
     PathSet compile(clang::Stmt *stmt, PathSet paths);
 
   private:
+    enum class TestPosition { before_body, after_body };
+
     struct Loop {
       std::size_t scope_depth;
       PathSet exits;
@@ -53,7 +55,8 @@ namespace tapis::fe::c {
 
     PathSet compile(clang::ReturnStmt *stmt, PathSet paths);
 
-    PathSet loop(clang::Expr *condition, clang::Stmt *body, clang::Expr *increment, PathSet paths);
+    PathSet loop(clang::Expr *condition, clang::Stmt *body, clang::Expr *increment, PathSet paths,
+                 TestPosition test = TestPosition::before_body);
   };
 
 } // namespace tapis::fe::c

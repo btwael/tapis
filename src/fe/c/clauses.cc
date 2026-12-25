@@ -18,7 +18,7 @@ namespace tapis::fe::c {
     std::unordered_map<Variable *, Expr> lengths;
     std::vector<Expr> constraints;
     auto bind = [&](const Expr &array) {
-      if(!array->sort()->is_sized_array() || !seen.insert(array).second) return;
+      if(!seen.insert(array).second || !array->sort()->is_sized_array()) return;
       auto variable = variable_of(array);
       if(!variable) return;
       auto size = _context.SizedArray.size(array);
@@ -49,7 +49,14 @@ namespace tapis::fe::c {
     for(const auto &atom: body) collect_atom(atom);
     collect_atom(head);
     collect(guard);
-    for(const auto &[name, symbol]: variables) bind(symbol);
+    for(const auto &[name, symbol]: variables) {
+      // An unsigned input used only in the guard has no predicate argument
+      // to carry its nonnegativity constraint into verification.
+      if(!seen.contains(symbol) && _unsigned_inputs.contains(symbol)) {
+        constraints.push_back(_context.ge(symbol, _context.Int.value("0")->expr()));
+      }
+      bind(symbol);
+    }
 
     if(!constraints.empty() && !guard->sy_equals(_context.Bool.False())) {
       for(const auto &constraint: constraints) collect(constraint);

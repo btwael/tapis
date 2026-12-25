@@ -61,6 +61,30 @@ namespace tapis::fe::c {
 
   } // namespace
 
+  Expr truth_value(const Expr &value) {
+    if(value->sort()->is_bool()) return value;
+    if(!value->sort()->is_int()) throw UnsupportedConstruct("Expected an integer or Boolean condition");
+    auto &context = value->context();
+    auto zero = context.Int.value("0")->expr();
+    if(value->is_literal()) return context.Bool.value(!value->sy_equals(zero))->expr();
+    return context.Not(context.eq(value, zero));
+  }
+
+  Expr integer_value(const Expr &value) {
+    if(!value->sort()->is_bool()) return value;
+    auto &context = value->context();
+    auto one = context.Int.value("1")->expr();
+    auto zero = context.Int.value("0")->expr();
+    if(value->is_literal()) return value->sy_equals(context.Bool.True()) ? one : zero;
+    return context.ite(value, one, zero);
+  }
+
+  Expr convert_value(const Expr &value, const tf::Sort &target) {
+    if(target->is_bool()) return truth_value(value);
+    if(target->is_int()) return integer_value(value);
+    return value;
+  }
+
   Expr conjunction(tf::Context &context, std::vector<Expr> terms) {
     return connective(context, std::move(terms), true);
   }
@@ -104,12 +128,15 @@ namespace tapis::fe::c {
     if(auto array = llvm::dyn_cast<clang::ArraySubscriptExpr>(expr)) return compile(array, std::move(path));
     if(auto unary = llvm::dyn_cast<clang::UnaryOperator>(expr)) return compile(unary, std::move(path));
     if(auto binary = llvm::dyn_cast<clang::BinaryOperator>(expr)) return compile(binary, std::move(path));
+    if(auto conditional = llvm::dyn_cast<clang::ConditionalOperator>(expr))
+      return compile(conditional, std::move(path));
     if(auto call = llvm::dyn_cast<clang::CallExpr>(expr)) return compile(call, std::move(path));
     unsupported(expr);
   }
 
-  Expr ExprCompiler::translate(clang::Expr *expr, const Path &path) {
-    auto results = compile(expr, path);
+  Expr ExprCompiler::translate(clang::Expr *expr, Path path, const Expr &guard) {
+    if(guard) path.assume(guard);
+    auto results = compile(expr, std::move(path));
     assert(results.size() == 1);
     return results.front().value;
   }
@@ -126,6 +153,7 @@ namespace tapis::fe::c {
     PathSet positive, negative;
     for(auto &path: paths) {
       for(auto &[guard, next]: compile(condition, std::move(path))) {
+        guard = truth_value(guard);
         if(guard->sy_equals(_context.Bool.True())) {
           positive.add(std::move(next));
         } else if(guard->sy_equals(_context.Bool.False())) {
@@ -160,6 +188,7 @@ namespace tapis::fe::c {
     auto array = variable_of(expr->getBase(), path);
     auto results = compile(expr->getIdx(), std::move(path));
     for(auto &[index, next]: results) {
+      index = integer_value(index);
       check_index(next, array, index, false);
       index = read(_context, next.store().value(array), index);
       if(array->type.is_unsigned) _session.set_unsigned(index);
@@ -173,7 +202,10 @@ namespace tapis::fe::c {
     for(auto &[value, next]: compile(rhs, std::move(path))) {
       if(auto element = llvm::dyn_cast<clang::ArraySubscriptExpr>(lhs)) {
         auto array = variable_of(element->getBase(), next);
+        auto sort = std::static_pointer_cast<tf::SizedArraySort>(array->type.sort);
+        value = convert_value(value, sort->element());
         for(auto &[index, updated]: compile(element->getIdx(), std::move(next))) {
+          index = integer_value(index);
           check_index(updated, array, index, true);
           auto previous = updated.store().value(array);
           auto symbol = updated.store().advance(array);
@@ -184,7 +216,7 @@ namespace tapis::fe::c {
       } else {
         auto variable = variable_of(lhs, next);
         auto symbol = next.store().advance(variable);
-        next.assume(_context.eq(symbol, value));
+        next.assume(_context.eq(symbol, convert_value(value, variable->type.sort)));
         mark_data(variable, value);
         results.push_back({symbol, std::move(next)});
       }
@@ -204,33 +236,64 @@ namespace tapis::fe::c {
     Evaluations results;
     for(auto &[left, next]: compile(expr->getLHS(), std::move(path))) {
       if(op == "and" || op == "or") {
+        left = truth_value(left);
+        auto guard = op == "and" ? left : _context.Not(left);
         if(expr->getRHS()->HasSideEffects(_session.ast())) {
-          auto guard = op == "and" ? left : _context.Not(left);
           auto skipped = next;
           skipped.assume(_context.Not(guard));
           results.push_back({op == "and" ? _context.Bool.False() : _context.Bool.True(), std::move(skipped)});
           next.assume(guard);
-          for(auto &right: compile(expr->getRHS(), std::move(next))) results.push_back(std::move(right));
-          continue;
-        }
-        // A pure RHS needs no path split, but its reads are conditional.
-        const auto &checks = _session.options().weaknesses;
-        if(checks.contains(Weakness::buffer_over_read) || checks.contains(Weakness::buffer_under_read)) {
-          auto guarded = next;
-          guarded.assume(op == "and" ? left : _context.Not(left));
-          auto right = translate(expr->getRHS(), guarded);
+          for(auto &[right, updated]: compile(expr->getRHS(), std::move(next))) {
+            results.push_back({truth_value(right), std::move(updated)});
+          }
+        } else {
+          // A pure RHS needs no path split, but its reads are conditional.
+          auto right = truth_value(translate(expr->getRHS(), next, guard));
           results.push_back({apply_operator(_context, op, {left, right}), std::move(next)});
-          continue;
         }
+        continue;
       }
 
       for(auto &[right, updated]: compile(expr->getRHS(), std::move(next))) {
         mark_data(_session.variable_of(left), right);
         mark_data(_session.variable_of(right), left);
-        auto value = op == "!=" ? _context.Not(_context.eq(left, right)) : apply_operator(_context, op, {left, right});
+        bool boolean_equality = (op == "=" || op == "!=") && left->sort()->is_bool() && right->sort()->is_bool();
+        auto lhs = boolean_equality ? left : integer_value(left);
+        auto rhs = boolean_equality ? right : integer_value(right);
+        auto value = op == "!=" ? _context.Not(_context.eq(lhs, rhs)) : apply_operator(_context, op, {lhs, rhs});
         if(!value) unsupported(expr);
         if(value->sort()->is_int() && _session.is_unsigned(left)) _session.set_unsigned(value);
         results.push_back({value, std::move(updated)});
+      }
+    }
+    return results;
+  }
+
+  ExprCompiler::Evaluations ExprCompiler::compile(clang::ConditionalOperator *expr, Path path) {
+    auto positive = expr->getTrueExpr();
+    auto negative = expr->getFalseExpr();
+    auto type = _session.compile_type(expr->getType());
+    if(!type.sort || type.sort->is_sized_array()) unsupported(expr);
+
+    Evaluations results;
+    for(auto &[condition, next]: compile(expr->getCond(), std::move(path))) {
+      auto guard = truth_value(condition);
+      auto other = _context.Not(guard);
+      if(!positive->HasSideEffects(_session.ast()) && !negative->HasSideEffects(_session.ast())) {
+        auto yes = convert_value(translate(positive, next, guard), type.sort);
+        auto no = convert_value(translate(negative, next, other), type.sort);
+        auto value = _context.ite(guard, yes, no);
+        if(type.is_unsigned) _session.set_unsigned(value);
+        results.push_back({value, std::move(next)});
+      } else {
+        auto branch = [&](clang::Expr *arm, const Expr &test, Path current) {
+          current.assume(test);
+          for(auto &[value, updated]: compile(arm, std::move(current))) {
+            results.push_back({convert_value(value, type.sort), std::move(updated)});
+          }
+        };
+        branch(positive, guard, next);
+        branch(negative, other, std::move(next));
       }
     }
     return results;
@@ -242,17 +305,18 @@ namespace tapis::fe::c {
       auto previous = path.store().value(variable);
       auto next = path.store().advance(variable);
       auto one = _context.Int.value("1")->expr();
-      auto value = expr->isIncrementOp() ? _context.add(previous, one) : _context.sub(previous, one);
-      path.assume(_context.eq(next, value));
+      auto operand = integer_value(previous);
+      auto value = expr->isIncrementOp() ? _context.add(operand, one) : _context.sub(operand, one);
+      path.assume(_context.eq(next, convert_value(value, variable->type.sort)));
       return single(expr->isPostfix() ? previous : next, std::move(path));
     }
 
     auto results = compile(expr->getSubExpr(), std::move(path));
     for(auto &result: results) {
       if(expr->getOpcode() == clang::UO_LNot) {
-        result.value = _context.Not(result.value);
+        result.value = _context.Not(truth_value(result.value));
       } else if(expr->getOpcode() == clang::UO_Minus) {
-        auto value = _context.neg(result.value);
+        auto value = _context.neg(integer_value(result.value));
         if(_session.is_unsigned(result.value)) _session.set_unsigned(value);
         result.value = value;
       } else {
@@ -304,20 +368,22 @@ namespace tapis::fe::c {
   Expr ExprCompiler::call(clang::CallExpr *expr, const std::vector<Expr> &arguments, Path &path) {
     auto name = expr->getDirectCallee()->getName();
     if(name == "assert" || name == "assume") {
-      if(name == "assert") path.assure(arguments.at(0), Weakness::assertion_violation);
-      path.assume(arguments.at(0));
+      auto condition = truth_value(arguments.at(0));
+      if(name == "assert") path.assure(condition, Weakness::assertion_violation);
+      path.assume(condition);
       return _context.Bool.False();
     }
     if(name == "_exists" || name == "_forall") {
       if(arguments.empty()) unsupported(expr);
-      if(arguments.size() == 1) return arguments.back();
+      auto body = truth_value(arguments.back());
+      if(arguments.size() == 1) return body;
       std::vector<Expr> variables(arguments.begin(), arguments.end() - 1);
-      return name == "_exists" ? _context.exists(std::move(variables), arguments.back())
-                               : _context.forall(std::move(variables), arguments.back());
+      return name == "_exists" ? _context.exists(std::move(variables), body)
+                               : _context.forall(std::move(variables), body);
     }
     if(name == "_implies") {
       if(arguments.size() != 2) unsupported(expr);
-      return _context.implies(arguments[0], arguments[1]);
+      return _context.implies(truth_value(arguments[0]), truth_value(arguments[1]));
     }
     if(name == "_return") {
       if(!_session.function()->result) unsupported(expr);
@@ -327,10 +393,12 @@ namespace tapis::fe::c {
     auto function = _session.get_function(name.str());
     if(!function || function->parameters.size() != arguments.size()) unsupported(expr);
 
-    path.emit(function->precondition, arguments);
-    path.assume(function->precondition, arguments);
-
     auto inputs = arguments;
+    for(std::size_t i = 0; i < inputs.size(); ++i) {
+      inputs[i] = convert_value(inputs[i], function->parameters[i]->type.sort);
+    }
+    path.emit(function->precondition, inputs);
+    path.assume(function->precondition, inputs);
     auto result = _context.Bool.True();
     if(function->result) {
       result = _session.return_symbol(function->result->type);

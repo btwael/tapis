@@ -14,6 +14,7 @@ namespace clang {
   class Expr;
   class BinaryOperator;
   class CallExpr;
+  class ConditionalOperator;
   class UnaryOperator;
   class ArraySubscriptExpr;
 } // namespace clang
@@ -21,6 +22,15 @@ namespace clang {
 namespace tapis::fe::c {
 
   Expr conjunction(tf::Context &context, std::vector<Expr> terms);
+
+  /// Convert a C condition to a logical formula.
+  Expr truth_value(const Expr &value);
+
+  /// Promote a logical result to a C integer, mapping false to 0 and true to 1.
+  Expr integer_value(const Expr &value);
+
+  /// Apply the destination type of a C initializer, assignment, parameter or return.
+  Expr convert_value(const Expr &value, const tf::Sort &target);
 
   /// Resolve the operators shared by C expressions and string specifications.
   Expr apply_operator(tf::Context &context, const std::string &name, std::vector<Expr> arguments);
@@ -41,8 +51,8 @@ namespace tapis::fe::c {
 
     Evaluations compile(clang::Expr *expr, Path path);
 
-    /// Evaluate a side-effect-free expression in a quantified specification.
-    Expr translate(clang::Expr *expr, const Path &path);
+    /// Evaluate a pure expression, guarding any bounds checks by its execution condition.
+    Expr translate(clang::Expr *expr, Path path, const Expr &guard = {});
 
     PathSet execute(clang::Expr *expr, PathSet paths);
 
@@ -61,6 +71,8 @@ namespace tapis::fe::c {
     Evaluations compile(clang::UnaryOperator *expr, Path path);
 
     Evaluations compile(clang::CallExpr *expr, Path path);
+
+    Evaluations compile(clang::ConditionalOperator *expr, Path path);
 
     Evaluations compile(clang::ArraySubscriptExpr *expr, Path path);
 

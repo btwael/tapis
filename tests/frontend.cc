@@ -213,6 +213,25 @@ namespace {
     check(queries.size() == 2 && has_conjunct(queries[0].chc()->guard, context.lt(i, three)) &&
                   has_conjunct(queries[1].chc()->guard, context.Not(context.ge(i, three))),
           "Short-circuited reads produced unguarded bounds queries");
+
+    auto conditional = tapis::fe::c::compile(context, R"(
+      int main() {
+        int i, a[3];
+        int x = i && a[i];
+        int y = i || a[i];
+        int z = i ? a[i] : a[0];
+        return 0;
+      }
+    )",
+                                             "conditional.c", options);
+    auto nonzero = context.Not(context.eq(i, context.Int.value("0")->expr()));
+    conditional = prune.transform(conditional);
+    const auto &reads_by_branch = conditional.assertions();
+    check(reads_by_branch.size() == 4 && has_conjunct(reads_by_branch[0].chc()->guard, nonzero) &&
+                  has_conjunct(reads_by_branch[1].chc()->guard, context.Not(nonzero)) &&
+                  has_conjunct(reads_by_branch[2].chc()->guard, nonzero) &&
+                  has_conjunct(reads_by_branch[3].chc()->guard, context.Not(nonzero)),
+          "An integer condition failed to guard a conditional array read");
   }
 
 } // namespace

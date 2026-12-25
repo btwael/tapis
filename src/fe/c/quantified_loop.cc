@@ -31,9 +31,10 @@ namespace tapis::fe::c {
     }
 
     // The quantified encoding requires a pure, ascending unit-stride traversal.
-    clang::CallExpr *match(clang::Stmt *stmt, std::vector<Range> &ranges, clang::ASTContext &ast) {
+    clang::CallExpr *match(clang::Stmt *stmt, std::vector<Range> &ranges, CompilerSession &session) {
+      auto &ast = session.ast();
       if(auto block = llvm::dyn_cast<clang::CompoundStmt>(stmt)) {
-        return block->size() == 1 ? match(block->body_front(), ranges, ast) : nullptr;
+        return block->size() == 1 ? match(block->body_front(), ranges, session) : nullptr;
       }
       if(auto call = llvm::dyn_cast<clang::CallExpr>(stmt)) {
         auto function = call->getDirectCallee();
@@ -48,6 +49,8 @@ namespace tapis::fe::c {
       if(!index || !index->getType()->isIntegerType() || !index->hasInit() || index->getInit()->HasSideEffects(ast)) {
         return nullptr;
       }
+      // Boolean increments saturate at true and cannot enumerate an integer range.
+      if(!session.compile_type(index->getType()).sort->is_int()) return nullptr;
       auto increment = llvm::dyn_cast<clang::UnaryOperator>(loop->getInc()->IgnoreParenImpCasts());
       if(!increment || !increment->isIncrementOp() || !references(increment->getSubExpr(), index)) return nullptr;
       auto condition = llvm::dyn_cast<clang::BinaryOperator>(loop->getCond()->IgnoreParenImpCasts());
@@ -62,7 +65,7 @@ namespace tapis::fe::c {
       if(!references(lhs, index) || contains_index(rhs, index)) return nullptr;
 
       ranges.push_back({index, condition});
-      return match(loop->getBody(), ranges, ast);
+      return match(loop->getBody(), ranges, session);
     }
 
   } // namespace
@@ -70,7 +73,7 @@ namespace tapis::fe::c {
   bool compile_quantified_loop(clang::ForStmt *stmt, PathSet &paths, CompilerSession &session,
                                ExprCompiler &expressions) {
     std::vector<Range> ranges;
-    auto call = match(stmt, ranges, session.ast());
+    auto call = match(stmt, ranges, session);
     if(!call) return false;
 
     std::vector<Variable *> indices;
@@ -85,7 +88,7 @@ namespace tapis::fe::c {
       std::vector<Expr> variables, guards;
       for(std::size_t i = 0; i < ranges.size(); i++) {
         auto [index, condition] = ranges[i];
-        auto lower = expressions.translate(index->getInit(), body);
+        auto lower = integer_value(expressions.translate(index->getInit(), body));
         body.store().declare(indices[i], index);
         auto symbol = body.store().value(indices[i]);
         variables.push_back(symbol);
@@ -94,7 +97,7 @@ namespace tapis::fe::c {
         body.assume(guard);
       }
 
-      auto assertion = expressions.translate(call->getArg(0), body);
+      auto assertion = truth_value(expressions.translate(call->getArg(0), body));
       for(auto it = guards.rbegin(); it != guards.rend(); ++it) { assertion = context.implies(*it, assertion); }
       auto formula = context.forall(std::move(variables), assertion);
       if(call->getDirectCallee()->getName() == "assert") { path.assure(formula, Weakness::assertion_violation); }

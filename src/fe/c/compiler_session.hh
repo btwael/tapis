@@ -90,6 +90,8 @@ namespace tapis::fe::c {
 
     void set_unsigned(const Expr &term);
 
+    void register_unsigned_input(Variable *variable) { _unsigned_inputs.insert(symbol(variable, 0)); }
+
     void emit(const std::vector<Expr> &body, Expr guard, Expr head);
 
     Problem finish();
@@ -108,6 +110,7 @@ namespace tapis::fe::c {
     std::unordered_map<Variable *, std::vector<Expr>> _versions;
     std::unordered_map<Expr, Variable *> _sources;
     std::unordered_set<Expr> _unsigned;
+    std::unordered_set<Expr> _unsigned_inputs;
     std::vector<Assertion> _assertions;
     Problem::ArgumentSignedness _signedness;
 
