@@ -4,21 +4,24 @@
 
 #pragma once
 
+#include <optional>
+#include <set>
 #include "tapis/diagramization/pass.hh"
 #include "tapis/quantifier.hh"
 
 namespace tapis::diagramization {
 
   //*-- Quantification
-  /// Use the same quantifier for the Boolean projection and the lifted classifier.
+  /// Each stage enumerates one block. The following stages see the current
+  /// assignment and return one Boolean formula for it.
   class Quantification: public Pass {
   public:
-    Quantification(QuantifierManager &manager, termface::core::Quantifier kind, bool quantify = true)
-        : _manager(manager), _kind(kind), _quantify(quantify) {}
+    Quantification(QuantifierManager &manager, std::size_t depth, bool quantify = true)
+        : _manager(manager), _depth(depth), _quantify(quantify) {}
 
     //*- methods
 
-    void set_kind(const Predicate *predicate, termface::core::Quantifier kind);
+    void use_right_prefix(const Predicate *predicate);
 
     void transform(Problem &problem) override;
 
@@ -27,18 +30,23 @@ namespace tapis::diagramization {
 
     void lift(ice::Hypothesis &hypothesis) const override;
 
-    bool refine() override;
+    bool refine(const ice::DatapointSet &sample) override;
+
+  protected:
+    Quantification(QuantifierManager &manager, termface::core::Quantifier kind, bool quantify)
+        : _manager(manager), _depth(0), _quantify(quantify), _kind(kind) {}
 
   private:
     std::map<const Predicate *, const Predicate *> _sources;
-    std::map<const Predicate *, termface::core::Quantifier> _kinds;
+    std::set<const Predicate *> _right;
     QuantifierManager &_manager;
-    termface::core::Quantifier _kind;
+    std::size_t _depth;
     bool _quantify;
+    std::optional<termface::core::Quantifier> _kind;
 
     //*- methods
 
-    termface::core::Quantifier kind(const Predicate *predicate) const;
+    const QuantifierBlock *block(const Predicate *predicate) const;
   };
 
 } // namespace tapis::diagramization

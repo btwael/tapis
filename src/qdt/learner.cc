@@ -12,34 +12,31 @@
 #include "tapis/diagramization/array_elimination.hh"
 #include "tapis/diagramization/composition.hh"
 #include "tapis/diagramization/equality.hh"
-#include "tapis/diagramization/existential.hh"
-#include "tapis/diagramization/universal.hh"
+#include "tapis/diagramization/quantification.hh"
 #include "tapis/options.hh"
 
 namespace tapis::qdt {
 
   static LearningViews configure(diagramization::Pipeline &pipeline, QuantifierManager &manager, bool quantify) {
-    using Kind = termface::core::Quantifier;
-    auto mode = get_options().ice.qdt.quantification;
-    if(mode == QuantificationMode::forall) {
-      pipeline.add(std::make_unique<diagramization::Universal>(manager, quantify));
-    } else if(mode == QuantificationMode::exists) {
-      pipeline.add(std::make_unique<diagramization::Existential>(manager, quantify));
-    } else {
+    using Connective = QuantificationPlan::Connective;
+    std::vector<const Predicate *> right;
+    if(manager.connective() != Connective::none) {
       std::unique_ptr<diagramization::Composition> composition;
-      if(mode == QuantificationMode::conjunction) {
+      if(manager.connective() == Connective::conjunction) {
         composition = std::make_unique<diagramization::Conjoin>();
       } else {
         composition = std::make_unique<diagramization::Disjoin>();
       }
-      auto quantification = std::make_unique<diagramization::Quantification>(manager, Kind::forall, quantify);
       for(const auto &predicate: manager.problem().predicates()) {
-        if(!manager.can_quantify(&predicate)) { continue; }
-        const auto &branches = composition->split(&predicate);
-        quantification->set_kind(&branches.second, Kind::exists);
+        if(manager.can_quantify(&predicate)) { right.push_back(&composition->split(&predicate).second); }
       }
       pipeline.add(std::move(composition));
-      pipeline.add(std::move(quantification));
+    }
+
+    for(std::size_t depth = 0; depth < manager.depth(); ++depth) {
+      auto stage = std::make_unique<diagramization::Quantification>(manager, depth, quantify);
+      for(auto predicate: right) { stage->use_right_prefix(predicate); }
+      pipeline.add(std::move(stage));
     }
     pipeline.add(std::make_unique<diagramization::ArrayElimination>());
     const auto &analysis = manager.problem().preanalysis();

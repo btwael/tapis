@@ -31,7 +31,7 @@ namespace tapis::diagramization {
     /// Return true if new evidence invalidates a projection of earlier samples.
     virtual bool observe(const ice::DatapointConstraints &constraints);
 
-    virtual bool refine();
+    virtual bool refine(const ice::DatapointSet &sample);
 
   protected:
     /// Default transformation for passes that preserve predicate identity.

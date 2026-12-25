@@ -87,9 +87,10 @@ namespace tapis::diagramization {
     // Check these fixed labels together, without committing them to the concrete sample.
     ice::Datapoints positive, negative;
     for(auto point: sample.datapoints()) {
-      const auto &projection = project(point);
-      if(!projection.points.empty()) { continue; }
-      (projection.formula.simplify().is_true() ? positive : negative).push_back(point);
+      // One empty branch can fix the entire formula even if its sibling has leaves.
+      auto label = project(point).formula.simplify();
+      if(label.is_true()) { positive.push_back(point); }
+      if(label.is_false()) { negative.push_back(point); }
     }
     if(!positive.empty() || !negative.empty()) {
       auto trial = sample.working_copy();
@@ -100,7 +101,7 @@ namespace tapis::diagramization {
     }
 
     for(auto &pass: _passes) {
-      if(pass->refine()) { return true; }
+      if(pass->refine(sample)) { return true; }
     }
     return false;
   }

@@ -280,6 +280,57 @@ namespace {
     }
   }
 
+  void check_alternation() {
+    tf::Context context;
+    auto a = context.SizedArray.constant("a", context.Int.sort());
+    auto zero = context.Int.value("0")->expr();
+    auto guard = context.eq(context.SizedArray.size(a), context.Int.value("2")->expr());
+    tapis::Predicate p(context.UF.constant("P", {a->sort()}, context.Bool.sort()));
+    auto atom = p.apply({a});
+    tapis::CHCClause fact{{a}, guard, {}, atom};
+    tapis::CHCClause property{{a}, guard, {atom}, context.Bool.False()};
+    tapis::Problem problem(context, {p}, {tapis::Assertion(fact), tapis::Assertion(property)});
+    auto predicate = &problem.predicates().front();
+    auto i = context.Int.constant("i"), j = context.Int.constant("j");
+    auto bind = [&](bool universal, const tf::Expr &index, const tf::Expr &matrix) {
+      auto domain = context.And(context.le(zero, index), context.lt(index, predicate->length(0)));
+      return universal ? context.forall({index}, context.implies(domain, matrix))
+                       : context.exists({index}, context.And(domain, matrix));
+    };
+
+    // Each index can equal itself, but no one index can equal both 0 and 1.
+    auto equal = context.eq(i, j);
+    CountingSolver solver(context);
+    ice::SearchBounds bounds{2, 1};
+    for(bool forall_first: {true, false}) {
+      auto body = bind(forall_first, i, bind(!forall_first, j, equal));
+      ice::LambdaDefinition definition(predicate, body, true);
+      check(!has_quantifier(definition.bounded_body(16)) && has_quantifier(definition.bounded_body(17)),
+            "Ignored the Cartesian expansion limit across blocks");
+      for(auto kind: {tf::Quantifier::forall, tf::Quantifier::exists}) {
+        auto expanded = definition.bounded_body(2, kind);
+        check(predicate->accepts_definition(expanded) && !has_quantifier(expanded, kind),
+              "A nested expansion left a free index or retained the selected binder");
+      }
+
+      ice::Hypothesis hypothesis{{predicate, definition}};
+      ice::ClauseQuery query(problem, hypothesis, bounds, solver);
+      for(auto mode: {ice::QueryMode::bounded_values, ice::QueryMode::bounded_size, ice::QueryMode::unbounded}) {
+        bool unbounded = mode == ice::QueryMode::unbounded;
+        check(query.check(fact, mode) == (forall_first ? tf::CheckResult::unsat : tf::CheckResult::sat),
+              "Lost a nested dependency in a clause head");
+        check(has_quantifier(solver.last_assertion, tf::Quantifier::forall) &&
+                      has_quantifier(solver.last_assertion, tf::Quantifier::exists) == unbounded,
+              "Expanded the wrong head binder");
+        check(query.check(property, mode) == (forall_first ? tf::CheckResult::sat : tf::CheckResult::unsat),
+              "Lost a nested dependency in a clause body");
+        check(has_quantifier(solver.last_assertion, tf::Quantifier::exists) &&
+                      has_quantifier(solver.last_assertion, tf::Quantifier::forall) == unbounded,
+              "Expanded the wrong antecedent binder");
+      }
+    }
+  }
+
 } // namespace
 
 int main() {
@@ -289,4 +340,5 @@ int main() {
   check_guarded_antecedent();
   check_existential_head();
   check_mixed_predicate();
+  check_alternation();
 }

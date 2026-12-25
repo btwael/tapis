@@ -219,22 +219,39 @@ Tapis accepts a subset of the C language with support for procedure calls. For e
   In this mode, attributes are enumerated from the set specified by `--ice.learner.index_domains`.
 
 - `--quantification <mode>`
-  Use `forall` (the default) to learn universally quantified invariants and
-  procedure contracts, or `exists` to learn existentially quantified ones.
-  Quote mixed modes so the shell passes `&` and `|` to Tapis as part of the argument.
+  Choose the quantifiers for learned invariants and procedure contracts.
+  The default is `forall`. Use `exists` to learn existentially quantified
+  properties. Quantifiers in the input specification are unchanged.
 
-  - `--quantification 'forall&exists'` requires both properties to hold.
-  - `--quantification 'forall|exists'` requires at least one property to hold.
+  A dot nests quantifier blocks from outermost to innermost. The blocks
+  share one classifier, which can compare indices and values across blocks.
 
-  Mixed modes learn two classifiers jointly for each predicate
-  with an observed array. The quantifiers have separate scopes. On an empty
-  index domain the universal property holds and the existential property fails.
-  Quantifiers in the input specification are unchanged.
+  - `forall.exists` allows a different inner index for each outer index.
+    For example, each position may have a distinct position with the same value.
+  - `exists.forall` requires one outer choice to work for every inner index.
+    For example, one position may hold a maximum of the array.
+  - `'forall[source].exists[target]'` can express that every value in
+    `source` occurs in `target`.
+
+  Each block ranges over all observed arrays of the predicate unless you
+  list array names in brackets, as in `'forall[a,b].exists[c]'`. A block
+  with no matching array in a predicate is skipped. When a participating
+  array is empty, the universal block holds and the existential block fails.
+
+  Join two prefixes with `&` or `|` to learn two classifiers jointly.
+  `'forall&exists'` requires both properties to hold, while
+  `'forall|exists'` requires at least one. Either side can have nested
+  blocks, as in `'forall&exists.forall'`. Quote arguments containing
+  brackets, `&` or `|` to protect them from the shell.
 
 - `--qdt.quantifiers [number]`  
-  Set the initial number of quantifier variables per array.  
-  Tapis increases this number when the projected sample becomes inconsistent.
-  In mixed modes both classifiers use the same number of indices and refine together.
+  Set the initial number of index variables per array in each block.
+  Tapis increases this number for all blocks and both branches together
+  when the projected sample becomes inconsistent and more indices can help.
+  Indices are ordered only within a block for the same array.
+  For example, `--quantification forall.exists --qdt.quantifiers 2`
+  uses two outer and two inner indices per array. For one array of length
+  `n`, this generates `(n(n+1)/2)²` tuples per concrete example.
   **Default:** `1`
 
 - `--no-qdt.bounded_data_values`  

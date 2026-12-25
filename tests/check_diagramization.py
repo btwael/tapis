@@ -14,6 +14,21 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
+def quantifier_scopes(invariant):
+    # Record the enclosing quantifiers at each binder. Two sibling scopes
+    # and a nested pair can otherwise print the same sequence of quantifiers.
+    stack = []
+    scopes = []
+    for token in re.findall(r"\((?:forall|exists)\b|[()]", invariant):
+        if token == ")":
+            stack.pop()
+        else:
+            stack.append(token[1:])
+            if token != "(":
+                scopes.append(".".join(filter(None, stack)))
+    return scopes
+
+
 def check(tapis, directory, name, setup, assertions, expected, binders, quantification=None):
     # The loop forces a learned invariant while preserving the input values.
     source = directory / (name + ".c")
@@ -42,13 +57,13 @@ def check(tapis, directory, name, setup, assertions, expected, binders, quantifi
         if len(lines) < 2 or not lines[-2].startswith("!inv"):
             raise SystemExit(f"{name} missing invariant")
         invariant = lines[-2]
-        mixed = quantification in ("forall&exists", "forall|exists")
-        kinds = ["forall", "exists"] if mixed else [quantification or "forall"]
-        if binders and any(f"({kind} " not in invariant for kind in kinds):
-            raise SystemExit(f"{name} unexpected quantifier in {invariant}")
+        mode = re.sub(r"\[[^]]*\]", "", quantification or "forall")
+        scopes = re.split(r"[&|]", mode)
+        if binders and not set(scopes).issubset(quantifier_scopes(invariant)):
+            raise SystemExit(f"{name} unexpected quantifier scopes in {invariant}")
         # Separate quantifiers may reuse the same bound name in disjoint scopes.
         indices = re.findall(r"\(([^()\s]+) Int\)", invariant)
-        if len(indices) != binders or (not mixed and len(set(indices)) != binders):
+        if len(indices) != binders or (len(scopes) == 1 and len(set(indices)) != binders):
             raise SystemExit(f"{name} expected {binders} bound indices in {invariant}")
     print(f"{name} {expected}")
 
@@ -93,10 +108,37 @@ def main():
                   f"assert({condition});", "UNSAFE", None, mode)
         check(tapis, directory, "mixed_scalar", "bool p; assume(p);", "assert(p);", "SAFE", 0, "forall&exists")
 
-        invalid = subprocess.run([tapis, "--quantification=fe", directory / "scalar.c"],
-                                 capture_output=True, text=True, timeout=10)
-        if not invalid.returncode or "for --quantification" not in invalid.stderr:
-            raise SystemExit("Accepted an unsupported quantifier prefix")
+        # With two cells, every element has a distinct matching index iff
+        # the cells agree. Its dual says some element occurs only once.
+        for name, mode, condition in (("duplicates", "forall.exists", "a[0] == a[1]"),
+                                      ("unique", "exists.forall", "a[0] != a[1]")):
+            check(tapis, directory, name, f"int a[2]; assume({condition});",
+                  f"assert({condition});", "SAFE", 2, mode)
+            check(tapis, directory, name + "_violation", "int a[2];",
+                  f"assert({condition});", "UNSAFE", None, mode)
+
+        # Each block should observe only its designated array.
+        inclusion = "a[0] == b[0] && a[1] == b[0]"
+        check(tapis, directory, "inclusion", f"int a[2]; int b[1]; assume({inclusion});",
+              f"assert({inclusion});", "SAFE", 2, "forall[a].exists[b]")
+        equal = "a[0] == b[0] && b[0] == c[0]"
+        check(tapis, directory, "three_blocks", f"int a[1]; int b[1]; int c[1]; assume({equal});",
+              f"assert({equal});", "SAFE", 3, "forall[a].exists[b].forall[c]")
+
+        # A shorter sibling prefix must not acquire its neighbour's inner binder.
+        paired = "a[0] == a[1] && (b[0] == 0 || b[1] == 0)"
+        check(tapis, directory, "nested_left", f"int a[2]; int b[2]; assume({paired});",
+              f"assert({paired});", "SAFE", 3, "forall[a].exists[a]&exists[b]")
+        alternative = "(a[0] != 0 && a[1] != 0) || b[0] != b[1]"
+        check(tapis, directory, "nested_right", f"int a[2]; int b[2]; assume({alternative});",
+              f"assert({alternative});", "SAFE", 3, "forall[a]|exists[b].forall[b]")
+
+        for mode in ("fe", ".exists", "forall.", "forall..exists", "forall.unknown", "forall[].exists",
+                     "forall[a,a].exists", "forall[a].exists[missing]", "forall.exists&exists|forall"):
+            invalid = subprocess.run([tapis, f"--quantification={mode}", directory / "single_index.c"],
+                                     capture_output=True, text=True, timeout=10)
+            if not invalid.returncode or "for --quantification" not in invalid.stderr:
+                raise SystemExit(f"Expected rejection of invalid quantification mode {mode!r}")
 
 
 if __name__ == "__main__":

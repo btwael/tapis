@@ -5714,15 +5714,20 @@ benchmarks = [
 ]
 
 
-def _quantified_benchmark(name, source):
+def _quantified_benchmark(name, source, quantification):
     recursive = name.endswith("-rec.c")
     group = "rec" if recursive else "iterative"
     duplicate = name.startswith("array-has-duplicate-")
-    mixed = source == "mixed"
-    extremum = name.startswith(("array-max-", "array-min-"))
+    extremum = name.startswith(("array-max-", "array-min-", "array-unique-max-"))
+    if source == "nested":
+        index_domain = "int.lt" if name == "array-pairs-fwd.c" else "int.le"
+        data_domain = "int.eq+int.le+int.interval" if extremum else "int.eq"
+    else:
+        index_domain = "int.eq" if duplicate or name.startswith("array-equals-") else "int.le+int.interval"
+        data_domain = "int.eq+int.le" if extremum else "int.eq"
     return {
         # The same algorithm may have different specifications in different suites.
-        "name": ("mixed-" if mixed else "exists-") + name,
+        "name": ("exists" if source == "existential" else source) + "-" + name,
         "relative_path": f"./{source}/{group}/{name}",
         "expected_verdict": "safe",
         "source": source,
@@ -5738,11 +5743,11 @@ def _quantified_benchmark(name, source):
         "supported_by": ["tapis"],
         "parameters": {
             "tapis": {
-                "index_domain": "int.eq" if duplicate or name.startswith("array-equals-") else "int.le+int.interval",
-                "data_domain": "int.eq+int.le" if extremum else "int.eq",
+                "index_domain": index_domain,
+                "data_domain": data_domain,
                 "absint_domain": "oct",
                 "attr_from_program": False,
-                "quantification": "forall&exists" if mixed else "exists",
+                "quantification": quantification,
                 "quantifiers": 2 if duplicate else 1
             }
         }
@@ -5750,7 +5755,7 @@ def _quantified_benchmark(name, source):
 
 
 # Tapis existential benchmarks, Table 8.1.
-benchmarks.extend(_quantified_benchmark(name, "existential") for name in (
+benchmarks.extend(_quantified_benchmark(name, "existential", "exists") for name in (
     "array-equals-fwd.c",
     "array-equals-bwd.c",
     "array-equals-both.c",
@@ -5781,13 +5786,31 @@ benchmarks.extend(_quantified_benchmark(name, "existential") for name in (
 
 
 # Complete specifications for membership and attained extrema.
-benchmarks.extend(_quantified_benchmark(name, "mixed") for name in (
+benchmarks.extend(_quantified_benchmark(name, "mixed", "forall&exists") for name in (
     "array-find-fwd.c",
     "array-max-fwd.c",
     "array-min-fwd.c",
     "array-find-fwd-rec.c",
     "array-max-fwd-rec.c",
     "array-min-fwd-rec.c",
+))
+
+
+# Every cell in the processed range has an equal companion at a different index.
+benchmarks.extend(_quantified_benchmark(name, "nested", "forall.exists") for name in (
+    "array-pairs-fwd.c",
+    "array-pairs-bwd.c",
+    "array-period-two-fwd.c",
+))
+
+# Swapping adjacent cells while copying preserves every source value.
+benchmarks.append(_quantified_benchmark("array-swap-copy-fwd.c", "nested", "forall[source].exists[target]"))
+
+# A single extremal cell bounds all other cells.
+benchmarks.extend(_quantified_benchmark(name, "nested", "exists.forall") for name in (
+    "array-max-fwd.c",
+    "array-min-fwd-rec.c",
+    "array-unique-max-fwd.c",
 ))
 
 

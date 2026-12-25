@@ -19,13 +19,47 @@ namespace tapis {
   }
 
   //*-- QuantifierManager
-  QuantifierManager::QuantifierManager(const Problem &problem, unsigned long quantifier_per_array) : _problem(problem) {
-    add_indices(quantifier_per_array, true);
+  QuantifierManager::QuantifierManager(const Problem &problem, unsigned long count)
+      : QuantifierManager(problem, count, get_options().ice.qdt.quantification) {}
+
+  QuantifierManager::QuantifierManager(const Problem &problem, unsigned long count, const QuantificationPlan &plan)
+      : _problem(problem), _connective(plan.connective) {
+    auto prepare = [&](const QuantificationPlan::Prefix &prefix, std::vector<QuantifierBlock> &blocks) {
+      for(const auto &spec: prefix) {
+        auto &block = blocks.emplace_back(spec);
+        auto missing = spec.arrays;
+        for(const auto &predicate: problem.predicates()) {
+          block._indices.try_emplace(&predicate);
+          for(std::size_t i = 0; i < predicate.parameters().size(); ++i) {
+            if(observes_array(&predicate, i)) { missing.erase(predicate.parameter_info(i).name); }
+          }
+        }
+        if(!missing.empty()) {
+          throw std::invalid_argument("Unknown observed array '" + *missing.begin() + "' for --quantification");
+        }
+      }
+    };
+    prepare(plan.left, _left);
+    prepare(plan.right, _right);
+    add_indices(count, true);
+  }
+
+  std::size_t QuantifierManager::depth() const { return std::max(_left.size(), _right.size()); }
+
+  const QuantifierBlock *QuantifierManager::block(std::size_t depth, bool right) const {
+    const auto &prefix = right ? _right : _left;
+    return depth < prefix.size() ? &prefix[depth] : nullptr;
   }
 
   bool QuantifierManager::can_quantify(const Predicate *predicate) const {
     for(std::size_t i = 0; i < predicate->parameters().size(); ++i) {
-      if(observes_array(predicate, i)) { return true; }
+      if(!observes_array(predicate, i)) { continue; }
+      const auto &name = predicate->parameter_info(i).name;
+      for(auto prefix: {&_left, &_right}) {
+        for(const auto &block: *prefix) {
+          if(block.selects(name)) { return true; }
+        }
+      }
     }
     return false;
   }
@@ -33,6 +67,7 @@ namespace tapis {
   void QuantifierManager::increase(unsigned long count) { add_indices(count, false); }
 
   void QuantifierManager::add_indices(unsigned long count, bool inject) {
+    _width += count;
     for(const auto &declaration: _problem.predicates()) {
       auto predicate = &declaration;
       auto &indices = _quantifiers[predicate];
@@ -50,9 +85,19 @@ namespace tapis {
           *entry = {index, accessor, predicate, array, predicate->length(i)};
           return entry.get();
         };
-        for(unsigned long j = 0; j < count; ++j) {
-          auto name = "!k" + std::to_string(_qc++);
-          indices.push_back(access(context().Int.constant(name + "@0"), name));
+        // Branches at the same depth can share observations. Different depths
+        // must always have distinct variables, even when they read the same array.
+        for(std::size_t level = 0; level < depth(); ++level) {
+          auto left = level < _left.size() && _left[level].selects(info.name);
+          auto right = level < _right.size() && _right[level].selects(info.name);
+          if(!left && !right) { continue; }
+          for(unsigned long j = 0; j < count; ++j) {
+            auto name = "!k" + std::to_string(_qc++);
+            auto qi = access(context().Int.constant(name + "@0"), name);
+            indices.push_back(qi);
+            if(left) { _left[level]._indices.at(predicate).push_back(qi); }
+            if(right) { _right[level]._indices.at(predicate).push_back(qi); }
+          }
         }
 
         // Accesses at existing scalar indices are independent of refinement.
@@ -67,9 +112,21 @@ namespace tapis {
     }
   }
 
+  tf::Expr QuantifierManager::quantify(const Predicate *predicate, tf::Expr body) const {
+    for(auto it = _left.rbegin(); it != _left.rend(); ++it) {
+      body = quantify_block(predicate, std::move(body), it->indices(predicate), it->kind());
+    }
+    return body;
+  }
+
   tf::Expr QuantifierManager::quantify(const Predicate *predicate, tf::Expr body, tf::Quantifier kind,
                                        bool only_substitute) const {
-    const auto &indices = quantifiers(predicate);
+    return quantify_block(predicate, std::move(body), _left.front().indices(predicate), kind, only_substitute);
+  }
+
+  tf::Expr QuantifierManager::quantify_block(const Predicate *predicate, tf::Expr body,
+                                             const QuantifierIndices &indices, tf::Quantifier kind,
+                                             bool only_substitute) const {
     std::unordered_map<tf::Expr, tf::Expr> substitutions;
     for(auto accesses: {&indices, &injected_accesses(predicate)}) {
       for(auto qi: *accesses) {

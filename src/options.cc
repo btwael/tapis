@@ -164,18 +164,9 @@ namespace tapis {
       } else if(name == "qdt.quantifiers") {
         number(value, ice.qdt.quantifier_numbers);
       } else if(name == "quantification" || name == "qdt.quantification") {
-        if(value == "forall" || (name == "qdt.quantification" && value == "f")) {
-          ice.qdt.quantification = QuantificationMode::forall;
-        } else if(value == "exists" || (name == "qdt.quantification" && value == "e")) {
-          ice.qdt.quantification = QuantificationMode::exists;
-        } else if(value == "forall&exists") {
-          ice.qdt.quantification = QuantificationMode::conjunction;
-        } else if(value == "forall|exists") {
-          ice.qdt.quantification = QuantificationMode::disjunction;
-        } else {
-          throw std::invalid_argument(
-                  "Expected forall, exists, 'forall&exists' or 'forall|exists' for --quantification");
-        }
+        if(name == "qdt.quantification" && value == "f") { value = "forall"; }
+        if(name == "qdt.quantification" && value == "e") { value = "exists"; }
+        ice.qdt.quantification = QuantificationPlan::parse(value);
       } else {
         return false;
       }

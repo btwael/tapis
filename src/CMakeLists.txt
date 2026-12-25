@@ -51,6 +51,7 @@ target_link_libraries(tapis_dt_learner_tests PRIVATE tapis_dt)
 
 add_library(tapis_preprocessing STATIC
         options.cc
+        quantification_plan.cc
         statistics.cc
         validation.cc
         analysis/absint/interpreter.cc

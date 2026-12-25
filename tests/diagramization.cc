@@ -15,7 +15,6 @@
 #include "tapis/diagramization/existential.hh"
 #include "tapis/diagramization/pipeline.hh"
 #include "tapis/diagramization/universal.hh"
-#include "tapis/options.hh"
 #include "tapis/qdt/learner.hh"
 
 namespace {
@@ -135,10 +134,7 @@ namespace {
 
   void check_refinement() {
     Arrays a;
-    auto &mode = tapis::get_options().ice.qdt.quantification;
-    auto saved = mode;
-    mode = tapis::QuantificationMode::exists;
-    tapis::QuantifierManager manager(a.problem, 1);
+    tapis::QuantifierManager manager(a.problem, 1, tapis::QuantificationPlan::parse("exists"));
     tapis::qdt::Learner learner(manager);
     auto &points = learner.datapoint_manager();
     auto left = a.point(points, {1, 0}), right = a.point(points, {0, 1}), both = a.point(points, {1, 1});
@@ -159,7 +155,6 @@ namespace {
     auto conflict = learner.synthesize({points.get_implication({both}, nullptr)});
     check(std::get<ice::LearningFailure>(conflict) == ice::LearningFailure::inconsistent,
           "Did not detect a contradiction in the concrete sample");
-    mode = saved;
   }
 
   void check_composition() {
@@ -220,13 +215,10 @@ namespace {
     }
   }
 
-  void check_mixed(tapis::QuantificationMode mode) {
+  void check_mixed(const std::string &mode) {
     Arrays a;
-    auto &option = tapis::get_options().ice.qdt.quantification;
-    auto saved = option;
-    option = mode;
     // Start without indices so the first projection must already replay both branches.
-    tapis::QuantifierManager manager(a.problem, 0);
+    tapis::QuantifierManager manager(a.problem, 0, tapis::QuantificationPlan::parse(mode));
     tapis::qdt::Learner learner(manager);
     auto &points = learner.datapoint_manager();
     auto ready = points.get_concrete_datapoint(&a.problem.predicates().back(), {});
@@ -237,7 +229,7 @@ namespace {
     // At one index neither quantifier alone can separate the two pairs.
     // The conjunction requires every cell to be <= 1 and some cell to be 1.
     // Its negation gives the dual disjunction on the same observations.
-    bool conjunction = mode == tapis::QuantificationMode::conjunction;
+    bool conjunction = mode == "forall&exists";
     if(!conjunction) { positives.swap(negatives); }
     auto check_result = [&](const ice::LearningResult &result, std::size_t indices) {
       auto hypothesis = std::get_if<ice::Hypothesis>(&result);
@@ -266,7 +258,103 @@ namespace {
     check(std::get<ice::LearningFailure>(result) == ice::LearningFailure::insufficient &&
                   manager.quantifiers(a.predicate).size() == 2,
           "Tried to refine a fixed empty-domain classification");
-    option = saved;
+  }
+
+  void check_nested(const std::string &mode) {
+    Arrays a;
+    z3::context context;
+    ice::DatapointManager points(context);
+    auto plan = tapis::QuantificationPlan::parse(mode);
+    tapis::QuantifierManager manager(a.problem, 1, plan);
+    diagramization::Pipeline pipeline(context);
+    for(std::size_t depth = 0; depth < manager.depth(); ++depth) {
+      pipeline.add(std::make_unique<diagramization::Quantification>(manager, depth));
+    }
+    pipeline.add(std::make_unique<diagramization::ArrayElimination>());
+    pipeline.project_views(a.problem);
+    auto pair = a.point(points, {7, 7});
+    auto example = points.get_implication({}, pair);
+    auto projection = pipeline.reduce({example}).front();
+    const auto &leaves = projection->datapoints();
+    check(leaves.size() == 4, "Expected the full product including (1,0) across blocks");
+    auto label = [&](std::size_t index) { return leaves[index]->constant(); };
+    bool forall_first = mode == "forall.exists";
+    auto expected = forall_first ? (label(0) || label(1)) && (label(2) || label(3))
+                                 : (label(0) && label(1)) || (label(2) && label(3));
+    z3::solver solver(context);
+    solver.add(projection->formula() != expected);
+    check(solver.check() == z3::unsat, "Nested projection lost the outer assignment");
+
+    // Every position in [7,7] has a distinct equal companion. No one
+    // position can be distinct from all positions, including itself.
+    auto outer = manager.block(0)->indices(a.predicate).front();
+    auto inner = manager.block(1)->indices(a.predicate).front();
+    auto different = a.context.Not(a.context.eq(outer->quantifier, inner->quantifier));
+    auto matrix = a.context.And(different, a.context.eq(outer->accessor, inner->accessor));
+    ice::Hypothesis hypothesis{{a.predicate, {a.predicate, matrix}}};
+    pipeline.lift(hypothesis);
+    auto &definition = hypothesis.at(a.predicate);
+    check(a.predicate->accepts_definition(definition.body()), "An outer index escaped a nested definition");
+    auto body = definition.bounded_body(2);
+    a.check_label(body, pair, forall_first);
+    a.check_label(body, a.point(points, {}), forall_first);
+    a.check_label(body, a.point(points, {7}), false);
+    a.check_label(body, a.point(points, {7, 8}), false);
+
+    manager.increase(1);
+    pipeline.clear();
+    pipeline.project_views(a.problem);
+    check(pipeline.reduce({example}).front()->datapoints().size() == 9,
+          "Each block should independently enumerate three ordered pairs");
+
+    tapis::QuantifierManager initial(a.problem, 0, plan);
+    tapis::qdt::Learner learner(initial);
+    auto &sample = learner.datapoint_manager();
+    auto yes = a.point(sample, {1, 1}), no = a.point(sample, {0, 0});
+    auto result = learner.synthesize({sample.get_implication({}, yes), sample.get_implication({no}, nullptr)});
+    check(std::holds_alternative<ice::Hypothesis>(result) && initial.width() == 1 &&
+                  initial.quantifiers(a.predicate).size() == 2,
+          "Expected a single refinement and replay for the entire prefix");
+  }
+
+  void check_selected_arrays() {
+    tf::Context context;
+    auto integer = context.Int.sort();
+    auto array = context.SizedArray.sort(integer);
+    tapis::Predicate p(context.UF.constant("P", {array, array}, context.Bool.sort()), {{"a"}, {"b"}});
+    tapis::Problem problem(context, {p}, {});
+    auto source = &problem.predicates().front();
+    auto empty = context.SizedArray.value(integer, {});
+    auto one = context.SizedArray.value(integer, {context.Int.value("1")});
+    auto two = context.SizedArray.value(integer, {context.Int.value("2")});
+    tapis::QuantifierManager manager(problem, 1, tapis::QuantificationPlan::parse("forall[a].exists[b]"));
+    z3::context z3;
+    ice::DatapointManager points(z3);
+    diagramization::Pipeline pipeline(z3);
+    pipeline.add(std::make_unique<diagramization::Quantification>(manager, 0));
+    pipeline.add(std::make_unique<diagramization::Quantification>(manager, 1));
+    auto body = manager.quantify(source, context.Bool.True());
+    for(auto first: {empty, one}) {
+      auto point = points.get_concrete_datapoint(source, {first, empty});
+      auto projection = pipeline.reduce({points.get_implication({}, point)}).front();
+      auto label = projection->formula().simplify();
+      check(projection->datapoints().empty() && (first == empty ? label.is_true() : label.is_false()),
+            "An empty inner domain must be evaluated inside the outer block");
+      auto instance = source->instantiate(body, source->apply({first->expr(), empty->expr()}));
+      termface::solvers::z3::Solver solver(context);
+      solver.add(first == empty ? context.Not(instance) : instance);
+      check(solver.check() == tf::CheckResult::unsat, "Lost empty-domain guards for a constant matrix");
+    }
+
+    // Observing a repeatedly cannot distinguish two states differing only in b.
+    tapis::QuantifierManager selected(problem, 1, tapis::QuantificationPlan::parse("forall[a].exists[a]"));
+    tapis::qdt::Learner learner(selected);
+    auto &sample = learner.datapoint_manager();
+    auto yes = sample.get_concrete_datapoint(source, {one, one});
+    auto no = sample.get_concrete_datapoint(source, {one, two});
+    auto result = learner.synthesize({sample.get_implication({}, yes), sample.get_implication({no}, nullptr)});
+    check(std::get<ice::LearningFailure>(result) == ice::LearningFailure::insufficient && selected.width() == 1,
+          "An omitted array should cause neither unbounded refinement nor concrete unsafety");
   }
 
   void check_zero_indices() {
@@ -295,6 +383,9 @@ int main() {
   check_zero_indices();
   check_composition();
   check_refinement();
-  check_mixed(tapis::QuantificationMode::conjunction);
-  check_mixed(tapis::QuantificationMode::disjunction);
+  check_mixed("forall&exists");
+  check_mixed("forall|exists");
+  check_nested("forall.exists");
+  check_nested("exists.forall");
+  check_selected_arrays();
 }

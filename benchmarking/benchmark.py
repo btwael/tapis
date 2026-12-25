@@ -131,7 +131,7 @@ def get_result(tool, benchmark):
         if os.path.isfile(bench_res_path):
             with open(bench_res_path, 'r') as f:
                 data = json.load(f)
-                if info["source"] in ("existential", "mixed"):
+                if info["source"] in ("existential", "mixed", "nested"):
                     expected = info["expected_verdict"].upper()
                     return any(elapsed <= timeout and output.strip().splitlines()[-1:] == [expected]
                                for elapsed, output in data["times"])
@@ -456,7 +456,7 @@ elif command == "results":
               "    - unsafe: " + str(results["sv-comp"]["unsafe"]) + "/37")
         if tool == "tapis":
             # Keep the original 215-program comparison separate.
-            for source in ("existential", "mixed"):
+            for source in ("existential", "mixed", "nested"):
                 counts = results[source]
                 suite = [b for b in benchmarks if b["source"] == source]
                 recursive = sum(b["features"]["recursive-procedures"] for b in suite)
