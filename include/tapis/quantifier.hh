@@ -20,6 +20,10 @@ namespace tapis {
     const Predicate *predicate;
     termface::core::Expr array;
     termface::core::Expr length;
+
+    //*- methods
+
+    termface::core::Expr read() const;
   };
 
   using QuantifierIndices = std::vector<QuantifierInfo *>;
@@ -62,6 +66,8 @@ namespace tapis {
 
     std::size_t depth() const;
 
+    inline bool has_native_arrays() const { return _native_arrays; }
+
     inline unsigned long width() const { return _width; }
 
     const QuantifierBlock *block(std::size_t depth, bool right = false) const;
@@ -98,6 +104,7 @@ namespace tapis {
     std::map<const Predicate *, QuantifierIndices> _quantifiers;
     std::map<const Predicate *, QuantifierIndices> _injected_access_variables;
     std::vector<std::unique_ptr<QuantifierInfo>> _storage;
+    bool _native_arrays = false;
     unsigned long _width = 0;
     unsigned long _qc = 0;
 

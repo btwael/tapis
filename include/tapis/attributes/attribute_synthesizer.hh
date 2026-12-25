@@ -38,6 +38,10 @@ namespace tapis::attributes {
     AttributeManager _manager;
     Preferences _preferences;
     std::map<const Predicate *, EnumerationTerms::Enumerators> _enumerators;
+
+    //*- methods
+
+    void prefer_aggregates(const Predicate *predicate, const LearningView &view);
   };
 
 } // namespace tapis::attributes

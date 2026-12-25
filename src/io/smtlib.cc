@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <unordered_set>
+#include "aggregate_definition.hh"
 #include "tapis/io/array_lowering.hh"
 #include "tapis/problem.hh"
 #include "termface/core/printer.hh"
@@ -16,6 +17,26 @@
 namespace tapis {
 
   namespace tf = termface::core;
+
+  //*-- AggregateDefinition
+  std::string io::AggregateDefinition::name() const {
+    std::string base = kind == Kind::count ? "!count" : "!sum";
+    return base + (form == Form::prefix ? ".prefix" : ".interval");
+  }
+
+  std::string io::AggregateDefinition::definition(const std::string &symbol) const {
+    bool count = kind == Kind::count, interval = form == Form::interval;
+    std::string result = "(define-fun-rec " + symbol + " ((a (Array Int Int)) ";
+    if(interval) { result += "(l Int) "; }
+    result += "(n Int)";
+    if(count) { result += " (v Int)"; }
+    result += ") Int (ite (<= n ";
+    result += interval ? "l" : "0";
+    result += ") 0 (let ((i (- n 1))) (+ (" + symbol + " a ";
+    result += interval ? "l i" : "i";
+    result += count ? " v) (ite (= (select a i) v) 1 0)" : ") (select a i)";
+    return result + "))))";
+  }
 
   namespace {
 
@@ -32,18 +53,6 @@ namespace tapis {
       //*- methods
 
       using tf::Printer::visit;
-
-      void define_prefix(const tf::Expr &symbol, bool count) {
-        if(!symbol) { return; }
-        _out << "(define-fun-rec ";
-        print(symbol);
-        _out << " ((a (Array Int Int)) (n Int)";
-        if(count) { _out << " (v Int)"; }
-        _out << ") Int (ite (<= n 0) 0 (let ((i (- n 1))) (+ (";
-        print(symbol);
-        _out << " a i" << (count ? " v" : "") << ") ";
-        _out << (count ? "(ite (= (select a i) v) 1 0)" : "(select a i)") << "))))\n";
-      }
 
       void visit(const tf::Constant &constant) override {
         const auto &name = constant.name();
@@ -137,8 +146,15 @@ namespace tapis {
     std::vector<tf::Expr> formulas;
     formulas.reserve(problem.assertions().size());
     for(const auto &assertion: problem.assertions()) { formulas.push_back(lowering.lower(assertion.formula())); }
-    printer.define_prefix(prefixes.sum, false);
-    printer.define_prefix(prefixes.count, true);
+    using Kind = io::AggregateDefinition::Kind;
+    using Form = io::AggregateDefinition::Form;
+    auto define = [&](const tf::Expr &symbol, io::AggregateDefinition function) {
+      if(symbol) { out << function.definition(std::static_pointer_cast<tf::Constant>(symbol)->name()) << '\n'; }
+    };
+    define(prefixes.sum, {Kind::sum, Form::prefix});
+    define(prefixes.count, {Kind::count, Form::prefix});
+    define(prefixes.interval_sum, {Kind::sum, Form::interval});
+    define(prefixes.interval_count, {Kind::count, Form::interval});
     for(const auto &formula: formulas) {
       out << "(assert ";
       printer.print(formula);

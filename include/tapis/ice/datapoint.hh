@@ -5,6 +5,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -84,7 +85,9 @@ namespace tapis::ice {
   /// projected samples use separate managers in the same Z3 context.
   class DatapointManager {
   public:
-    explicit DatapointManager(z3::context &context) : _context(context) {}
+    explicit DatapointManager(z3::context &context);
+
+    ~DatapointManager();
 
     DatapointManager(const DatapointManager &) = delete;
 
@@ -108,9 +111,12 @@ namespace tapis::ice {
     void clear();
 
   private:
+    class ArrayTable;
+
     z3::context &_context;
 
     std::unordered_map<termface::core::Expr, std::size_t> _dimensions;
+    std::unique_ptr<ArrayTable> _arrays;
     std::unordered_map<const Predicate *, std::unordered_map<std::string, Datapoint>> _points;
     std::unordered_map<unsigned, DatapointConstraint> _constraints;
   };

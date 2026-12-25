@@ -11,6 +11,14 @@ namespace tapis::aggregation {
 
   namespace {
 
+    bool integer_array(const termface::core::Sort &sort) {
+      if(auto sized = std::dynamic_pointer_cast<termface::core::SizedArraySort>(sort)) {
+        return sized->element()->is_int();
+      }
+      auto native = std::dynamic_pointer_cast<termface::core::ArraySort>(sort);
+      return native && native->index()->is_int() && native->element()->is_int();
+    }
+
     [[noreturn]] void invalid_plan() {
       throw std::invalid_argument("Expected sum, count or a comma-separated selection such as sum[a,b],count[c] "
                                   "for --aggregation");
@@ -58,8 +66,7 @@ namespace tapis::aggregation {
     if(missing.empty()) { return; }
     for(const auto &predicate: problem.predicates()) {
       for(std::size_t i = 0; i < predicate.parameters().size(); ++i) {
-        auto sort = std::dynamic_pointer_cast<termface::core::SizedArraySort>(predicate.parameters()[i]->sort());
-        if(sort && sort->element()->is_int()) { missing.erase(predicate.parameter_info(i).name); }
+        if(integer_array(predicate.parameters()[i]->sort())) { missing.erase(predicate.parameter_info(i).name); }
       }
     }
     // A straight-line program can have only clause-local arrays. Its SSA
@@ -68,8 +75,7 @@ namespace tapis::aggregation {
       if(missing.empty()) { return; }
       if(!assertion.chc()) { continue; }
       for(const auto &variable: assertion.chc()->variables) {
-        auto sort = std::dynamic_pointer_cast<termface::core::SizedArraySort>(variable->sort());
-        if(!sort || !sort->element()->is_int()) { continue; }
+        if(!integer_array(variable->sort())) { continue; }
         const auto &name = std::static_pointer_cast<termface::core::Constant>(variable)->name();
         missing.erase(name.substr(0, name.find('@')));
       }

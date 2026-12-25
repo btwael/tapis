@@ -5,6 +5,7 @@
 #pragma once
 
 #include <functional>
+#include "tapis/attributes/attribute.hh"
 #include "tapis/ice/datapoint.hh"
 #include "tapis/ice/hypothesis.hh"
 #include "tapis/diagramization/problem.hh"
@@ -30,6 +31,9 @@ namespace tapis::diagramization {
 
     /// Return true if new evidence invalidates a projection of earlier samples.
     virtual bool observe(const ice::DatapointConstraints &constraints);
+
+    /// Return the earlier points whose projection changes with the sample.
+    virtual ice::Datapoints prepare(const ice::DatapointSet &sample, const attributes::Attributes &tests);
 
     virtual bool refine(const ice::DatapointSet &sample);
 

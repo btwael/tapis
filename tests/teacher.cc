@@ -118,6 +118,102 @@ namespace {
     bound_values = true;
   }
 
+  void check_native_arrays() {
+    tf::Context context;
+    auto integer = context.Int.sort();
+    auto a = context.Array.constant("a", integer, integer);
+    auto negative = context.Int.value("-13"), far = context.Int.value("1000");
+    auto one = context.Int.value("1"), two = context.Int.value("2");
+    auto guard = context.eq(context.select(a, far->expr()), two->expr());
+    auto updated = context.store(a, negative->expr(), one->expr());
+    tapis::Predicate p(context.UF.constant("P", {a->sort()}, context.Bool.sort()));
+    tapis::Assertion fact(tapis::CHCClause{{a}, guard, {}, p.apply({updated})});
+    tapis::Problem problem(context, {p}, {fact});
+    auto predicate = &problem.predicates().front();
+    auto parameter = predicate->parameters()[0];
+
+    z3::context z3_context;
+    ice::DatapointManager points(z3_context);
+    auto solver = std::make_unique<CountingSolver>(context);
+    auto &counts = *solver;
+    ice::Teacher teacher(problem, points, std::move(solver));
+    auto result = teacher.check({{predicate, {predicate, context.Bool.False()}}});
+    const auto &examples = std::get<ice::DatapointConstraints>(result);
+    auto value = examples.at(0)->datapoints().at(0)->values().at(parameter);
+    auto array = std::dynamic_pointer_cast<tf::ArrayValue>(value);
+    check(array && array->select(negative)->equals(one) && array->select(far)->equals(two),
+          "A native counterexample lost its update or a distant read");
+
+    auto k = context.Int.constant("k");
+    auto cell = context.select(parameter, k);
+    auto witness = context.exists({k}, context.And(context.eq(k, negative->expr()), context.eq(cell, one->expr())));
+    check(std::holds_alternative<ice::Valid>(teacher.check({{predicate, {predicate, witness}}})),
+          "Lost a negative existential witness");
+    check(counts.models == 1 && counts.witnesses == 1, "Repeated an unbounded native search");
+    counts.unknowns = 1;
+    check(std::holds_alternative<tapis::Unknown>(teacher.check({{predicate, {predicate, witness}}})),
+          "Accepted an inconclusive native search");
+  }
+
+  void check_mixed_array_sorts() {
+    tf::Context context;
+    auto a = context.Array.constant("a", context.Int.sort(), context.Bool.sort());
+    auto b = context.SizedArray.constant("b", context.Int.sort());
+    auto negative = context.Int.value("-1")->expr();
+    auto guard = context.select(a, negative);
+    tapis::Predicate p(context.UF.constant("P", {a->sort(), b->sort()}, context.Bool.sort()));
+    auto atom = p.apply({a, b});
+    tapis::CHCClause fact{{a, b}, guard, {}, atom};
+    tapis::CHCClause query{{a, b}, guard, {atom}, context.Bool.False()};
+    tapis::Problem problem(context, {p}, {tapis::Assertion(fact), tapis::Assertion(query)});
+    auto predicate = &problem.predicates().front();
+    auto k = context.Int.constant("k");
+    auto hit = context.And(context.eq(k, negative), context.select(predicate->parameters()[0], k));
+    ice::Hypothesis yes{{predicate, {predicate, context.exists({k}, hit), true}}};
+    ice::Hypothesis no{{predicate, {predicate, context.forall({k}, context.Not(hit)), true}}};
+    ice::SearchBounds bounds{2, 1};
+    CountingSolver solver(context);
+    for(auto mode: {ice::QueryMode::bounded_values, ice::QueryMode::bounded_size, ice::QueryMode::unbounded}) {
+      check(ice::ClauseQuery(problem, yes, bounds, solver).check(fact, mode) == tf::CheckResult::unsat,
+            "A length bound restricted a native index in a clause head");
+      check(ice::ClauseQuery(problem, no, bounds, solver).check(query, mode) == tf::CheckResult::unsat,
+            "A length bound restricted a native index in a clause body");
+    }
+  }
+
+  void check_array_identity() {
+    tf::Context context;
+    auto integer = context.Int.sort();
+    auto sort = std::static_pointer_cast<tf::ArraySort>(context.Array.sort(integer, integer));
+    auto index = context.Int.constant("i");
+    auto zero = context.Int.value("0")->expr(), far = context.Int.value("1000")->expr();
+    auto saved = [&](tf::Expr body) {
+      auto state = std::make_shared<tf::ModelState>(context);
+      auto id = state->reserve_array(context.fresh_constant("a", sort), sort);
+      state->define_array(id, index, std::move(body));
+      return state->array(id);
+    };
+    // Distinct model states and distinct definitions can describe the same
+    // total function. Changing a single distant cell must still be detected.
+    auto identity = saved(index);
+    auto equivalent = saved(context.ite(context.eq(index, far), far, index));
+    auto different = saved(context.ite(context.eq(index, far), zero, index));
+    tapis::Predicate p(context.UF.constant("P", {sort}, context.Bool.sort()));
+    z3::context z3_context;
+    ice::DatapointManager points(z3_context);
+    auto first = points.get_concrete_datapoint(&p, {identity});
+    auto second = points.get_concrete_datapoint(&p, {equivalent});
+    auto third = points.get_concrete_datapoint(&p, {different});
+    check(first == second && first != third && points.size() == 2, "Incorrect extensional datapoint identity");
+    ice::DatapointSet sample(z3_context);
+    check(!sample.add_constraints({points.get_implication({}, first), points.get_implication({second}, nullptr)}),
+          "Contradictory labels for equal native arrays remained consistent");
+    try {
+      points.get_concrete_datapoint(&p, {saved(context.Int.constant("undetermined"))});
+      throw std::runtime_error("Accepted an open array interpretation");
+    } catch(const tf::ModelEvaluationError &) {}
+  }
+
   void check_aggregate_lemmas() {
     tf::Context context;
     termface::solvers::z3::Solver solver(context);
@@ -510,6 +606,9 @@ namespace {
 
 int main() {
   check_search();
+  check_native_arrays();
+  check_mixed_array_sorts();
+  check_array_identity();
   check_aggregate_induction(false);
   check_aggregate_induction(true);
   check_aggregate_lemmas();

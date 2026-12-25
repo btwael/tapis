@@ -4,11 +4,15 @@
 
 #include "tapis/ice/teacher/clause_query.hh"
 
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include "../../solver_scope.hh"
 #include "tapis/aggregation/encoding.hh"
+#include "tapis/aggregation/query.hh"
+#include "tapis/options.hh"
 #include "tapis/statistics.hh"
 #include "tapis/validation.hh"
 
@@ -17,21 +21,6 @@ namespace tapis::ice {
   namespace tf = termface::core;
 
   namespace {
-
-    //*-- SolverScope
-    class SolverScope {
-    public:
-      explicit SolverScope(tf::Solver &solver) : _solver(solver) { _solver.push(); }
-
-      SolverScope(const SolverScope &) = delete;
-
-      SolverScope &operator=(const SolverScope &) = delete;
-
-      ~SolverScope() { _solver.pop(); }
-
-    private:
-      tf::Solver &_solver;
-    };
 
     tf::Expr conjoin(const tf::Expr &lhs, const tf::Expr &rhs) {
       auto &context = lhs->context();
@@ -71,6 +60,37 @@ namespace tapis::ice {
       return context.And(std::move(terms));
     }
 
+    // Uniform arrays give universal observations a shared set of values.
+    // These assumptions belong only to an initial model search. They must
+    // never restrict the index domain or serve as a proof of validity.
+    std::vector<tf::Expr> small_model(const CHCClause &clause) {
+      const auto &options = get_options().ice.qdt;
+      const auto &plan = options.quantification;
+      bool aggregates = !options.aggregation.empty();
+      if(!options.bounded_data_values || (!aggregates && (!plan.right.empty() || plan.left.size() != 1 ||
+                                                          plan.left.front().kind != tf::Quantifier::forall))) {
+        return {};
+      }
+      auto &context = clause.guard->context();
+      auto limit = context.Int.value(aggregates ? "2" : "1")->expr();
+      std::vector<tf::Expr> terms;
+      auto small = [&](const tf::Expr &value) {
+        terms.push_back(context.And(context.ge(value, context.neg(limit)), context.le(value, limit)));
+      };
+      bool arrays = false;
+      for(const auto &variable: clause.variables) {
+        if(variable->sort()->is_int()) { small(variable); }
+        auto sort = std::dynamic_pointer_cast<tf::ArraySort>(variable->sort());
+        if(!sort || !sort->element()->is_int()) { continue; }
+        arrays = true;
+        auto value = aggregates ? context.Int.value("0")->expr() : context.fresh_constant("!value", context.Int.sort());
+        if(!aggregates) { small(value); }
+        terms.push_back(context.eq(variable, context.Array.constant(sort->index(), value)));
+      }
+      if(!arrays) { terms.clear(); }
+      return terms;
+    }
+
   } // namespace
 
   //*-- ClauseQuery
@@ -87,7 +107,11 @@ namespace tapis::ice {
 
     auto &cache = expand == tf::Quantifier::forall ? _bounded_antecedents : _bounded_heads;
     auto [it, inserted] = cache.try_emplace(&predicate);
-    if(inserted) { it->second = definition.bounded_body(_bounds.max_size, expand); }
+    if(inserted) {
+      // Even in a mixed problem, the length bound never restricts a native index.
+      bool native = std::ranges::any_of(predicate.parameters(), [](const auto &p) { return p->sort()->is_array(); });
+      it->second = native ? definition.body() : definition.bounded_body(_bounds.max_size, expand);
+    }
     return predicate.instantiate(it->second, atom);
   }
 
@@ -116,10 +140,7 @@ namespace tapis::ice {
   tf::CheckResult ClauseQuery::check(const CHCClause &clause, QueryMode mode, tf::Model *model) {
     auto &context = _problem.context();
     const bool bounded = mode != QueryMode::unbounded;
-    if(model) {
-      if(!bounded) { throw std::invalid_argument("Cannot extract an inlined counterexample"); }
-      model->reset();
-    }
+    if(model) { model->reset(); }
     // A counterexample satisfies the body and negates the head. Expand only
     // quantifiers that become universal in this query.
     auto rhs = clause.is_query() ? context.Bool.False() : _instantiate(clause.head, mode, tf::Quantifier::exists);
@@ -145,9 +166,35 @@ namespace tapis::ice {
     if(bounded) {
       for(const auto &atom: clause.body) { _constrain(atom, mode); }
       if(!clause.is_query()) { _constrain(clause.head, mode); }
-      _solver.add(aggregation::bounded(context.Not(context.implies(lhs, rhs)), _bounds.max_size));
-    } else {
+    }
+    if(!bounded && !model) {
       return aggregation::check(_solver, violation(clause, lhs, rhs), &get_statistics().smt.queries);
+    }
+
+    // Keep every binding needed by the extractor, including aggregate
+    // arguments that disappeared when the hypothesis was instantiated.
+    auto formula = context.Not(context.implies(lhs, rhs));
+    if(bounded) { formula = aggregation::bounded(formula, _bounds.max_size); }
+    aggregation::Query query(formula);
+    if(model) {
+      for(const auto &atom: clause.body) { query.observe(atom); }
+      if(!clause.is_query()) { query.observe(clause.head); }
+    }
+    if(!query.empty()) {
+      auto result = query.check(_solver, &get_statistics().smt.queries, small_model(clause));
+      if(model && result == tf::CheckResult::sat) { *model = _solver.model(); }
+      return result;
+    }
+    _solver.add(formula);
+    if(!bounded) {
+      auto assumptions = small_model(clause);
+      if(!assumptions.empty()) {
+        ++get_statistics().smt.queries;
+        if(_solver.check(std::move(assumptions)) == tf::CheckResult::sat) {
+          *model = _solver.model();
+          return tf::CheckResult::sat;
+        }
+      }
     }
     ++get_statistics().smt.queries;
     auto result = _solver.check();

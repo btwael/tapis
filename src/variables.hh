@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <unordered_set>
+#include "tapis/aggregation/term.hh"
 #include "tapis/problem.hh"
 
 namespace tapis::symbols {
@@ -21,7 +22,9 @@ namespace tapis::symbols {
     if(expression->is_constant()) {
       if(std::ranges::find(bound, expression) == bound.end()) free.insert(expression);
     } else if(auto app = std::dynamic_pointer_cast<tf::AppExpr>(expression)) {
-      if(auto uf = std::dynamic_pointer_cast<tf::UFAppExpr>(expression)) collect(uf->uf(), bound, free, visited);
+      if(auto uf = std::dynamic_pointer_cast<tf::UFAppExpr>(expression); uf && !aggregation::Term::match(expression)) {
+        collect(uf->uf(), bound, free, visited);
+      }
       for(const auto &argument: app->arguments()) collect(argument, bound, free, visited);
     } else if(auto quantified = std::dynamic_pointer_cast<tf::QuantifiedExpr>(expression)) {
       auto scope = bound.size();

@@ -9,6 +9,8 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include "termface/core/model.hh"
+#include "tapis/aggregation/evaluator.hh"
 #include "tapis/options.hh"
 
 namespace tapis::diagramization {
@@ -31,7 +33,7 @@ namespace tapis::diagramization {
       return integer(ice::dimension_value(values, term));
     }
 
-    void add_literal(Terms &targets, const tf::Expr &value) {
+    void add_unique(Terms &targets, const tf::Expr &value) {
       if(std::none_of(targets.begin(), targets.end(), [&](const auto &literal) { return value->sy_equals(literal); })) {
         targets.push_back(value);
       }
@@ -49,6 +51,7 @@ namespace tapis::diagramization {
         _bindings.clear();
         _seen.clear();
         _recursive = false;
+        _native = false;
         if(auto &clause = assertion.chc()) {
           for(const auto &atom: clause->body) { bind(problem, atom); }
           if(!clause->is_query()) {
@@ -58,20 +61,23 @@ namespace tapis::diagramization {
                                      [&](const auto &atom) { return &problem.predicate_of(atom) == head; });
           }
         }
+        _reads.clear();
         inspect(assertion.formula());
+        if(_recursive && _native) { guard(assertion.chc()->guard); }
       }
       _bindings.clear();
       _seen.clear();
     }
 
     std::unordered_set<tf::Expr> bounds, targets;
-    Terms literals;
+    std::unordered_map<tf::Expr, Terms> offsets;
+    Terms literals, interval_literals;
     bool ranges = false;
 
   private:
     std::unordered_map<tf::Expr, Terms> _bindings;
-    std::unordered_set<tf::Expr> _seen;
-    bool _recursive = false;
+    std::unordered_set<tf::Expr> _seen, _reads;
+    bool _recursive = false, _native = false;
 
     //*- methods
 
@@ -80,7 +86,34 @@ namespace tapis::diagramization {
       const auto &arguments = arguments_of(atom);
       for(std::size_t i = 0; i < arguments.size(); ++i) {
         auto argument = arguments[i];
+        if(argument->sort()->is_array()) { _native = true; }
         if(argument->is_constant() && argument->sort()->is_int()) { _bindings[argument].push_back(parameters[i]); }
+      }
+    }
+
+    // A total array has no size term. The loop condition often supplies
+    // both the end of the scan and the moving cut, e.g. i + 1 < n.
+    void cut(const tf::Expr &expression, bool loop_guard = false) {
+      if(expression->is_constant() && expression->sort()->is_int()) {
+        bound(expression);
+        return;
+      }
+      auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(expression);
+      if(!app || app->arguments().size() != 2) { return; }
+      auto &context = expression->context();
+      auto op = app->$operator();
+      if(op != context.Int.operators.add.get() && op != context.Int.operators.sub.get()) { return; }
+      auto variable = app->arguments().front(), literal = app->arguments().back();
+      if(variable->is_literal() && op == context.Int.operators.add.get()) { std::swap(variable, literal); }
+      if(!literal->is_literal()) { return; }
+      // When the loop reads at i, its prefix already ends at i on
+      // entry. Prefer i+1 for a guard on i+1 when the read is shifted.
+      if(loop_guard && _reads.contains(variable)) { return; }
+      if(auto it = _bindings.find(variable); it != _bindings.end()) {
+        for(const auto &parameter: it->second) {
+          bounds.insert(parameter);
+          add_unique(offsets[parameter], context.substitute_free_constants(expression, {{variable, parameter}}));
+        }
       }
     }
 
@@ -96,9 +129,21 @@ namespace tapis::diagramization {
     void target(const tf::Expr &term) {
       if(!term->sort()->is_int()) { return; }
       auto value = term->context().simplify(term);
-      if(value->is_literal()) { add_literal(literals, value); }
+      if(value->is_literal()) { add_unique(literals, value); }
       if(auto it = _bindings.find(value); it != _bindings.end()) {
         targets.insert(it->second.begin(), it->second.end());
+      }
+    }
+
+    void guard(const tf::Expr &expr) {
+      auto app = std::dynamic_pointer_cast<tf::OpAppExpr>(expr);
+      if(!app) { return; }
+      auto op = app->$operator();
+      const auto &context = expr->context();
+      if(op == context.Bool.operators.And.get()) {
+        for(const auto &arg: app->arguments()) { guard(arg); }
+      } else if(op == context.Int.operators.lt.get() || op == context.Int.operators.gt.get()) {
+        for(const auto &arg: app->arguments()) { cut(arg, true); }
       }
     }
 
@@ -114,7 +159,20 @@ namespace tapis::diagramization {
       if(auto aggregate = aggregation::Term::match(term)) {
         bound(aggregate->upper());
         auto lower = term->context().simplify(aggregate->lower());
-        if(!lower->is_literal() || integer(std::static_pointer_cast<tf::Literal>(lower)->value()) > 0) {
+        bool prefix = false;
+        if(aggregate->native()) {
+          prefix = lower->sy_equals(term->context().Int.value("0")->expr());
+          cut(lower);
+          cut(aggregate->upper());
+          for(auto endpoint: {lower, term->context().simplify(aggregate->upper())}) {
+            if(endpoint->is_literal() && integer(std::static_pointer_cast<tf::Literal>(endpoint)->value()) != 0) {
+              add_unique(interval_literals, endpoint);
+            }
+          }
+        } else {
+          prefix = lower->is_literal() && integer(std::static_pointer_cast<tf::Literal>(lower)->value()) <= 0;
+        }
+        if(!prefix) {
           ranges = true;
           bound(lower);
         }
@@ -123,12 +181,18 @@ namespace tapis::diagramization {
         // A one-off assignment between loops (for example a swap) need
         // not supply a moving bound or the value counted by either loop.
         const auto &name = operation->$operator()->name();
-        if(name == "SizedArray.select" || name == "SizedArray.store") {
+        if(name == "SizedArray.select" || name == "SizedArray.store" || name == "select" || name == "store") {
+          if(_native) { _reads.insert(args[1]); }
           bound(args[1]);
         } else if(name == "=" && args.size() == 2) {
           for(std::size_t i = 0; i < 2; ++i) {
             auto read = std::dynamic_pointer_cast<tf::OpAppExpr>(args[i]);
-            if(read && read->$operator() == term->context().SizedArray.operators.select.get()) { target(args[1 - i]); }
+            if(_native && read && read->$operator()->name() == "ite") {
+              read = std::dynamic_pointer_cast<tf::OpAppExpr>(read->arguments()[1]);
+            }
+            if(read && (read->$operator()->name() == "select" || read->$operator()->name() == "SizedArray.select")) {
+              target(args[1 - i]);
+            }
           }
         }
       }
@@ -147,19 +211,19 @@ namespace tapis::diagramization {
     //*- methods
 
     void add_range(const tf::Expr &lower, const tf::Expr &upper, const Terms &targets, LearningView &view) {
-      auto &arrays = _array->context().SizedArray;
       auto add = [&](tf::Expr term) {
         view.dimensions.push_back(term);
         view.buckets.emplace_back(data_bucket);
         _terms.push_back(std::move(term));
       };
-      if(_sum) { add(arrays.sum(_array, lower, upper)); }
+      if(_sum) { add(aggregation::Term::make(_array, lower, upper)); }
       if(_count) {
-        for(const auto &target: targets) { add(arrays.count(_array, lower, upper, target)); }
+        for(const auto &target: targets) { add(aggregation::Term::make(_array, lower, upper, target)); }
       }
     }
 
     void project(ice::DatapointValues &values) const {
+      if(values.at(_array)->is_array()) { return project_native(values); }
       auto input = std::static_pointer_cast<tf::SizedArrayValue>(values.at(_array));
       if(input != _input) { prepare(std::move(input)); }
       auto &context = _array->context();
@@ -199,6 +263,25 @@ namespace tapis::diagramization {
 
     //*- methods
 
+    void project_native(ice::DatapointValues &values) const {
+      aggregation::Evaluator evaluator(values.at(_array));
+      auto value = [&](const tf::Expr &expr) {
+        if(!expr) { return tf::Value{}; }
+        if(auto literal = std::dynamic_pointer_cast<tf::Literal>(expr)) { return literal->value(); }
+        if(!expr->is_constant()) {
+          auto literal = std::dynamic_pointer_cast<tf::Literal>(expr->context().eval(expr, values));
+          if(!literal) { throw tf::ModelEvaluationError("Incomplete native endpoint"); }
+          return literal->value();
+        }
+        return ice::dimension_value(values, expr);
+      };
+      for(const auto &column: _terms) {
+        auto term = *aggregation::Term::match(column);
+        auto result = evaluator.value(value(term.lower()), value(term.upper()), value(term.counted_value()));
+        values.emplace(column, std::move(result));
+      }
+    }
+
     void prepare(std::shared_ptr<tf::SizedArrayValue> input) const {
       _input = std::move(input);
       _positions.clear();
@@ -230,6 +313,10 @@ namespace tapis::diagramization {
       for(std::size_t i = 0; i < view.dimensions.size(); ++i) {
         const auto &dimension = view.dimensions[i];
         if(!dimension->sort()->is_int() || !dimension->is_constant()) { continue; }
+        bool endpoint = std::ranges::any_of(view.endpoints, [&](const auto &entry) {
+          return entry.first->sort()->is_array() && std::ranges::find(entry.second, dimension) != entry.second.end();
+        });
+        if(endpoint) { continue; }
         const auto &bucket = view.buckets[i];
         if(_candidates->bounds.contains(dimension) || bucket == index_quantifier_bucket) {
           bounds.push_back(dimension);
@@ -255,15 +342,16 @@ namespace tapis::diagramization {
       }
       auto literals = _candidates->literals;
       auto requested = literals.size();
-      add_literal(literals, zero);
-      add_literal(literals, context.Int.value("1")->expr());
+      add_unique(literals, zero);
+      add_unique(literals, context.Int.value("1")->expr());
       bool all_targets = _expanded || (targets.empty() && !requested);
       if(all_targets) { targets.insert(targets.end(), other_targets.begin(), other_targets.end()); }
       targets.insert(targets.end(), literals.begin(), all_targets ? literals.end() : literals.begin() + requested);
       for(std::size_t i = 0; i < source->parameters().size(); ++i) {
         auto array = source->parameters()[i];
         auto sort = std::dynamic_pointer_cast<tf::SizedArraySort>(array->sort());
-        if(!sort || !sort->element()->is_int()) { continue; }
+        auto native = std::dynamic_pointer_cast<tf::ArraySort>(array->sort());
+        if(!((sort && sort->element()->is_int()) || (native && native->element()->is_int()))) { continue; }
         const auto &info = source->parameter_info(i);
         if(info.is_shadow && get_options().ice.qdt.abstract_summary_input_arrays) { continue; }
         bool sum = _plan.selects(Kind::sum, info.name);
@@ -271,6 +359,32 @@ namespace tapis::diagramization {
         if(!sum && !count) { continue; }
 
         auto &columns = _arrays[predicate].emplace_back(array, sum, count);
+        if(native) {
+          // A total array has no distinguished right boundary. Try ranges
+          // from the program, then let discovery introduce symbolic cuts.
+          Terms cuts;
+          for(const auto &bound: bounds) {
+            if(auto it = _candidates->offsets.find(bound); it != _candidates->offsets.end()) {
+              cuts.insert(cuts.end(), it->second.begin(), it->second.end());
+            }
+          }
+          cuts.insert(cuts.end(), bounds.begin(), bounds.end());
+          cuts.insert(cuts.end(), _candidates->interval_literals.begin(), _candidates->interval_literals.end());
+          if(auto endpoints = view.endpoints.find(array); endpoints != view.endpoints.end()) {
+            cuts.insert(cuts.end(), endpoints->second.begin(), endpoints->second.end());
+          }
+          for(const auto &upper: cuts) { columns.add_range(zero, upper, targets, view); }
+          if(_expanded || _candidates->ranges) {
+            for(const auto &lower: cuts) {
+              columns.add_range(lower, zero, targets, view);
+              for(const auto &upper: cuts) {
+                if(lower != upper) { columns.add_range(lower, upper, targets, view); }
+              }
+            }
+          }
+          if(!cuts.empty() || !other_bounds.empty()) { _can_refine = true; }
+          continue;
+        }
         auto length = source->length(i);
         if(auto it = view.endpoints.find(array); it != view.endpoints.end()) {
           // Keep the total available while moving a cut. In a second scan
@@ -314,13 +428,13 @@ namespace tapis::diagramization {
   }
 
   z3::expr Aggregation::project(const ice::Datapoint *, const Predicate *predicate, const ice::DatapointValues &values,
-                                const Next &next) const {
+                                const Next &next) const try {
     auto found = _arrays.find(predicate);
     if(found == _arrays.end()) { return next(predicate, values); }
     auto projected = values;
     for(const auto &array: found->second) { array.project(projected); }
     return next(predicate, projected);
-  }
+  } catch(const tf::ModelEvaluationError &error) { throw ice::SolverUnknown(error.what()); }
 
   bool Aggregation::refine(const ice::DatapointSet &) {
     if(!_can_refine || _expanded) { return false; }

@@ -54,6 +54,7 @@ namespace tapis::attributes {
     std::vector<tf::Expr> _stored_integers;
     std::vector<std::pair<const Predicate *, tf::Expr>> _indices;
     std::map<const Predicate *, std::vector<PropertyAccess>> _properties;
+    std::map<const Predicate *, std::vector<std::pair<tf::Expr, tf::Expr>>> _index_guards;
   };
 
 } // namespace tapis::attributes

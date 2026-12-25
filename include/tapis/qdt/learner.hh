@@ -33,12 +33,15 @@ namespace tapis::qdt {
     const Problem &_problem;
     ice::DatapointSet _concrete_sample;
     diagramization::Pipeline _diagramization;
+    bool _lazy;
     attributes::AttributeSynthesizer _attributes;
     dt::Learner _decision_tree;
 
     //*- methods
 
     void reset_projection();
+
+    bool replay();
   };
 
 } // namespace tapis::qdt

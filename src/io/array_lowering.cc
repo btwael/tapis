@@ -6,6 +6,7 @@
 
 #include <stdexcept>
 #include <utility>
+#include "aggregate_definition.hh"
 
 namespace tapis {
 
@@ -68,7 +69,18 @@ namespace tapis {
     } else if(auto operation = std::dynamic_pointer_cast<tf::OpAppExpr>(expression)) {
       result = translate_operation(*operation);
     } else if(auto application = std::dynamic_pointer_cast<tf::UFAppExpr>(expression)) {
-      auto symbol = translate(application->uf()).value;
+      auto symbol = application->uf();
+      if(auto term = aggregation::Term::match(expression)) {
+        if(!_prefixes) { throw std::invalid_argument("Aggregate export requires interval definitions"); }
+        auto &function = term->counted_value() ? _prefixes->interval_count : _prefixes->interval_sum;
+        if(!function) {
+          io::AggregateDefinition definition{term->kind(), io::AggregateDefinition::Form::interval};
+          function = _context.fresh_constant(definition.name(), symbol->sort());
+        }
+        symbol = function;
+      } else {
+        symbol = translate(symbol).value;
+      }
       result.value = _context.apply(symbol, expand(application->arguments()));
     } else if(auto quantified = std::dynamic_pointer_cast<tf::QuantifiedExpr>(expression)) {
       result.value = translate_quantifier(*quantified);
@@ -170,8 +182,9 @@ namespace tapis {
       auto integer = _context.Int.sort();
       std::vector<tf::Sort> domain{data->sort(), integer};
       if(count) { domain.push_back(integer); }
-      symbol = _context.fresh_constant(count ? "!count.prefix" : "!sum.prefix",
-                                       _context.UF.sort(std::move(domain), integer));
+      using Kind = io::AggregateDefinition::Kind;
+      io::AggregateDefinition definition{count ? Kind::count : Kind::sum, io::AggregateDefinition::Form::prefix};
+      symbol = _context.fresh_constant(definition.name(), _context.UF.sort(std::move(domain), integer));
     }
 
     // The recursive definition returns zero at nonpositive endpoints. Cap the

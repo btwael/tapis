@@ -33,6 +33,7 @@ namespace tapis::ice {
     DatapointExtractor _extractor;
     SearchBounds _bounds;
     std::unique_ptr<termface::core::Solver> _solver;
+    bool _native_only = false;
 
     //*- methods
 

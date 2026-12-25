@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include "tapis/aggregation/term.hh"
 
 namespace tapis::attributes {
 
@@ -45,6 +46,8 @@ namespace tapis::attributes {
       arguments.reserve(operation->arguments().size());
       for(const auto &argument: operation->arguments()) { arguments.push_back(evaluate_term(argument, point)); }
       if(auto value = operation->$operator()->evaluate(arguments)) { return *value; }
+    } else if(aggregation::Term::match(term)) {
+      return point->values().at(term);
     }
     throw std::logic_error("Could not evaluate attribute term " + term->context().to_string(term));
   }

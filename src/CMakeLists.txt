@@ -7,6 +7,9 @@ add_library(tapis_problem STATIC
         aggregation/term.cc
         aggregation/endpoint.cc
         aggregation/encoding.cc
+        aggregation/definitions.cc
+        aggregation/lemmas.cc
+        aggregation/query.cc
         aggregation/plan.cc
         io/array_lowering.cc
         analysis/chc.cc
@@ -37,6 +40,12 @@ target_link_libraries(tapis_verification_tests PRIVATE tapislib tapis_frontend)
 
 add_executable(tapis_diagramization_tests EXCLUDE_FROM_ALL ../tests/diagramization.cc)
 target_link_libraries(tapis_diagramization_tests PRIVATE tapislib)
+
+add_executable(tapis_native_arrays_tests EXCLUDE_FROM_ALL ../tests/native_arrays.cc)
+target_link_libraries(tapis_native_arrays_tests PRIVATE tapislib)
+
+add_executable(tapis_evaluator_tests EXCLUDE_FROM_ALL ../tests/evaluator.cc)
+target_link_libraries(tapis_evaluator_tests PRIVATE tapislib)
 
 add_executable(tapis_teacher_tests EXCLUDE_FROM_ALL ../tests/teacher.cc)
 target_link_libraries(tapis_teacher_tests PRIVATE tapislib)
@@ -80,12 +89,14 @@ target_link_libraries(tapis_preprocessing PUBLIC tapis_problem termface::solver:
 add_library(tapislib STATIC
         tapis.cc
         quantifier.cc
+        aggregation/evaluator.cc
 
         ice/learner.cc
         ice/teacher/clause_query.cc
         ice/teacher/datapoint_extractor.cc
         ice/teacher/teacher.cc
 
+        attributes/aggregate_preferences.cc
         attributes/attribute_synthesizer.cc
         attributes/program_term_analysis.cc
         attributes/pattern_enumerator.cc
@@ -99,6 +110,9 @@ add_library(tapislib STATIC
         attributes/domains/polyhedra.cc
         attributes/domains/modulo.cc
 
+        diagramization/array_family.cc
+        diagramization/signatures.cc
+        diagramization/lazy.cc
         diagramization/aggregation.cc
         diagramization/endpoints.cc
         diagramization/problem.cc
@@ -115,6 +129,9 @@ target_link_libraries(tapislib PUBLIC tapis_preprocessing tapis_dt PRIVATE "${AP
 
 add_library(tapis_frontend STATIC
         ../external/sexpresso/sexpresso/sexpresso.cpp
+        fe/smtlib/aggregates.cc
+        fe/smtlib/clauses.cc
+        fe/smtlib/frontend.cc
         fe/c/clauses.cc
         fe/c/compiler.cc
         fe/c/compiler_session.cc
@@ -134,7 +151,10 @@ target_include_directories(tapis_frontend PRIVATE
         ../external/sexpresso/sexpresso_std)
 target_include_directories(tapis_frontend SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
 target_compile_options(tapis_frontend PRIVATE ${llvm_compile_options})
-target_link_libraries(tapis_frontend PUBLIC tapis_problem PRIVATE clangTooling)
+target_link_libraries(tapis_frontend PUBLIC tapis_problem PRIVATE clangTooling termface::smtlib)
+
+add_executable(tapis_smtlib_tests EXCLUDE_FROM_ALL ../tests/smtlib.cc)
+target_link_libraries(tapis_smtlib_tests PRIVATE tapis_frontend)
 
 add_executable(tapis_frontend_tests EXCLUDE_FROM_ALL ../tests/frontend.cc)
 target_link_libraries(tapis_frontend_tests PRIVATE tapis_frontend)

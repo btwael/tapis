@@ -21,6 +21,8 @@ namespace tapis::diagramization {
 
   bool Pass::observe(const ice::DatapointConstraints &) { return false; }
 
+  ice::Datapoints Pass::prepare(const ice::DatapointSet &, const attributes::Attributes &) { return {}; }
+
   bool Pass::refine(const ice::DatapointSet &) { return false; }
 
 } // namespace tapis::diagramization

@@ -14,10 +14,16 @@
 #include "tapis/diagramization/composition.hh"
 #include "tapis/diagramization/endpoints.hh"
 #include "tapis/diagramization/equality.hh"
+#include "tapis/diagramization/lazy.hh"
 #include "tapis/diagramization/quantification.hh"
 #include "tapis/options.hh"
 
 namespace tapis::qdt {
+
+  static bool lazy_discovery(const QuantifierManager &manager) {
+    const auto &qdt = get_options().ice.qdt;
+    return manager.has_native_arrays() && (manager.depth() || (qdt.aggregators && !qdt.aggregation.empty()));
+  }
 
   static LearningViews configure(diagramization::Pipeline &pipeline, QuantifierManager &manager, bool quantify) {
     using Connective = QuantificationPlan::Connective;
@@ -42,10 +48,18 @@ namespace tapis::qdt {
       }
     };
     if(qdt.outer_aggregation) { endpoints(); }
-    for(std::size_t depth = 0; depth < manager.depth(); ++depth) {
-      auto stage = std::make_unique<diagramization::Quantification>(manager, depth, quantify);
-      for(auto predicate: right) { stage->use_right_prefix(predicate); }
+    if(lazy_discovery(manager)) {
+      auto stage = std::make_unique<diagramization::LazyQuantification>(manager, quantify, right);
+      if(qdt.aggregators && !qdt.aggregation.empty()) {
+        stage->enable_endpoints(qdt.aggregation, qdt.aggregators, qdt.outer_aggregation);
+      }
       pipeline.add(std::move(stage));
+    } else {
+      for(std::size_t depth = 0; depth < manager.depth(); ++depth) {
+        auto stage = std::make_unique<diagramization::Quantification>(manager, depth, quantify);
+        for(auto predicate: right) { stage->use_right_prefix(predicate); }
+        pipeline.add(std::move(stage));
+      }
     }
     if(!qdt.outer_aggregation) { endpoints(); }
     if(!qdt.aggregation.empty()) {
@@ -96,6 +110,7 @@ namespace tapis::qdt {
   //*-- Learner
   Learner::Learner(QuantifierManager &quantifier_manager, bool quantify)
       : _problem(quantifier_manager.problem()), _concrete_sample(_context), _diagramization(_context),
+        _lazy(lazy_discovery(quantifier_manager)),
         _attributes(quantifier_manager, configure(_diagramization, quantifier_manager, quantify)),
         _decision_tree(_context, _attributes) {}
 
@@ -105,6 +120,13 @@ namespace tapis::qdt {
     _decision_tree.reset();
     _attributes.reset(_diagramization.project_views(_problem));
     _diagramization.clear();
+  }
+
+  bool Learner::replay() {
+    _decision_tree.reset();
+    _diagramization.clear();
+    _diagramization.prepare(_concrete_sample, _attributes.attributes());
+    return _decision_tree.add_constraints(_diagramization.reduce(_concrete_sample.constraints()));
   }
 
   ice::LearningResult Learner::synthesize(const ice::DatapointConstraints &counterexamples) {
@@ -117,12 +139,16 @@ namespace tapis::qdt {
       pending = &_concrete_sample.constraints();
     }
     while(true) {
+      if(_lazy && _diagramization.prepare(_concrete_sample, _attributes.attributes())) {
+        _decision_tree.reset();
+        pending = &_concrete_sample.constraints();
+      }
       if(_decision_tree.add_constraints(_diagramization.reduce(*pending))) {
 #ifndef NDEBUG
         std::cout << "Datapoints: " << _concrete_sample.datapoints().size()
                   << " - Diagrams: " << _decision_tree.sample().datapoints().size() << "\n";
 #endif
-        if(auto hypothesis = _decision_tree.learn()) {
+        if(auto hypothesis = _lazy ? _decision_tree.learn([&] { return replay(); }) : _decision_tree.learn()) {
           _diagramization.lift(*hypothesis);
 #ifndef NDEBUG
           for(const auto &[predicate, definition]: *hypothesis) {
@@ -134,7 +160,9 @@ namespace tapis::qdt {
         }
         // Even distinct diagrams can still have identical test signatures.
         const auto &options = get_options().ice.qdt;
-        if(!options.aggregators || options.aggregation.empty()) { return ice::LearningFailure::insufficient; }
+        if(!_lazy && (!options.aggregators || options.aggregation.empty())) {
+          return ice::LearningFailure::insufficient;
+        }
       }
       if(!_diagramization.refine(_concrete_sample)) { return ice::LearningFailure::insufficient; }
       reset_projection();

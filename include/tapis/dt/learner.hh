@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <functional>
 #include <optional>
 #include "tapis/attributes/attribute_source.hh"
 #include "tapis/ice/hypothesis.hh"
@@ -25,7 +26,9 @@ namespace tapis::dt {
 
     bool add_constraints(const ice::DatapointConstraints &constraints);
 
-    std::optional<ice::Hypothesis> learn();
+    /// Lazy projections depend on the active tests. Rebuild them after
+    /// a successful refinement before learning another tree.
+    std::optional<ice::Hypothesis> learn(const std::function<bool()> &replay = {});
 
     /// Drop the sample and cached evaluations before releasing the points.
     /// Keep the current tests for the next sample.

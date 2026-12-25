@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include "tapis/diagramization/array_family.hh"
 
 namespace tapis::diagramization {
 
@@ -25,12 +26,8 @@ namespace tapis::diagramization {
       auto scope = block(predicate);
       if(!scope) { continue; }
       if(view.source) { _sources.emplace(predicate, view.source); }
-      for(auto qi: scope->indices(view.source ? view.source : predicate)) {
-        view.dimensions.push_back(qi->quantifier);
-        view.buckets.emplace_back(index_quantifier_bucket);
-        view.dimensions.push_back(qi->accessor);
-        view.buckets.emplace_back(data_bucket);
-      }
+      ArrayFamily family(scope->indices(view.source ? view.source : predicate), _kind.value_or(scope->kind()));
+      family.extend(view);
     }
   }
 
@@ -54,6 +51,7 @@ namespace tapis::diagramization {
       }
 
       auto qi = quantifiers[depth];
+      if(!qi->length) { throw std::logic_error("Exhaustive discovery requires a finite array"); }
       auto array = std::static_pointer_cast<termface::core::SizedArrayValue>(source.at(qi->array));
       auto &lower = lower_bounds[qi->array];
       const auto first = lower;
@@ -93,6 +91,7 @@ namespace tapis::diagramization {
     auto can_grow = [&](const ice::Datapoint *point) {
       if(!_manager.width()) { return _manager.can_quantify(point->predicate()); }
       for(auto qi: _manager.quantifiers(point->predicate())) {
+        if(!qi->length) { continue; }
         auto array = std::static_pointer_cast<termface::core::SizedArrayValue>(point->values().at(qi->array));
         if(array->size() > _manager.width()) { return true; }
       }

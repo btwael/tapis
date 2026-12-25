@@ -9,6 +9,7 @@
 #include "tapis/analysis/boolean_correspondence.hh"
 #include "tapis/analysis/buckets.hh"
 #include "tapis/fe/c/frontend.hh"
+#include "tapis/fe/smtlib/frontend.hh"
 #include "tapis/io/smtlib.hh"
 #include "tapis/preprocessing/acyclic_predicate_elimination.hh"
 #include "tapis/preprocessing/boolean_relations.hh"
@@ -24,6 +25,23 @@
 #include "tapis/validation.hh"
 
 namespace tapis {
+
+  namespace {
+
+    Problem read_problem(termface::core::Context &context, const Options &options) {
+      if(options.path.ends_with(".smt2") || options.path.ends_with(".smtlib")) {
+        return fe::smtlib::parse_file(context, options.path);
+      }
+
+      fe::c::Options frontend;
+      frontend.quantify_for_assert = options.chc_quantify_for_assert;
+      auto input = fe::c::compile_file(context, options.path, frontend);
+      // Export the same domain constraints that the C verifier assumes.
+      // SMT-LIB Int alone cannot carry unsignedness across this boundary.
+      return fe::c::with_domain_constraints(input);
+    }
+
+  } // namespace
 
   //*-- Driver
   std::optional<Solution> Driver::preprocess(ProblemPipeline &pipeline) const {
@@ -126,20 +144,15 @@ namespace tapis {
     const auto &options = get_options();
     get_statistics() = Statistics{};
     termface::core::Context context;
-    fe::c::Options frontend;
-    frontend.quantify_for_assert = options.chc_quantify_for_assert;
-    auto input = fe::c::compile_file(context, options.path, frontend);
+    auto input = read_problem(context, options);
     options.ice.qdt.aggregation.validate(input);
-    // Preserve the existing C-to-SMT export boundary. Solver-specific C
-    // assumptions must precede every transformation used for verification.
-    bool exporting = options.mode == Mode::c_to_smtlib;
-    ProblemPipeline pipeline(exporting ? std::move(input) : fe::c::with_domain_constraints(input));
+    ProblemPipeline pipeline(std::move(input));
     if(options.preprocessing.predicate_pruning) {
       pipeline.transform(std::make_unique<preprocessing::PredicatePruning>(), "predicate-pruning");
     }
 
     const auto &problem = pipeline.problem();
-    if(exporting) {
+    if(options.mode == Mode::c_to_smtlib) {
       write_smtlib(problem, std::cout);
       print_passes(pipeline);
       return 0;

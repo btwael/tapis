@@ -107,6 +107,14 @@ namespace tapis::diagramization {
     return false;
   }
 
+  bool Pipeline::prepare(const ice::DatapointSet &sample, const attributes::Attributes &tests) {
+    bool changed = false;
+    for(auto &pass: _passes) {
+      for(auto point: pass->prepare(sample, tests)) { changed |= _cache.erase(point) != 0; }
+    }
+    return changed;
+  }
+
   void Pipeline::clear() {
     _cache.clear();
     _manager.clear();

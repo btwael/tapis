@@ -123,15 +123,16 @@ For detailed verification logs, reconfigure the build with `CMAKE_BUILD_TYPE=Deb
 <a id="usage"></a>
 ## Usage
 
-Once Tapis is built, it can be run from the command line to verify C programs. The tool supports a variety of command-line options to configure analysis behavior and customize learning parameters.
+Tapis verifies C programs and solves constrained Horn clause problems written in SMT-LIB.
 
 ### Basic Usage
 
 ```bash
 ./tapis [OPTIONS] path/to/program.c
+./tapis [OPTIONS] path/to/problem.smt2
 ```
 
-At a minimum, you must provide the path to a C source file as input.
+At a minimum, you must provide the path to a C source file or a CHC problem as input.
 Tapis accepts a subset of the C language with support for procedure calls. For examples of supported programs, see the files in `./benchmarking/tapis`.
 
 ### Options
@@ -261,23 +262,9 @@ Tapis accepts a subset of the C language with support for procedure calls. For e
 
 - `--qdt.aggregators <number>`
   Set the initial number of existential endpoints per selected array.
-  The default is `1`. Each endpoint ranges from zero through the array
-  length, inclusive. Even an empty array has the endpoint zero.
-  When both operators are enabled they share the same endpoints.
-
-  A single endpoint `q` provides the prefix `[0,q)`, suffix `[q,size(a))`
-  and the full array. Two endpoints also provide intervals such as
-  `[q1,q2)`. Tapis can increase the number of endpoints and replay the
-  sample when the current observations cannot distinguish the examples.
-  With `m` endpoints on an array of length `n`, there are `(n+1)^m`
-  endpoint tuples. Set the option to `0` to use ranges derived directly
-  from program indices and the specification instead.
-
-  The learner prefers endpoint equalities compatible with the sample.
-  For example, when it learns `q = i + 1` and `s = (sum a 0 q)`, the
-  lifted invariant uses `(sum a 0 (+ i 1))` and retains the checks
-  `0 <= i + 1 <= size(a)`. Endpoints without a definition remain
-  existentially quantified.
+  The default is `1`. When both operators are enabled they share the same
+  endpoints. Set this option to `0` to use only ranges derived from the
+  program and specification.
 
 - `--qdt.aggregation-scope inner|outer`
   Place endpoints inside (default) or outside the element quantifiers
@@ -291,13 +278,14 @@ Tapis accepts a subset of the C language with support for procedure calls. For e
   when the projected sample becomes inconsistent and more indices can help.
   Indices are ordered only within a block for the same array.
   For example, `--quantification forall.exists --qdt.quantifiers 2`
-  uses two outer and two inner indices per array. For one array of length
-  `n`, this generates `(n(n+1)/2)²` tuples per concrete example.
-  **Default:** `1`
+  uses two outer and two inner indices per array.
 
 - `--no-qdt.bounded_data_values`  
-  Disable bounding of data values in generated counterexamples.
-
+  Disable bounding of data values in generated counterexamples. This also
+  disables the initial preference for constant native integer arrays
+  under universal quantification and for zero-filled arrays when learning
+  aggregates. The teacher always checks the unrestricted
+  query before concluding that there is no counterexample.
 
 Attribute domains select the predicates enumerated for learning invariants.
 Combine them with `+`, as in `int.le+int.interval`.

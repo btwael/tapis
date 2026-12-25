@@ -21,6 +21,8 @@ namespace tapis {
     struct Prefixes {
       termface::core::Expr sum;
       termface::core::Expr count;
+      termface::core::Expr interval_sum;
+      termface::core::Expr interval_count;
     };
 
     explicit ArrayLowering(termface::core::Context &context, Prefixes *prefixes = nullptr);

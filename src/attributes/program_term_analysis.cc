@@ -40,6 +40,8 @@ namespace tapis::attributes {
       for(const auto &assertion: problem.assertions()) {
         if(!assertion.chc()) { continue; }
         const auto &clause = *assertion.chc();
+        _query = clause.is_query() && std::any_of(clause.variables.begin(), clause.variables.end(),
+                                                  [](const auto &parameter) { return parameter->sort()->is_array(); });
         _bindings.clear();
         _data_variables.clear();
         for(const auto &atom: clause.body) { _bind(problem, atom); }
@@ -149,6 +151,27 @@ namespace tapis::attributes {
       }
     }
 
+    // Native arrays have no implicit range. Keep comparisons from a
+    // quantified query as candidate tests, never as domain restrictions.
+    void _add_guard(const tf::Expr &test) {
+      auto &context = test->context();
+      tf::Expr index;
+      for(const auto &variable: context.free_variables(test)) {
+        if(!variable->sort()->is_int()) { return; }
+        if(!_is_bound(variable)) { continue; }
+        if(index) { return; }
+        index = variable;
+      }
+      if(!index) { return; }
+      for(const auto &[predicate, binding]: _bindings) {
+        const auto &parameters = predicate->parameters();
+        if(std::none_of(parameters.begin(), parameters.end(), [](const auto &p) { return p->sort()->is_array(); })) {
+          continue;
+        }
+        _analysis._index_guards[predicate].emplace_back(index, context.substitute_free_constants(test, binding));
+      }
+    }
+
     void _add_property(const tf::OpAppExpr &first, const tf::OpAppExpr &second) {
       const auto &a = first.arguments(), &b = second.arguments();
       if(_is_bound(a[1]) && _is_bound(b[1])) { return; }
@@ -199,6 +222,7 @@ namespace tapis::attributes {
       bool read = name == "select" || name == "SizedArray.select";
       if(read || name == "store" || name == "SizedArray.store") { _add_index(args[1]); }
       if(!_bound.empty() && get_options().ice.learner.attr_from_spec) {
+        if(_query && is_comparison(name) && args.front()->sort()->is_int()) { _add_guard(term); }
         if(read) {
           _accesses.push_back(operation);
         } else if(is_comparison(name) && _accesses.size() >= start + 2) {
@@ -212,6 +236,7 @@ namespace tapis::attributes {
     ProgramTermAnalysis &_analysis;
     std::vector<std::pair<const Predicate *, Substitutions>> _bindings;
     std::set<tf::Expr> _data_variables;
+    bool _query = false;
     long _max_literal = 0;
     Terms _bound;
     std::vector<std::shared_ptr<tf::OpAppExpr>> _accesses;
@@ -225,6 +250,15 @@ namespace tapis::attributes {
   ProgramTermAnalysis::Projection ProgramTermAnalysis::project(const Predicate *predicate, const LearningView &view,
                                                                const QuantifierManager &manager) const {
     Projection result;
+    if(auto it = _index_guards.find(predicate); it != _index_guards.end()) {
+      for(const auto &[variable, test]: it->second) {
+        for(auto index: manager.quantifiers(predicate)) {
+          if(index->length) { continue; }
+          auto guard = manager.context().substitute_free_constants(test, {{variable, index->quantifier}});
+          if(auto projected = project_term(view, guard)) { result.properties.push_back(*projected); }
+        }
+      }
+    }
     for(const auto &[owner, term]: _indices) {
       if(owner && owner != predicate) { continue; }
       if(auto projected = project_term(view, term)) { result.indices.push_back(*projected); }

@@ -5,6 +5,8 @@
 #include "tapis/ice/datapoint.hh"
 
 #include <algorithm>
+#include "termface/solvers/z3/solver.hh"
+#include "../variables.hh"
 
 namespace tapis::ice {
 
@@ -20,7 +22,53 @@ namespace tapis::ice {
     throw std::out_of_range("Missing datapoint dimension");
   }
 
+  //*-- DatapointManager::ArrayTable
+  /// Saved interpretations from separate models may use different store
+  /// chains or lambda bodies for the same array. Give them one identity iff
+  /// no index distinguishes their reads. Allocate this table only for Array.
+  class DatapointManager::ArrayTable {
+  public:
+    //*- methods
+
+    std::size_t intern(const tf::Expr &dimension, const tf::ArrayValue &array) {
+      auto &context = dimension->context();
+      auto &column = _columns[dimension];
+      if(!column.index) { column.index = context.fresh_constant("!index", array.index()); }
+      auto read = array.select(column.index);
+      // Only the selector may vary. A free model symbol would turn this
+      // comparison into a choice of interpretations for the saved array.
+      for(const auto &symbol: symbols::free_variables(read)) {
+        if(symbol != column.index) { throw tf::ModelEvaluationError("Incomplete array interpretation"); }
+      }
+      for(std::size_t i = 0; i < column.reads.size(); ++i) {
+        const auto &previous = column.reads[i];
+        if(previous->sy_equals(read)) { return i; }
+        if(!_solver || &_solver->context() != &context) {
+          _solver = std::make_unique<termface::solvers::z3::Solver>(context);
+        }
+        auto result = _solver->check({context.distinct(previous, read)});
+        if(result == tf::CheckResult::unsat) { return i; }
+        if(result == tf::CheckResult::unknown) { throw tf::ModelEvaluationError("Inconclusive array comparison"); }
+      }
+      column.reads.push_back(std::move(read));
+      return column.reads.size() - 1;
+    }
+
+  private:
+    struct Column {
+      tf::Expr index;
+      std::vector<tf::Expr> reads;
+    };
+
+    std::unordered_map<tf::Expr, Column> _columns;
+    std::unique_ptr<tf::Solver> _solver;
+  };
+
   //*-- DatapointManager
+  DatapointManager::DatapointManager(z3::context &context) : _context(context) {}
+
+  DatapointManager::~DatapointManager() = default;
+
   std::size_t DatapointManager::size() const {
     std::size_t count = 0;
     for(const auto &[predicate, points]: _points) { count += points.size(); }
@@ -52,7 +100,13 @@ namespace tapis::ice {
     std::map<std::size_t, std::string> entries;
     for(const auto &[dimension, value]: values) {
       auto id = _dimensions.try_emplace(dimension, _dimensions.size()).first->second;
-      entries.emplace(id, value->to_string());
+      if(value->is_array()) {
+        if(!_arrays) { _arrays = std::make_unique<ArrayTable>(); }
+        auto array = std::static_pointer_cast<tf::ArrayValue>(value);
+        entries.emplace(id, "#" + std::to_string(_arrays->intern(dimension, *array)));
+      } else {
+        entries.emplace(id, value->to_string());
+      }
     }
     std::string hash = "(" + predicate->name();
     for(const auto &[id, value]: entries) { hash += ", " + std::to_string(id) + "=" + value; }
@@ -92,6 +146,7 @@ namespace tapis::ice {
   void DatapointManager::clear() {
     _constraints.clear();
     _points.clear();
+    _arrays.reset();
     _dimensions.clear();
   }
 

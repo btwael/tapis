@@ -12,16 +12,23 @@
 namespace tapis::aggregation {
 
   //*-- Term
-  /// A view of a Termface integer aggregate over [lower, upper) intersected with [0, size(array)).
+  /// An integer aggregate over [lower, upper). Only SizedArray clips this interval.
   class Term {
   public:
     enum class Kind { sum, count };
+
+    static termface::core::Expr make(termface::core::Expr array, termface::core::Expr lower, termface::core::Expr upper,
+                                     termface::core::Expr target = nullptr);
 
     static std::optional<Term> match(const termface::core::Expr &expression);
 
     //*- properties
 
     inline Kind kind() const { return _kind; }
+
+    inline bool native() const { return _application->is_uf_app(); }
+
+    inline termface::core::Expr expression() const { return _application; }
 
     inline const termface::core::Expr &array() const { return _application->arguments()[0]; }
 
@@ -44,11 +51,11 @@ namespace tapis::aggregation {
     termface::core::Expr contribution(const termface::core::Expr &index) const;
 
   private:
-    Term(Kind kind, std::shared_ptr<termface::core::OpAppExpr> application)
+    Term(Kind kind, std::shared_ptr<termface::core::AppExpr> application)
         : _kind(kind), _application(std::move(application)) {}
 
     Kind _kind;
-    std::shared_ptr<termface::core::OpAppExpr> _application;
+    std::shared_ptr<termface::core::AppExpr> _application;
   };
 
 } // namespace tapis::aggregation

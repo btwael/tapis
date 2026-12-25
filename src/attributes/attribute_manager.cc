@@ -31,7 +31,15 @@ namespace tapis::attributes {
     }
     auto lhs = std::dynamic_pointer_cast<tf::OpAppExpr>(left);
     auto rhs = std::dynamic_pointer_cast<tf::OpAppExpr>(right);
-    if(!lhs || !rhs) { throw std::logic_error("Expected an attribute over scalar operators"); }
+    // Native aggregates are complete scalar dimensions, identified by
+    // their column just as a scalar parameter is identified by its symbol.
+    if(!lhs || !rhs) {
+      if(!left->is_application() || !right->is_application()) {
+        throw std::logic_error("Expected an attribute over scalar operators");
+      }
+      if(!lhs && !rhs) { return left < right; }
+      return !lhs;
+    }
     if(lhs->$operator() != rhs->$operator()) {
       return std::less<const tf::Operator *>()(lhs->$operator(), rhs->$operator());
     }

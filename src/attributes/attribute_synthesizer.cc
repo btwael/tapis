@@ -8,6 +8,7 @@
 #include <utility>
 #include "tapis/aggregation/term.hh"
 #include "tapis/attributes/pattern_enumerator.hh"
+#include "tapis/options.hh"
 #include "tapis/quantifier.hh"
 
 namespace tapis::attributes {
@@ -28,6 +29,7 @@ namespace tapis::attributes {
           if(auto projected = project_term(view, *it)) { indices.push_back(*projected); }
         }
         if(indices.empty()) {
+          if(array->sort()->is_array()) { continue; }
           // A predicate without a cursor can still describe a whole array.
           auto length = project_term(view, context.SizedArray.size(array));
           if(length) {
@@ -132,6 +134,9 @@ namespace tapis::attributes {
       for(const auto &property: projected.properties) { _manager.get_attribute(predicate, property); }
       seed_endpoints(predicate, view, _quantifiers, _manager, _preferences);
       seed_aggregates(predicate, view, _program, _manager);
+      if(_quantifiers.has_native_arrays() && !get_options().ice.qdt.aggregation.empty()) {
+        prefer_aggregates(predicate, view);
+      }
       if(_quantifiers.connective() == QuantificationPlan::Connective::conjunction) {
         prefer_accumulators(predicate, view, _manager, _preferences);
       }

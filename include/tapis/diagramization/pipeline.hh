@@ -38,6 +38,9 @@ namespace tapis::diagramization {
     /// Discard projections and reduced constraints when the quantifiers change.
     void clear();
 
+    /// Update test-dependent partitions. Replay if old observations changed.
+    bool prepare(const ice::DatapointSet &sample, const attributes::Attributes &tests);
+
   private:
     std::vector<std::unique_ptr<Pass>> _passes;
     ice::DatapointManager _manager;

@@ -76,8 +76,8 @@ namespace tapis::aggregation {
           continue;
         }
         if(symbols::free_variables(value).contains(q)) { continue; }
-        path[i] = context.le(context.Int.value("0")->expr(), value);
-        path[other->second] = context.le(value, length);
+        path[i] = length ? context.le(context.Int.value("0")->expr(), value) : context.Bool.True();
+        path[other->second] = length ? context.le(value, length) : context.Bool.True();
         return value;
       }
       return nullptr;
@@ -114,7 +114,8 @@ namespace tapis::aggregation {
         if(!value) { continue; }
         auto free = symbols::free_variables(value);
         if(std::ranges::any_of(bound, [&](const auto &variable) { return free.contains(variable); })) { continue; }
-        test = context.And(context.le(context.Int.value("0")->expr(), value), context.le(value, length));
+        test = length ? context.And(context.le(context.Int.value("0")->expr(), value), context.le(value, length))
+                      : context.Bool.True();
         return context.substitute_free_constants(context.And(std::move(path)), {{q, value}});
       }
       return nullptr;
@@ -130,14 +131,14 @@ namespace tapis::aggregation {
         for(auto &test: path) {
           value = definition(test, q);
           if(value) {
-            test = context.le(zero, value);
+            test = length ? context.le(zero, value) : context.Bool.True();
             break;
           }
         }
         // Clipping the aggregate at an invalid endpoint is not a witness.
         // Retain both bounds, including when another endpoint occurs in value.
         if(value) {
-          path.push_back(context.le(value, length));
+          if(length) { path.push_back(context.le(value, length)); }
         } else {
           value = matching_bounds(path, q, length);
         }
@@ -191,6 +192,7 @@ namespace tapis::aggregation {
       Terms variables, guards;
       for(const auto &[q, length]: endpoints) {
         variables.push_back(q);
+        if(!length) { continue; }
         guards.push_back(context.le(zero, q));
         guards.push_back(context.le(q, length));
       }
@@ -205,7 +207,9 @@ namespace tapis::aggregation {
     if(endpoints.empty()) { return body; }
     Terms path;
     conjuncts(body, path);
-    return bind(body->context(), endpoints, std::move(path));
+    auto result = bind(body->context(), endpoints, std::move(path));
+    if(!endpoints.front().second) { return body->context().simplify(std::move(result)); }
+    return result;
   }
 
 } // namespace tapis::aggregation

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
+#include "tapis/diagramization/array_family.hh"
 #include "tapis/options.hh"
 
 namespace tapis {
@@ -15,7 +16,16 @@ namespace tapis {
 
   static bool observes_array(const Predicate *predicate, std::size_t i) {
     if(predicate->parameter_info(i).is_shadow && get_options().ice.qdt.abstract_summary_input_arrays) { return false; }
-    return predicate->parameters()[i]->sort()->is_sized_array();
+    const auto &sort = predicate->parameters()[i]->sort();
+    return sort->is_sized_array() || sort->is_array();
+  }
+
+  //*-- QuantifierInfo
+  tf::Expr QuantifierInfo::read() const {
+    auto &context = array->context();
+    if(!length) { return context.select(array, quantifier); }
+    auto fallback = accessor->sort()->is_bool() ? context.Bool.False() : context.Int.value("0")->expr();
+    return context.SizedArray.select(array, quantifier, fallback);
   }
 
   //*-- QuantifierManager
@@ -77,10 +87,19 @@ namespace tapis {
         const auto &array = parameters[i];
         const auto &info = predicate->parameter_info(i);
         if(!observes_array(predicate, i)) { continue; }
-        auto sort = std::static_pointer_cast<tf::SizedArraySort>(array->sort());
+        tf::Sort element;
+        if(auto sort = std::dynamic_pointer_cast<tf::ArraySort>(array->sort())) {
+          element = sort->element();
+          if(!sort->index()->is_int() || (!element->is_int() && !element->is_bool())) {
+            throw std::invalid_argument("Expected Int indices and Int or Bool elements in " + predicate->name());
+          }
+          _native_arrays = true;
+        } else {
+          element = std::static_pointer_cast<tf::SizedArraySort>(array->sort())->element();
+        }
 
         auto access = [&](const tf::Expr &index, const std::string &name) {
-          auto accessor = context().constant("!" + info.name + name + "@0", sort->element());
+          auto accessor = context().constant("!" + info.name + name + "@0", element);
           auto &entry = _storage.emplace_back(std::make_unique<QuantifierInfo>());
           *entry = {index, accessor, predicate, array, predicate->length(i)};
           return entry.get();
@@ -131,10 +150,7 @@ namespace tapis {
                                              bool only_substitute) const {
     std::unordered_map<tf::Expr, tf::Expr> substitutions;
     for(auto accesses: {&indices, &injected_accesses(predicate)}) {
-      for(auto qi: *accesses) {
-        auto fallback = qi->accessor->sort()->is_bool() ? context().Bool.False() : context().Int.value("0")->expr();
-        substitutions.emplace(qi->accessor, context().SizedArray.select(qi->array, qi->quantifier, fallback));
-      }
+      for(auto qi: *accesses) { substitutions.emplace(qi->accessor, qi->read()); }
     }
     if(!substitutions.empty()) { body = context().substitute_free_constants(body, std::move(substitutions)); }
     if(only_substitute || indices.empty()) { return body; }
@@ -149,28 +165,19 @@ namespace tapis {
       std::vector<tf::Expr> nonempty;
       std::unordered_set<tf::Expr> arrays;
       for(auto qi: indices) {
-        if(arrays.insert(qi->array).second) { nonempty.push_back(context().lt(zero, qi->length)); }
+        if(qi->length && arrays.insert(qi->array).second) { nonempty.push_back(context().lt(zero, qi->length)); }
       }
+      if(nonempty.empty()) { return body; }
       auto domain = context().And(std::move(nonempty));
       return universal ? context().implies(domain, body) : context().And(domain, body);
     }
 
-    // Refinement interleaves indices from different arrays. Keep the ordering
-    // guard local to each array, even when two arrays share a length.
-    std::unordered_map<tf::Expr, tf::Expr> previous;
-    std::vector<tf::Expr> variables, guards;
-    for(auto qi: indices) {
-      const auto &k = qi->quantifier;
-      variables.push_back(k);
-      auto &last = previous[qi->array];
-      if(last) { guards.push_back(context().le(last, k)); }
-      last = k;
-      guards.push_back(context().le(zero, k));
-      guards.push_back(context().lt(k, qi->length));
+    diagramization::ArrayFamily family(indices, kind);
+    auto guard = family.guard(context());
+    if(!guard->sy_equals(context().Bool.True())) {
+      body = universal ? context().implies(guard, body) : context().And(guard, body);
     }
-    auto guard = context().And(std::move(guards));
-    if(universal) { return context().forall(std::move(variables), context().implies(guard, body)); }
-    return context().exists(std::move(variables), context().And(guard, body));
+    return universal ? context().forall(family.variables(), body) : context().exists(family.variables(), body);
   }
 
 } // namespace tapis

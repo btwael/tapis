@@ -31,7 +31,7 @@ namespace tapis::ice {
 
     //*- methods
 
-    /// Only request a model for a bounded query. Unbounded checks may inline array definitions.
+    /// Requesting a model preserves every argument needed for counterexample extraction.
     termface::core::CheckResult check(const CHCClause &clause, QueryMode mode, termface::core::Model *model = nullptr);
 
   private:

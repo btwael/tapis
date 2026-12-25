@@ -27,16 +27,21 @@ namespace tapis::ice {
     }
     _solver->reset();
     _bounds.max_value = initial_value_bound;
+    bool native = false, sized = false;
     for(const auto &predicate: _problem.predicates()) {
       for(const auto &parameter: predicate.parameters()) {
-        if(parameter->sort()->is_array()) {
-          throw std::invalid_argument("Tapis requires SizedArray parameters in " + predicate.name());
-        }
+        native |= parameter->sort()->is_array();
+        sized |= parameter->sort()->is_sized_array();
       }
     }
     for(const auto &assertion: _problem.assertions()) {
       if(!assertion.chc()) { throw std::invalid_argument("Tapis requires constrained Horn clauses"); }
+      for(const auto &variable: assertion.chc()->variables) {
+        native |= variable->sort()->is_array();
+        sized |= variable->sort()->is_sized_array();
+      }
     }
+    _native_only = native && !sized;
   }
 
   TeacherResult Teacher::check(const Hypothesis &hypothesis) {
@@ -49,6 +54,17 @@ namespace tapis::ice {
          !predicate.accepts_definition(it->second.body())) {
         throw std::invalid_argument("Invalid hypothesis for " + predicate.name());
       }
+    }
+
+    // A native array is defined on its entire index sort. There is no
+    // finite length to widen, so one search supplies either result.
+    if(_native_only) {
+      ClauseQuery query(_problem, hypothesis, _bounds, *_solver);
+      DatapointConstraints examples;
+      auto result = _search(query, QueryMode::unbounded, &examples);
+      if(result == tf::CheckResult::sat) { return examples; }
+      if(result == tf::CheckResult::unsat) { return Valid{}; }
+      return Unknown{};
     }
 
     constexpr auto limit = std::numeric_limits<unsigned long>::max();

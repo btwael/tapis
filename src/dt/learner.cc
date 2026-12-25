@@ -15,7 +15,7 @@ namespace tapis::dt {
     return _sample.add_constraints(constraints);
   }
 
-  std::optional<ice::Hypothesis> Learner::learn() {
+  std::optional<ice::Hypothesis> Learner::learn(const std::function<bool()> &replay) {
     DecisionTree tree;
     while(true) {
       auto result = tree.learn(_sample, _source.attributes(), _source.preferences());
@@ -29,6 +29,7 @@ namespace tapis::dt {
 
       auto groups = std::get_if<attributes::UnresolvedGroups>(&result);
       if(!groups || !_source.refine(*groups)) { return std::nullopt; }
+      if(replay && !replay()) { return std::nullopt; }
     }
   }
 

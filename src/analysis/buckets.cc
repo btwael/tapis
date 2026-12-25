@@ -10,6 +10,7 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include "tapis/aggregation/term.hh"
 #include "tapis/bucket.hh"
 
 namespace tapis::analysis {
@@ -80,7 +81,12 @@ namespace tapis::analysis {
           for(const auto &argument: operation->arguments()) { _visit(argument); }
         } else if(auto application = std::dynamic_pointer_cast<tf::UFAppExpr>(expression)) {
           const auto &arguments = application->arguments();
-          if(auto predicate = _problem.find_predicate(application->uf())) {
+          if(auto term = aggregation::Term::match(application)) {
+            _mark(term->lower(), index);
+            _mark(term->upper(), index);
+            if(auto target = term->counted_value()) { _mark(target, data); }
+            _mark(application, data);
+          } else if(auto predicate = _problem.find_predicate(application->uf())) {
             for(std::size_t i = 0; i < arguments.size(); ++i) { _connect(predicate->parameters().at(i), arguments[i]); }
           }
           for(const auto &argument: arguments) { _visit(argument); }
@@ -103,6 +109,11 @@ namespace tapis::analysis {
           _mark(arguments[2], index);
           if(name == "SizedArray.count") { _mark(arguments[3], data); }
           _mark(operation, data);
+        } else if(name == "ite" && operation->sort()->is_int()) {
+          // A guarded array read carries the role of its value branches.
+          // The condition often refers to indices and is independent.
+          _connect(operation, arguments[1]);
+          _connect(operation, arguments[2]);
         } else if((name == "+" || name == "-") && operation->sort()->is_int()) {
           for(const auto &argument: arguments) { _connect(operation, argument); }
         } else if((name == "*" || name == "div" || name == "mod") && operation->sort()->is_int()) {
