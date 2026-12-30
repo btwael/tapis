@@ -29,9 +29,7 @@ namespace tapis {
   namespace {
 
     Problem read_problem(termface::core::Context &context, const Options &options) {
-      if(options.path.ends_with(".smt2") || options.path.ends_with(".smtlib")) {
-        return fe::smtlib::parse_file(context, options.path);
-      }
+      if(options.path.ends_with(".smt2")) { return fe::smtlib::parse_file(context, options.path); }
 
       fe::c::Options frontend;
       frontend.quantify_for_assert = options.chc_quantify_for_assert;
